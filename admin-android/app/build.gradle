@@ -1,0 +1,100 @@
+plugins {
+    id 'com.android.application' version '8.1.0'
+}
+
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+
+def readReleaseProp = { String envKey, String propKey, String defaultVal = '' ->
+    def v = System.getenv(envKey)
+    if (v != null && !v.trim().isEmpty()) return v.trim()
+    def p = localProps.getProperty(propKey)
+    if (p != null && !p.trim().isEmpty()) return p.trim()
+    return defaultVal
+}
+
+def releaseBaseUrl = readReleaseProp('RENDER_BASE_URL', 'release.baseUrl', 'https://coffee-pos-system.onrender.com/')
+if (!releaseBaseUrl.endsWith('/')) releaseBaseUrl += '/'
+
+def debugBaseUrl = readReleaseProp('DEBUG_BASE_URL', 'debug.baseUrl', 'http://10.0.2.2:3000/')
+if (!debugBaseUrl.endsWith('/')) debugBaseUrl += '/'
+
+def releaseStorePath = readReleaseProp('RELEASE_STORE_FILE', 'release.storeFile', '')
+def releaseStorePass = readReleaseProp('RELEASE_STORE_PASSWORD', 'release.storePassword', '')
+def releaseKeyAlias = readReleaseProp('RELEASE_KEY_ALIAS', 'release.keyAlias', '')
+def releaseKeyPass = readReleaseProp('RELEASE_KEY_PASSWORD', 'release.keyPassword', '')
+
+android {
+    namespace 'com.nhom36.cafeadmin'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.nhom36.cafeadmin'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        buildConfigField('String', 'BASE_URL',
+                '"http://10.0.2.2:3000/"')
+
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (!releaseStorePath.isEmpty()) {
+                storeFile file(releaseStorePath)
+                storePassword releaseStorePass
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField('String', 'BASE_URL',
+                    "\"${debugBaseUrl}\"")
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (!releaseStorePath.isEmpty()) {
+                signingConfig signingConfigs.release
+            }
+            buildConfigField('String', 'BASE_URL',
+                    "\"${releaseBaseUrl}\"")
+        }
+    }
+}
+
+dependencies {
+    // AndroidX skeleton
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'androidx.drawerlayout:drawerlayout:1.1.1'
+    implementation 'com.google.android.material:material:1.9.0'
+    implementation 'androidx.fragment:fragment:1.6.2'
+
+    // Retrofit
+    implementation 'com.squareup.retrofit2:retrofit:2.11.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:4.12.0'
+
+    // chart
+    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
+
+    // QR
+    implementation 'com.google.zxing:core:3.5.1'
+}

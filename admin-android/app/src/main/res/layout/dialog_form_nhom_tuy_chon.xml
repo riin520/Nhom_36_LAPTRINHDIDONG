@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <EditText
+        android:id="@+id/et_ten"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Tên nhóm tuỳ chọn * (vd: Size)"
+        android:inputType="text" />
+
+    <EditText
+        android:id="@+id/et_thu_tu"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="Thứ tự (số nguyên)"
+        android:inputType="numberSigned" />
+
+    <CheckBox
+        android:id="@+id/cb_bat_buoc"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:checked="true"
+        android:text="Bắt buộc chọn" />
+
+    <CheckBox
+        android:id="@+id/cb_chon_nhieu"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Cho phép chọn nhiều" />
+</LinearLayout>

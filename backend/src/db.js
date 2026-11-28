@@ -1,30 +1,52 @@
-require("dotenv").config();
-const { Pool, types } = require("pg");
+require('dotenv').config();
 
-// Cột BIGINT / BIGSERIAL (id, tiền) mặc định pg trả về CHUỖI ("29000"). Ép về số cho đúng contract.
-types.setTypeParser(20, (v) => parseInt(v, 10));
+const { Pool, types } = require('pg');
 
-// Supabase (pooler, session mode, cổng 5432) yêu cầu SSL.
+// AGENTS.md muc 3.2: tien la BIGINT. pg tra BIGINT/NUMERIC (SUM) dang chuoi nen phai ep ve Number.
+types.setTypeParser(20, (value) => (value === null ? null : Number(value)));
+types.setTypeParser(1700, (value) => (value === null ? null : Number(value)));
+
+// AGENTS.md muc 2/6: Supabase pooler session mode port 5432, SSL khong kiem chung chi.
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  max: 5, // gói Free, đừng mở quá nhiều kết nối
+  // Supabase bat SSL; Postgres local thi chay voi PGSSL=disable.
+  ssl: process.env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
+  max: 5,
 });
 
-// Luôn truyền tham số dạng $1, $2 — KHÔNG nối chuỗi SQL
-const truyVan = (sql, params) => pool.query(sql, params);
+pool.on('error', (err) => {
+  // Loi cua client idle trong pool, khong lam sap process.
+  console.error('[N36][db] loi pool:', err.message);
+});
 
-// Dùng cho nghiệp vụ cần transaction (tạo đơn, trừ lượt mã giảm giá...)
+/**
+ * Chay mot cau truy van tham so hoa ($1, $2...).
+ * @param {string} text
+ * @param {Array} params
+ */
+function truyVan(text, params = []) {
+  return pool.query(text, params);
+}
+
+/**
+ * Chay callback trong mot transaction.
+ * Tu BEGIN/COMMIT/ROLLBACK va luon release client ve pool.
+ * @param {(client: import('pg').PoolClient) => Promise<any>} callback
+ */
 async function trongGiaoDich(callback) {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query('BEGIN');
     const ketQua = await callback(client);
-    await client.query("COMMIT");
+    await client.query('COMMIT');
     return ketQua;
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (loiRollback) {
+      console.error('[N36][db] rollback that bai:', loiRollback.message);
+    }
+    throw err;
   } finally {
     client.release();
   }

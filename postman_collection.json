@@ -1,0 +1,8 @@
+{
+  "info": {"name": "Nhom36 API", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item": [
+    {"name": "Health", "request": {"method": "GET", "url": "{{base}}/health"}},
+    {"name": "Login", "request": {"method": "POST", "url": "{{base}}/auth/dang-nhap", "body": {"mode": "raw", "raw": "{\"sdt\":\"0911111111\",\"mat_khau\":\"123456\"}", "options": {"raw": {"language": "json"}}}}}
+  ],
+  "variable": [{"key": "base", "value": "http://localhost:3000"}]
+}

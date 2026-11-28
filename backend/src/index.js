@@ -1,27 +1,28 @@
-const express = require("express");
-require("express-async-errors");
-const cors = require("cors");
+require('dotenv').config();
 
-const app = express();
-app.use(cors());
-app.use(express.json());
-app.use("/auth", require("./routes/auth"));
-app.use("/mon", require("./routes/thuc-don"));
-app.use("/ban", require("./routes/ban"));
+const app = require('./app');
+const { pool } = require('./db');
 
-// Đây là endpoint bắt buộc để Render kiểm tra sức khỏe hệ thống
-app.get("/health", (req, res) => {
-  res
-    .status(200)
-    .json({ status: "Healthy", message: "DOAN_NHOM_36 Backend is running!" });
+const PORT = Number(process.env.PORT) || 3000;
+
+const server = app.listen(PORT, () => {
+  console.log(`[N36] API dang chay o cong ${PORT}`);
 });
 
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ loi: "Lỗi máy chủ" });
-});
+// Kiem tra DB khong lam sap server: /health se bao loi neu DB chua san sang.
+pool
+  .query('SELECT 1')
+  .then(() => console.log('[N36] Ket noi CSDL thanh cong'))
+  .catch((err) => console.error('[N36] Chua ket noi duoc CSDL:', err.message));
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+function dungServer(tinHieu) {
+  console.log(`[N36] Nhan ${tinHieu}, dang dung server...`);
+  server.close(() => {
+    pool.end().finally(() => process.exit(0));
+  });
+}
+
+process.on('SIGINT', () => dungServer('SIGINT'));
+process.on('SIGTERM', () => dungServer('SIGTERM'));
+
+module.exports = server;
