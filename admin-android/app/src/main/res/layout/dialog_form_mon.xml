@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Nhóm món"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/sp_nhom_mon"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" />
+
+        <EditText
+            android:id="@+id/et_ten"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Tên món *"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/et_mo_ta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Mô tả"
+            android:inputType="textMultiLine"
+            android:maxLines="3" />
+
+        <EditText
+            android:id="@+id/et_anh_url"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Ảnh URL (http:// hoặc https://)"
+            android:inputType="textUri" />
+
+        <EditText
+            android:id="@+id/et_gia_co_ban"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Giá tại chi nhánh đang chọn (VNĐ, tuỳ chọn)"
+            android:inputType="number" />
+
+        <CheckBox
+            android:id="@+id/cb_dang_ban"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:checked="true"
+            android:text="Đang bán toàn chuỗi" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cafe Admin N36</string>
+    <string name="ten_app">Cafe Admin N36</string>
+    <string name="menu_thuc_don">Thực đơn</string>
+    <string name="menu_orders">Đơn hàng</string>
+    <string name="menu_ban_qr">Bàn &amp; QR</string>
+    <string name="menu_ca_lam">Ca làm</string>
+    <string name="menu_bao_cao">Báo cáo</string>
+    <string name="menu_vouchers">Khuyến mãi</string>
+    <string name="menu_nhanvien">Nhân viên</string>
+    <string name="menu_chon_chi_nhanh">Chi nhánh</string>
+    <string name="dang_dang_nhap">Đăng nhập với Sđt và Mật khẩu</string>
+    <string name="btn_login">Đăng nhập</string>
+    <string name="thu_lai">Thử lại</string>
+    <string name="tip">Có vấn đề mạng? Dùng nút Thử lại sau vài giây.</string>
+    <string name="ban_qr_header">QR &amp; Bàn</string>
+    <string name="coming_soon">Đang phát triển</string>
+    <string name="account_info_empty">Thông tin tài khoản chưa được tải</string>
+    <string name="err_token">Token không hợp lệ</string>
+    <string name="ban_qr_err">Quét QR lỗi</string>
+    <string name="quit_app">Xoá và bật nút Thử lại</string>
+    <string name="logout">Thoát</string>
+    <string name="hint_sdt">Sđt</string>
+    <string name="hint_mat_khau">Mật khẩu</string>
+    <string name="loi_sdt">Sđt không đúng định dạng (09xxxxxxxx)</string>
+    <string name="loi_mat_khau">Mật khẩu ít nhất 6 ký tự</string>
+    <string name="loi_truy_cap_admin">Tài khoản không có quyền quản trị</string>
+    <string name="loi_sai_thong_tin">Sai số điện thoại hoặc mật khẩu</string>
+    <string name="loi_du_lieu_khong_hop_le">Dữ liệu đăng nhập không hợp lệ</string>
+    <string name="loi_khong_ton_tai">Tài khoản không tồn tại</string>
+    <string name="loi_server_erreur">Máy chủ đang gặp lỗi. Vui lòng thử lại.</string>
+    <string name="loi_timeout">Máy chủ phản hồi quá lâu. Vui lòng thử lại.</string>
+    <string name="loi_mat_ket_noi">Không kết nối được máy chủ. Kiểm tra mạng và thử lại.</string>
+    <string name="loi_ssl">Không xác thực được máy chủ.</string>
+    <string name="loi_du_lieu_tra_ve">Dữ liệu máy chủ trả về không hợp lệ.</string>
+    <string name="loi_http">Lỗi máy chủ (HTTP)</string>
+    <string name="xac_nhan_dang_xuat">Bạn có chắc muốn đăng xuất?</string>
+    <string name="dang_xuat">Đăng xuất</string>
+    <string name="dang_nhap_thanh_cong">Đăng nhập thành công</string>
+    <string name="chon">Chọn</string>
+    <string name="huy">Huỷ</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="branch_names">
+        <item>Chi nhánh 1</item>
+        <item>Chi nhánh 2</item>
+        <item>Chi nhánh 3</item>
+    </string-array>
+    <integer-array name="branch_ids">
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </integer-array>
+</resources>

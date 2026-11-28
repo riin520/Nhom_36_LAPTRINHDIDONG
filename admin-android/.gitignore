@@ -1,0 +1,8 @@
+local.properties
+.idea/
+.gradle/
+build/
+app/release/
+app/build/
+src/main/java/org/gradle/wrapper
+**/captured

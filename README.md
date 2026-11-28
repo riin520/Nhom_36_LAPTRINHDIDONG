@@ -1,62 +1,47 @@
-# Hệ thống quản lý chuỗi quán cà phê – trà sữa
+# INT4211 · Nhóm 36 · Đề 1: Quản lý chuỗi quán cà phê – trà sữa
 
-**INT4211 – Lập trình trên các thiết bị di động · HK261 · Đề 1 · Nhóm 36**
+Hệ thống gồm Backend (Node.js + Express + PostgreSQL 15 trên Supabase), App Admin (Android Java + XML) và App Client (Flutter / Dart).
 
-Một hệ thống gồm hai ứng dụng dùng chung một máy chủ và một cơ sở dữ liệu:
-app quản trị cho chủ chuỗi / quản lý ca (Android) và app gọi món bằng QR cho khách (Flutter).
-Mọi quyết định nghiệp vụ (giá, phụ thu, giảm giá, quyền hạn) nằm ở backend; app chỉ gửi lựa chọn và hiển thị kết quả.
+## 1. Thành viên & phân công
+| Thành viên | MSSV | GitHub | Vai trò |
+| --- | --- | --- | --- |
+| Huỳnh Anh Tuấn | 231A290052 | `1ovevibecoding` | P1 – Backend core + CSDL (`schema.sql`, `seed.sql`, auth, đơn hàng, ca làm) |
+| Nguyễn Tuấn Thành | 211A290018 | *(cập nhật)* | P2 – App Admin (`admin-android`) |
+| Phạm Quang Huy | 231A290095 | *(cập nhật)* | P3 – App Client (`client-flutter`) |
+| Huỳnh Dương Gia Huy | 231A010310 | `riin520` | P4 – Backend báo cáo/KM/NV, deploy Render, QA |
 
-## Thành viên
+## 2. Cấu trúc repo
+- `backend/`: Express API (`src/`), CSDL (`db/schema.sql`, `db/seed.sql`), unit test (`test/`), `.env.example`
+- `admin-android/`: App Android Java (`com.nhom36.cafeadmin`)
+- `client-flutter/`: App Flutter (`com.nhom36.cafeclient`)
+- `docs/`: Tài liệu thiết kế, hướng dẫn deploy (`DEPLOY.md`), kiểm toán (`AUDIT-W11.md`, `PRE-PUSH.md`)
 
-| Vai trò | Họ tên | MSSV || Phụ trách chính |
-| --- | --- | --- | --- | --- |
-| P1 | Huỳnh Anh Tuấn | 231A290052 |  | Backend core + CSDL |
-| P2 | Nguyễn Tuấn Thành | 211A290018 |  | App Admin (Android) |
-| P3 | Phạm Quang Huy | 231A290095 | | App Client (Flutter) |
-| P4 | Huỳnh Dương Gia Huy | 231A010310 | | Backend nghiệp vụ, báo cáo, QA/Deploy |
+## 3. Hướng dẫn chạy từng phần
+- **Backend:**
+  ```powershell
+  cd backend
+  npm install
+  copy .env.example .env   # điền DATABASE_URL (Supabase Session pooler, port 5432) và JWT_SECRET
+  npm run db:reset
+  npm test
+  node src/index.js
+  ```
+- **App Admin (`admin-android`):** mở bằng Android Studio → chọn Emulator/máy thật → Run (debug dùng `http://10.0.2.2:3000/`, release dùng `https://coffee-pos-system.onrender.com/`).
+- **App Client (`client-flutter`):**
+  ```powershell
+  cd client-flutter
+  flutter pub get
+  flutter run --dart-define=API_BASE=http://10.0.2.2:3000
+  ```
 
-Chi tiết phân công: [docs/phan-cong.md](docs/phan-cong.md)
+## 4. Tài khoản thử nghiệm (mật khẩu chung `123456`)
+- Chủ chuỗi (`CHU_CHUOI`): `0900000001`
+- Quản lý ca (`QUAN_LY`, CN 1 / 2 / 3): `0900000011`, `0900000012`, `0900000013`
+- Khách hàng (`KHACH`): `0900000101`, `0900000102`
 
-## Kiến trúc và công nghệ
-
-| Thành phần | Công nghệ |
-| --- | --- |
-| App Admin | Android (Java + XML), Retrofit 2 |
-| App Client | Flutter 3.35+ (Dart 3) |
-| Backend | Node.js 20 + Express 4, JWT + bcrypt, thư viện `pg` (SQL thuần), deploy trên Render |
-| Cơ sở dữ liệu | PostgreSQL 15 trên Supabase (19 bảng, 30 khoá ngoại) |
-
-## Cấu trúc repository
-
-```
-├── backend/          # REST API (Node.js + Express)
-├── admin-android/    # App Admin (Android, Java + XML)
-├── client-flutter/   # App Client (Flutter)
-└── docs/             # Tài liệu phân tích, thiết kế
-```
-
-## Tiến độ theo mốc
-
-| Tuần | Mốc | Trạng thái |
-| --- | --- | --- |
-| 8 | Đăng ký đề và nhóm | Đã xong |
-| 9 | Chốt phân tích (use case, ERD, phân công – bản nháp) | **Đã nộp** – xem bên dưới |
-| 11 | Kiểm tra giữa kỳ: backend deploy, ≥ 3 API thật, 2 màn hình mỗi app | Chưa làm |
-| 13 | Bản chạy được | Chưa làm |
-| 15 | Bảo vệ | Chưa làm |
-
-## Tài liệu mốc tuần 9
-
-- Báo cáo chốt phân tích: [docs/week9/final.docx](docs/week9/final.docx)
-- Bảng phân công (bản nháp): [docs/phan-cong.md](docs/phan-cong.md)
-
-### Sơ đồ use case
-
-![Use case phía khách](docs/week9/usecase-1-khach.png)
-![Use case vận hành tại quầy](docs/week9/usecase-2-van-hanh.png)
-![Use case ca làm, báo cáo, quản trị chuỗi](docs/week9/usecase-3-ca-bao-cao.png)
-
-### Sơ đồ cơ sở dữ liệu (ERD)
-
-![ERD tổng quan](docs/week9/erd-tong-quan.png)
-
+## 5. Link API & Tiến độ mốc tuần 11
+- **Link API Render:** `https://coffee-pos-system.onrender.com` *(cập nhật sau khi deploy xong; Render Free ngủ sau 15 phút, gọi `/health` trước 2–3 phút)*.
+- **Tiến độ thực tế:**
+  - Backend: `npm test` đạt 70/70; `/health`, auth, menu, bàn, đơn hàng, ca làm đã chạy thật với Supabase.
+  - App Admin: `assembleDebug` thành công; Đăng nhập + Quản lý Thực đơn chạy thật trên emulator.
+  - App Client: `flutter analyze` 0 error; 2 màn hình Quét QR/Nhập mã bàn + Thực đơn đã gọi API thật.

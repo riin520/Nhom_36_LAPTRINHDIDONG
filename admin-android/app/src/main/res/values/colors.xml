@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#C2A049</color>
+    <color name="colorPrimaryDark">#8C6D25</color>
+    <color name="colorAccent">#B8944A</color>
+    <color name="colorSurface">#F4E9D5</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorError">#C62828</color>
+    <color name="colorSuccess">#2E7D32</color>
+</resources>
