@@ -1,154 +1,257 @@
-# Hợp đồng API (bản nháp v1 – mốc tuần 11)
+# Hợp đồng API – Nhóm 36
 
-**Đề 1 – Hệ thống quản lý chuỗi quán cà phê – trà sữa · Nhóm 36**
+**Môn:** INT4211 – Lập trình trên các thiết bị di động.
 
-Đây là thỏa thuận giữa backend (P1, P4) và hai app (P2 Admin, P3 Client).
-Muốn đổi thì **sửa file này, mở PR và báo cả nhóm**; không tự đổi trong code.
+**Đề tài:** Hệ thống quản lý chuỗi quán cà phê – trà sữa.
 
-Base URL: `https://nhom-36-laptrinhdidong-backend-api.onrender.com`
+**Phiên bản:** v1.1 – Checkpoint tuần 11.
 
-## 1. Quy ước chung
+Tài liệu là hợp đồng tích hợp giữa Backend (P1, P4),
+App Admin Android (P2) và App Client Flutter (P3).
 
-| Mục                              | Quy ước                                                       |
-| -------------------------------- | ------------------------------------------------------------- |
-| Định dạng                        | JSON, `Content-Type: application/json`, UTF-8                 |
-| Tên trường trong body / response | `snake_case`, trùng tên cột trong `schema.sql`                |
-| Tên tham số truy vấn (`?a=b`)    | `camelCase`, đúng như đề (`chiNhanh`, `trangThai`…)           |
-| Tiền                             | Số nguyên, đơn vị đồng (VND). Ví dụ `29000`                   |
-| Thời gian                        | Chuỗi ISO 8601, ví dụ `2026-11-25T08:30:00Z`                  |
-| Xác thực                         | Header `Authorization: Bearer <token>`                        |
-| Vai trò                          | `CHU_CHUOI`, `QUAN_LY`, `KHACH`                               |
-| Lỗi                              | Luôn trả `{ "loi": "Thông báo tiếng Việt" }` kèm mã HTTP đúng |
+Kế thừa thiết kế nghiệp vụ tuần 9 và cập nhật theo
+kết quả triển khai thực tế tại tuần 11.
 
-Mã trạng thái dùng: `200`, `201`, `400` (thiếu/sai dữ liệu), `401` (chưa đăng nhập / token hết hạn), `403` (sai vai trò), `404`, `409`, `500`.
+## 1. Base URL
 
-JWT hết hạn sau 7 ngày. Payload token: `{ id, vaiTro, chiNhanhId }` (khớp với middleware mẫu ở Phụ lục 1 của đề). App Admin gặp `401` thì tự đăng xuất.
+| Môi trường       | Base URL                                                  |
+| ---------------- | --------------------------------------------------------- |
+| Local            | `http://localhost:3000`                                   |
+| Android Emulator | `http://10.0.2.2:3000`                                    |
+| Render           | `https://nhom-36-laptrinhdidong-backend-api.onrender.com` |
 
-## 2. Kiểm tra sức khỏe
+Base URL không bao gồm tiền tố `/api`.
 
-### `GET /health` — công khai
+## 2. Quy ước chung
 
-- `200`: `{ "status": "Healthy", "message": "DOAN_NHOM_36 Backend is running!" }`
+- Giao tiếp qua REST API.
+- Dữ liệu request và response sử dụng JSON.
+- Content-Type: application/json.
+- Endpoint cần xác thực sử dụng Authorization: Bearer token.
+- Tiền tệ là VNĐ, sử dụng số nguyên.
+- Backend chịu trách nhiệm kiểm tra dữ liệu và tính tiền.
+- Client không quyết định giá trị cuối cùng của đơn hàng.
 
-## 3. Các API tuần 11
+### 2.1. Vai trò
 
-### 3.1 `POST /auth/dang-nhap` — công khai
+| Vai trò        | Quyền hạn theo thiết kế          |
+| -------------- | -------------------------------- |
+| CHU_CHUOI      | Quản trị toàn chuỗi              |
+| QUAN_LY        | Quản lý chi nhánh được phân công |
+| KHACH          | Chức năng dành cho khách hàng    |
+| Khách vãng lai | Sử dụng các API công khai        |
 
-Tên đăng nhập là **số điện thoại** (`nguoi_dung.sdt`, duy nhất).
-
-Request:
-
-```json
-{ "sdt": "0900000011", "mat_khau": "123456" }
-```
-
-`200`:
+### 2.2. Cấu trúc lỗi
 
 ```json
 {
-  "token": "eyJhbGciOi...",
-  "nguoi_dung": {
-    "id": 2,
-    "ho_ten": "Nguyễn Tuấn Thành",
-    "vai_tro": "QUAN_LY",
-    "chi_nhanh_id": 1
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Thông báo lỗi"
   }
 }
 ```
 
-- `chi_nhanh_id` là `null` với `CHU_CHUOI` và `KHACH`.
-- `400`: thiếu `sdt` hoặc `mat_khau`.
-- `401`: `{ "loi": "Số điện thoại hoặc mật khẩu không đúng" }` (một thông báo chung cho sai sdt, sai mật khẩu và tài khoản bị khóa).
-- Không bao giờ trả `mat_khau_hash` về app.
+### 2.3. HTTP status
 
-### 3.2 `GET /mon?chiNhanh=1&nhom=2` — công khai
+| Status | Ý nghĩa                              |
+| ------ | ------------------------------------ |
+| 200    | Thành công                           |
+| 201    | Tạo tài nguyên thành công            |
+| 400    | Request không hợp lệ                 |
+| 401    | Chưa xác thực hoặc xác thực thất bại |
+| 403    | Không có quyền truy cập              |
+| 404    | Không tìm thấy tài nguyên            |
+| 409    | Xung đột trạng thái hoặc dữ liệu     |
+| 500    | Lỗi máy chủ                          |
 
-Khách xem thực đơn không cần đăng nhập, nên API này không đòi token.
+Đây là quy ước chung. Mã lỗi cụ thể của từng nghiệp vụ
+cần được đối chiếu với source code và kiểm thử riêng.
 
-| Tham số    | Bắt buộc | Ý nghĩa            |
-| ---------- | -------- | ------------------ |
-| `chiNhanh` | có       | id chi nhánh       |
-| `nhom`     | không    | lọc theo `nhom_id` |
+## 3. API đã nghiệm thu tuần 11
 
-`200` (mảng; chỉ gồm món đang bán, giá lấy theo chi nhánh):
+### 3.1. Kiểm tra backend và CSDL
 
-```json
-[
-  {
-    "id": 1,
-    "nhom_id": 1,
-    "ten": "Cà phê đen đá",
-    "mo_ta": "Cà phê Robusta pha phin, đậm vị",
-    "anh_url": "https://.../ca-phe-den.jpg",
-    "gia": 25000,
-    "con_hang": true
-  }
-]
-```
+- Method: GET
+- Endpoint: `/health`
+- Authentication: Không yêu cầu.
 
-- `gia` = `mon_chi_nhanh.gia_co_ban`; `con_hang` = `NOT mon_chi_nhanh.het_hang`. `id` và `gia` là số (không phải chuỗi).
-- `400`: thiếu `chiNhanh`. `404`: chi nhánh không tồn tại.
-
-### 3.3 `GET /ban/:maQr` — công khai
-
-`maQr` là chuỗi ngẫu nhiên in trên mã QR của bàn.
-
-`200`:
+Response thành công:
 
 ```json
 {
-  "ban": {
-    "id": 1,
-    "ten_ban": "Bàn 01",
-    "ma_qr": "83726e8cfef3cfda35436027c6e7b3ac"
-  },
+  "status": "ok",
+  "db": true
+}
+```
+
+Kết quả kiểm thử: PASS.
+
+### 3.2. Đăng nhập
+
+- Method: POST
+- Endpoint: `/api/auth/dang-nhap`
+- Authentication: Không yêu cầu.
+
+Request body:
+
+```json
+{
+  "sdt": "<SO_DIEN_THOAI_TEST>",
+  "mat_khau": "<MAT_KHAU_TEST>"
+}
+```
+
+Các trường response thành công:
+
+```json
+{
+  "token": "<JWT>",
+  "vai_tro": "QUAN_LY",
+  "chi_nhanh_id": 1,
+  "ho_ten": "<HO_TEN>"
+}
+```
+
+App sử dụng token cho các request cần xác thực.
+
+Không ghi token hoặc mật khẩu thật vào repository.
+
+Kết quả kiểm thử: PASS.
+
+### 3.3. Thực đơn theo chi nhánh
+
+- Method: GET
+- Endpoint: `/api/menu`
+- Authentication: Không yêu cầu.
+
+Query parameter:
+
+| Tham số      | Kiểu    | Ví dụ |
+| ------------ | ------- | ----- |
+| chi_nhanh_id | Integer | 1     |
+
+Ví dụ:
+
+`GET /api/menu?chi_nhanh_id=1`
+
+Cấu trúc dữ liệu chính:
+
+- `chi_nhanh`: thông tin chi nhánh.
+- `nhom`: danh sách nhóm món.
+- `nhom[].mon`: danh sách món thuộc từng nhóm.
+- `gia`: giá bán tại chi nhánh.
+- `het_hang`: trạng thái hết hàng.
+- `anh_url`: URL hình ảnh.
+- `nhom_tuy_chon`: dữ liệu tuỳ chọn món.
+- `topping`: dữ liệu topping.
+
+Ví dụ cấu trúc rút gọn:
+
+```json
+{
   "chi_nhanh": {
-    "id": 1,
-    "ten": "N36 Quận 1",
-    "dia_chi": "123 Nguyễn Huệ, Phường Bến Nghé"
+    "id": 1
   },
-  "thuc_don": [
+  "nhom": [
     {
       "id": 1,
-      "nhom_id": 1,
-      "ten": "Cà phê đen đá",
-      "mo_ta": "...",
-      "anh_url": "...",
-      "gia": 25000,
-      "con_hang": true
+      "ten": "Cà phê",
+      "mon": []
     }
   ]
 }
 ```
 
-- `thuc_don` có cùng dạng với phần tử của `GET /mon`.
-- `404`: `{ "loi": "Không tìm thấy bàn" }`.
+Ví dụ trên chỉ minh hoạ cấu trúc, không phải toàn bộ
+response hoặc dữ liệu thực tế của chi nhánh.
 
-## 4. Sẽ bổ sung sau tuần 11 (chưa chốt, chưa code)
+Kết quả kiểm thử: PASS trên Backend, Admin và Client.
 
-`POST /auth/dang-ky`, `GET /tuy-chon` (size, đường, đá, topping; cột thanh toán của đơn là `phuong_thuc_tt` = `TIEN_MAT` / `CHUYEN_KHOAN`), `POST /don-hang`, `GET /don-hang`, `PATCH /don-hang/:id/trang-thai`, `POST /ca-lam/mo`, `PATCH /ca-lam/:id/chot`, `GET /bao-cao/doanh-thu`, mã giảm giá, nhân viên, đánh giá.
-Mỗi API mới thêm vào file này trước khi code.
+### 3.4. Xác thực mã QR bàn
 
-## 5. Tài khoản test (P1 điền sau khi seed)
+- Method: GET
+- Endpoint: `/api/ban/:maQr`
+- Authentication: Không yêu cầu.
 
-Theo `seed.sql` của P1. Mật khẩu chung `123456`.
+Mã QR bàn được biểu diễn bằng chuỗi hex 32 ký tự.
 
-| Vai trò   | SĐT (đăng nhập)        | Ghi chú                   |
-| --------- | ---------------------- | ------------------------- |
-| CHU_CHUOI | 0900000001             | xem tất cả chi nhánh      |
-| QUAN_LY   | 0900000011             | chi nhánh 1 (N36 Quận 1)  |
-| QUAN_LY   | 0900000012             | chi nhánh 2 (N36 Quận 3)  |
-| QUAN_LY   | 0900000013             | chi nhánh 3 (N36 Thủ Đức) |
-| KHACH     | 0900000101, 0900000102 | khách hàng                |
+Server sử dụng mã QR để xác định bàn và chi nhánh.
 
-## 6. Thử nhanh bằng curl
+Response đã kiểm thử với Bàn 01:
 
-```
-curl https://nhom-36-laptrinhdidong-backend-api.onrender.com/health
-curl "https://nhom-36-laptrinhdidong-backend-api.onrender.com/mon?chiNhanh=1"
-curl -X POST https://nhom-36-laptrinhdidong-backend-api.onrender.com/auth/dang-nhap \
-  -H "Content-Type: application/json" \
-  -d '{"sdt":"0900000011","mat_khau":"123456"}'
+```json
+{
+  "id": 1,
+  "chi_nhanh_id": 1,
+  "ten_ban": "Bàn 01",
+  "dang_dung": true,
+  "dang_hoat_dong": true,
+  "co_ca_mo": true
+}
 ```
 
-Render gói Free ngủ sau 15 phút: lần gọi đầu có thể mất khoảng 1 phút.
+Client sử dụng thông tin bàn và chi nhánh để tiếp tục
+luồng gọi món.
+
+Kết quả kiểm thử: PASS.
+
+Đã kiểm thử nhập mã QR thủ công trên Flutter.
+Chưa kiểm thử quét QR bằng camera.
+
+## 4. Các nhóm API nghiệp vụ còn lại
+
+Các nhóm nghiệp vụ sau thuộc phạm vi thiết kế tuần 9
+và cần tiếp tục đối chiếu, hoàn thiện, kiểm thử:
+
+| Nhóm nghiệp vụ                           | Phụ trách backend |
+| ---------------------------------------- | ----------------- |
+| Xác thực và phân quyền                   | P1                |
+| Quản lý thực đơn, tuỳ chọn, topping      | P1                |
+| Tạo đơn và tính tiền                     | P1                |
+| Trạng thái đơn hàng                      | P1                |
+| Quản lý bàn và QR                        | P1                |
+| Mở ca và chốt ca                         | P1                |
+| Đánh giá và tích điểm                    | P1                |
+| Báo cáo doanh thu, top món, giờ cao điểm | P4                |
+| Quản lý mã giảm giá                      | P4                |
+| Quản lý nhân viên                        | P4                |
+
+Việc xuất hiện trong bảng không đồng nghĩa API đã hoàn
+thiện hoặc đã được nghiệm thu.
+
+Đường dẫn, request, response và mã lỗi của từng API
+sẽ được cập nhật sau khi đối chiếu source code thực tế.
+
+## 5. Kiểm thử checkpoint tuần 11
+
+Ngày kiểm thử: 29/11/2026.
+
+| API    | Local | Render |
+| ------ | ----- | ------ |
+| Health | PASS  | PASS   |
+| Login  | PASS  | PASS   |
+| Menu   | PASS  | PASS   |
+| QR bàn | PASS  | PASS   |
+
+Backend automated tests: 70/70 PASS.
+
+Postman collection:
+[postman_collection.json](../postman_collection.json).
+
+## 6. Quy trình thay đổi hợp đồng
+
+- Thống nhất thay đổi giữa backend và các app liên quan.
+- Cập nhật endpoint, request, response và mã lỗi.
+- Cập nhật Postman collection.
+- Kiểm thử trước khi merge vào main.
+- Không tự ý thay đổi contract làm ảnh hưởng ứng dụng khác.
+- Lưu lại lịch sử thay đổi bằng Git.
+
+## 7. Tài liệu tham chiếu
+
+- [API tra cứu nhanh](../api.md)
+- [Thiết kế CSDL](database.md)
+- [Phân tích Use Case](use-case.md)
+- [Phân công thành viên](../phan-cong.md)
+- [Hồ sơ checkpoint tuần 9](week9/final.pdf)

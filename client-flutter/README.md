@@ -1,31 +1,102 @@
-# App khách – Cafe N36 (client-flutter)
+# App Client Flutter – Nhóm 36
 
-App Flutter cho khách hàng của chuỗi quán cà phê – trà sữa (INT4211, nhóm 36).
+Ứng dụng khách hàng thuộc hệ thống quản lý
+chuỗi quán cà phê – trà sữa.
 
-## Chạy app
+## 1. Công nghệ
 
-Backend mặc định được gọi ở `http://10.0.2.2:3000` (địa chỉ máy host nhìn từ
-Android emulator). Có thể đổi khi chạy:
+- Flutter / Dart.
+- REST API.
+- Backend Node.js / Express.
+- PostgreSQL trên Supabase.
 
-```bash
-flutter run --dart-define=API_BASE=http://192.168.1.10:3000
+## 2. Yêu cầu môi trường
+
+- Flutter SDK.
+- Android SDK.
+- Android Emulator hoặc thiết bị Android.
+
+Kiểm tra môi trường:
+
+```cmd
+flutter doctor
 ```
 
-Máy thật dùng IP LAN của máy chạy backend; bản release phải dùng HTTPS.
+## 3. Cài đặt dependencies
 
-## Chức năng hiện có
+Thực hiện trong thư mục client-flutter:
 
-- Đăng nhập / đăng ký bằng form + validator, nút gửi chỉ bật khi dữ liệu hợp lệ.
-- Lưu token bằng `shared_preferences`; mở lại app vẫn giữ phiên.
-- Tab Tài khoản: họ tên, điểm tích luỹ, lịch sử đơn, đăng xuất (có xác nhận).
-- Mọi API trả 401 khi đã có token → xoá phiên, báo "Phiên hết hạn", về trạng
-  thái chưa đăng nhập.
-
-## Kiểm thử
-
-```bash
-flutter analyze
-flutter test
+```cmd
+flutter pub get
 ```
 
-Tài khoản mẫu: khách `0900000101` / `123456`.
+## 4. Cấu hình Backend
+
+Ứng dụng sử dụng biến API_BASE thông qua dart-define.
+
+### Backend local trên Android Emulator
+
+http://10.0.2.2:3000
+
+### Backend trực tuyến trên Render
+
+https://nhom-36-laptrinhdidong-backend-api.onrender.com
+
+Không thêm dấu gạch chéo vào cuối Base URL.
+
+## 5. Chạy ứng dụng
+
+```cmd
+flutter run --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
+```
+
+## 6. Build APK Debug
+
+```cmd
+flutter build apk --debug --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
+```
+
+APK đầu ra:
+
+`build/app/outputs/flutter-apk/app-debug.apk`
+
+Cài đặt APK:
+
+```cmd
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+## 7. Kết quả kiểm thử tuần 11
+
+Ngày kiểm thử: 29/11/2026.
+
+| Hạng mục                      | Kết quả |
+| ----------------------------- | ------- |
+| Cài đặt dependencies          | PASS    |
+| Build APK Debug               | PASS    |
+| Cài đặt trên Android Emulator | PASS    |
+| Kết nối Backend Render        | PASS    |
+| Hiển thị thực đơn             | PASS    |
+| Hiển thị giá và hình ảnh      | PASS    |
+| Nhập mã QR bàn thủ công       | PASS    |
+| Xác thực Bàn 01               | PASS    |
+
+## 8. Phạm vi cần tiếp tục nghiệm thu
+
+- Quét QR bằng camera.
+- Tuỳ chọn món và topping.
+- Giỏ hàng và mã giảm giá.
+- Đặt đơn qua API thật.
+- Theo dõi trạng thái đơn.
+- Đăng ký và đăng nhập khách hàng.
+- Lịch sử đơn hàng.
+- Đánh giá và tích điểm.
+
+Kết quả tuần 11 chưa phải nghiệm thu toàn bộ ứng dụng.
+
+## 9. Tài liệu liên quan
+
+- [README dự án](../README.md)
+- [Hợp đồng API](../docs/api-contract.md)
+- [Hướng dẫn triển khai](../docs/DEPLOY.md)
+- [Phân công thành viên](../phan-cong.md)

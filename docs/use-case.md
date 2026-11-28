@@ -1,18 +1,18 @@
 # Sơ đồ Use Case — Hệ thống quản lý chuỗi cà phê / trà sữa
 
-Nhóm `<MA_NHOM>` · INT4211
+Nhóm `36` · INT4211
 
 ---
 
 ## 1. Tác nhân và quan hệ
 
-| Tác nhân | Mô tả | Quyền hạn |
-|----------|-------|-----------|
-| **Khách vãng lai** | Người quét QR tại bàn, chưa có tài khoản | Xem thực đơn, chọn món, đặt đơn, theo dõi đơn, áp mã giảm giá |
-| **Khách hàng** | Khách đã đăng ký/đăng nhập | *Kế thừa toàn bộ* Khách vãng lai + tích điểm, lịch sử đơn, đánh giá |
-| **Quản lý ca** | Nhân viên quản lý một chi nhánh | Chỉ thao tác trên dữ liệu **chi nhánh mình**: thực đơn, đơn hàng, bàn/QR, ca làm, báo cáo chi nhánh |
-| **Chủ chuỗi** | Chủ hệ thống 3–10 chi nhánh | *Kế thừa toàn bộ* Quản lý ca + thao tác trên **mọi chi nhánh**: khuyến mãi, nhân viên, so sánh báo cáo |
-| **Hệ thống (server)** | Tác nhân phụ, không phải người | Tính tiền, cộng điểm — người dùng không gọi trực tiếp, chỉ gián tiếp qua use case khác |
+| Tác nhân              | Mô tả                                    | Quyền hạn                                                                                              |
+| --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Khách vãng lai**    | Người quét QR tại bàn, chưa có tài khoản | Xem thực đơn, chọn món, đặt đơn, theo dõi đơn, áp mã giảm giá                                          |
+| **Khách hàng**        | Khách đã đăng ký/đăng nhập               | _Kế thừa toàn bộ_ Khách vãng lai + tích điểm, lịch sử đơn, đánh giá                                    |
+| **Quản lý ca**        | Nhân viên quản lý một chi nhánh          | Chỉ thao tác trên dữ liệu **chi nhánh mình**: thực đơn, đơn hàng, bàn/QR, ca làm, báo cáo chi nhánh    |
+| **Chủ chuỗi**         | Chủ hệ thống 3–10 chi nhánh              | _Kế thừa toàn bộ_ Quản lý ca + thao tác trên **mọi chi nhánh**: khuyến mãi, nhân viên, so sánh báo cáo |
+| **Hệ thống (server)** | Tác nhân phụ, không phải người           | Tính tiền, cộng điểm — người dùng không gọi trực tiếp, chỉ gián tiếp qua use case khác                 |
 
 Quan hệ kế thừa: `Khách hàng ──▷ Khách vãng lai`, `Chủ chuỗi ──▷ Quản lý ca`.
 Nhờ kế thừa, Chủ chuỗi **không cần** vẽ lại các đường nối tới use case của Quản lý ca.
@@ -179,44 +179,44 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ## 3. Danh sách use case theo module
 
-| Module | Use case | Tác nhân | Quan hệ |
-|--------|----------|----------|---------|
-| **Xác thực** | Đăng nhập | Khách vãng lai, Quản lý ca* | — |
-| | Đăng ký tài khoản | Khách vãng lai | — |
-| | Đăng xuất | Khách hàng, Quản lý ca* | — |
-| **Thực đơn** | Xem thực đơn | Khách vãng lai* | bị extend bởi Tìm món, Xem đánh giá |
-| | Tìm / lọc món | Khách vãng lai* | extend Xem thực đơn |
-| | Quản lý nhóm món | Quản lý ca* | — |
-| | Quản lý món | Quản lý ca* | — |
-| | Quản lý tuỳ chọn & topping | Quản lý ca* | — |
-| | Cấu hình giá theo chi nhánh | Quản lý ca* | — |
-| | Bật/tắt hết hàng | Quản lý ca* | — |
-| **Đơn hàng** | Đặt món bằng QR | Khách vãng lai* | include Quét QR, Tính tiền; bị extend bởi Áp mã |
-| | Tính tiền đơn | Hệ thống | được include |
-| | Theo dõi trạng thái đơn | Khách vãng lai* | bị extend bởi Huỷ đơn |
-| | Nhận đơn mới (âm báo) | Quản lý ca* | include Cập nhật trạng thái |
-| | Cập nhật trạng thái đơn | Quản lý ca* | include Cộng điểm |
-| | Huỷ đơn | Khách vãng lai*, Quản lý ca* | extend Theo dõi / Cập nhật trạng thái |
-| | Xem lịch sử đơn | Khách hàng | — |
-| **Bàn & QR** | Quét mã QR bàn | Khách vãng lai* | được include bởi Đặt món |
-| | Quản lý bàn | Quản lý ca* | include Xuất/in QR |
-| | Xuất / in mã QR | Quản lý ca* | được include |
-| **Ca làm** | Mở ca | Quản lý ca* | — |
-| | Chốt ca | Quản lý ca* | include Đối chiếu tiền |
-| | Đối chiếu tiền mặt & chuyển khoản | Quản lý ca* | được include |
-| | Xem lịch sử ca | Quản lý ca* | — |
-| **Báo cáo** | Xem doanh thu ngày/tuần/chi nhánh | Quản lý ca* | — |
-| | Xem top 10 món bán chạy | Quản lý ca* | — |
-| | Xem giờ cao điểm | Quản lý ca* | — |
-| **Khuyến mãi** | Quản lý mã giảm giá | Chủ chuỗi | — |
-| | Áp mã giảm giá | Khách vãng lai* | extend Đặt món |
-| **Nhân viên** | Quản lý nhân viên | Chủ chuỗi | include Phân quyền |
-| | Phân quyền | Chủ chuỗi | được include |
-| | Xem số ca đã làm | Chủ chuỗi | — |
-| **Đánh giá** | Đánh giá món | Khách hàng | — |
-| | Xem đánh giá món | Khách vãng lai* | extend Xem thực đơn |
-| **Tích điểm** | Xem điểm tích luỹ | Khách hàng | — |
-| | Cộng điểm tự động | Hệ thống | được include bởi Cập nhật trạng thái |
+| Module         | Use case                          | Tác nhân                     | Quan hệ                                         |
+| -------------- | --------------------------------- | ---------------------------- | ----------------------------------------------- |
+| **Xác thực**   | Đăng nhập                         | Khách vãng lai, Quản lý ca\* | —                                               |
+|                | Đăng ký tài khoản                 | Khách vãng lai               | —                                               |
+|                | Đăng xuất                         | Khách hàng, Quản lý ca\*     | —                                               |
+| **Thực đơn**   | Xem thực đơn                      | Khách vãng lai\*             | bị extend bởi Tìm món, Xem đánh giá             |
+|                | Tìm / lọc món                     | Khách vãng lai\*             | extend Xem thực đơn                             |
+|                | Quản lý nhóm món                  | Quản lý ca\*                 | —                                               |
+|                | Quản lý món                       | Quản lý ca\*                 | —                                               |
+|                | Quản lý tuỳ chọn & topping        | Quản lý ca\*                 | —                                               |
+|                | Cấu hình giá theo chi nhánh       | Quản lý ca\*                 | —                                               |
+|                | Bật/tắt hết hàng                  | Quản lý ca\*                 | —                                               |
+| **Đơn hàng**   | Đặt món bằng QR                   | Khách vãng lai\*             | include Quét QR, Tính tiền; bị extend bởi Áp mã |
+|                | Tính tiền đơn                     | Hệ thống                     | được include                                    |
+|                | Theo dõi trạng thái đơn           | Khách vãng lai\*             | bị extend bởi Huỷ đơn                           |
+|                | Nhận đơn mới (âm báo)             | Quản lý ca\*                 | include Cập nhật trạng thái                     |
+|                | Cập nhật trạng thái đơn           | Quản lý ca\*                 | include Cộng điểm                               |
+|                | Huỷ đơn                           | Khách vãng lai*, Quản lý ca* | extend Theo dõi / Cập nhật trạng thái           |
+|                | Xem lịch sử đơn                   | Khách hàng                   | —                                               |
+| **Bàn & QR**   | Quét mã QR bàn                    | Khách vãng lai\*             | được include bởi Đặt món                        |
+|                | Quản lý bàn                       | Quản lý ca\*                 | include Xuất/in QR                              |
+|                | Xuất / in mã QR                   | Quản lý ca\*                 | được include                                    |
+| **Ca làm**     | Mở ca                             | Quản lý ca\*                 | —                                               |
+|                | Chốt ca                           | Quản lý ca\*                 | include Đối chiếu tiền                          |
+|                | Đối chiếu tiền mặt & chuyển khoản | Quản lý ca\*                 | được include                                    |
+|                | Xem lịch sử ca                    | Quản lý ca\*                 | —                                               |
+| **Báo cáo**    | Xem doanh thu ngày/tuần/chi nhánh | Quản lý ca\*                 | —                                               |
+|                | Xem top 10 món bán chạy           | Quản lý ca\*                 | —                                               |
+|                | Xem giờ cao điểm                  | Quản lý ca\*                 | —                                               |
+| **Khuyến mãi** | Quản lý mã giảm giá               | Chủ chuỗi                    | —                                               |
+|                | Áp mã giảm giá                    | Khách vãng lai\*             | extend Đặt món                                  |
+| **Nhân viên**  | Quản lý nhân viên                 | Chủ chuỗi                    | include Phân quyền                              |
+|                | Phân quyền                        | Chủ chuỗi                    | được include                                    |
+|                | Xem số ca đã làm                  | Chủ chuỗi                    | —                                               |
+| **Đánh giá**   | Đánh giá món                      | Khách hàng                   | —                                               |
+|                | Xem đánh giá món                  | Khách vãng lai\*             | extend Xem thực đơn                             |
+| **Tích điểm**  | Xem điểm tích luỹ                 | Khách hàng                   | —                                               |
+|                | Cộng điểm tự động                 | Hệ thống                     | được include bởi Cập nhật trạng thái            |
 
 `*` = tác nhân kế thừa cũng thực hiện được (Khách hàng thay Khách vãng lai, Chủ chuỗi thay Quản lý ca).
 
@@ -226,13 +226,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-01. Đặt món bằng QR
 
-| | |
-|---|---|
-| **Tác nhân** | Khách vãng lai (chính), Khách hàng |
-| **Điều kiện trước** | Bàn đang ở trạng thái sử dụng; chi nhánh đang hoạt động và **đang có ca mở** |
-| **Kết quả** | Đơn hàng `CHO_PHA` được tạo trong DB, tổng tiền do **server** tính, khách nhận mã đơn để theo dõi |
+|                     |                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| **Tác nhân**        | Khách vãng lai (chính), Khách hàng                                                                |
+| **Điều kiện trước** | Bàn đang ở trạng thái sử dụng; chi nhánh đang hoạt động và **đang có ca mở**                      |
+| **Kết quả**         | Đơn hàng `CHO_PHA` được tạo trong DB, tổng tiền do **server** tính, khách nhận mã đơn để theo dõi |
 
 **Luồng chính**
+
 1. Khách quét mã QR tại bàn. App gửi nội dung QR (UUID bàn) lên server.
 2. Server tra bàn → suy ra chi nhánh, kiểm tra bàn đang dùng và chi nhánh có ca mở.
 3. Server trả thực đơn của đúng chi nhánh: nhóm món, món, giá riêng của chi nhánh, cờ hết hàng, tuỳ chọn và topping áp dụng cho từng món.
@@ -244,6 +245,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 9. App chuyển sang màn theo dõi trạng thái, tự cập nhật mỗi 5 giây.
 
 **Luồng thay thế / ngoại lệ**
+
 - 2a. QR không hợp lệ hoặc bàn bị khoá → `400 BAN_KHONG_HOP_LE`, app yêu cầu quét lại.
 - 2b. Chi nhánh chưa mở ca → `409 CHUA_MO_CA`, app báo "quán chưa mở ca, vui lòng gọi nhân viên". Đơn không được tạo để không làm lệch số liệu chốt ca.
 - 5a. Món hết hàng / ngừng bán tại chi nhánh → `400`, app đánh dấu đỏ đúng dòng món, khách bỏ hoặc thay món.
@@ -253,13 +255,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-02. Áp mã giảm giá (extend UC-01)
 
-| | |
-|---|---|
-| **Tác nhân** | Khách vãng lai, Khách hàng |
-| **Điều kiện trước** | Giỏ có ≥ 1 món; mã tồn tại và đang bật |
-| **Kết quả** | `tien_giam` và `thanh_tien` được server tính và lưu; lượt dùng mã tăng 1 |
+|                     |                                                                          |
+| ------------------- | ------------------------------------------------------------------------ |
+| **Tác nhân**        | Khách vãng lai, Khách hàng                                               |
+| **Điều kiện trước** | Giỏ có ≥ 1 món; mã tồn tại và đang bật                                   |
+| **Kết quả**         | `tien_giam` và `thanh_tien` được server tính và lưu; lượt dùng mã tăng 1 |
 
 **Luồng chính**
+
 1. Khách nhập mã ở màn giỏ hàng; app gửi `{ma, ban_id}`.
 2. Server kiểm tra: mã tồn tại, đang bật, trong hạn, đúng chi nhánh (nếu mã giới hạn chi nhánh), còn lượt, tạm tính ≥ đơn tối thiểu.
 3. Server tính giảm:
@@ -270,19 +273,21 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 5. Khi khách bấm đặt đơn, server tính lại lần nữa và `UPDATE ma_giam_gia SET da_dung = da_dung + 1 WHERE id = ? AND da_dung < so_luot` trong cùng transaction với việc tạo đơn.
 
 **Luồng thay thế / ngoại lệ**
+
 - 2a. Mã hết hạn → `400 MA_HET_HAN`; hết lượt → `400 MA_HET_LUOT`; dưới mức tối thiểu → `400 CHUA_DU_DIEU_KIEN`; mã của chi nhánh khác → `400 MA_KHONG_AP_DUNG`.
 - 3a. Số tiền giảm lớn hơn tạm tính → kẹp bằng tạm tính, `thanh_tien = 0`, **không bao giờ âm**.
 - 5a. Hai khách cùng dùng lượt cuối: câu `UPDATE` có điều kiện trả 0 dòng → rollback, trả `400 MA_HET_LUOT` cho người đến sau.
 
 ### UC-03. Cập nhật trạng thái đơn (kèm âm báo đơn mới)
 
-| | |
-|---|---|
-| **Tác nhân** | Quản lý ca (chỉ chi nhánh mình) |
-| **Điều kiện trước** | Đơn tồn tại và thuộc chi nhánh của người dùng |
-| **Kết quả** | Trạng thái đơn và thời điểm hoàn tất được ghi; khách thấy cập nhật trong ≤ 5 giây |
+|                     |                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------- |
+| **Tác nhân**        | Quản lý ca (chỉ chi nhánh mình)                                                   |
+| **Điều kiện trước** | Đơn tồn tại và thuộc chi nhánh của người dùng                                     |
+| **Kết quả**         | Trạng thái đơn và thời điểm hoàn tất được ghi; khách thấy cập nhật trong ≤ 5 giây |
 
 **Luồng chính**
+
 1. App admin gọi `GET /api/don-hang?chi_nhanh_id=&trang_thai=CHO_PHA` mỗi 3 giây.
 2. App so sánh danh sách id với lần trước; có id mới → phát âm báo + tăng badge.
 3. Quản lý bấm "Bắt đầu pha" → `PATCH /api/don-hang/:id/trang-thai {trang_thai: DANG_PHA}`.
@@ -291,6 +296,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 6. App khách đang theo dõi poll thấy trạng thái mới và hiển thị.
 
 **Luồng thay thế / ngoại lệ**
+
 - 4a. Nhảy cóc `CHO_PHA → HOAN_TAT` → `400 TRANSITION_KHONG_HOP_LE`.
 - 4b. Đơn đã `HOAN_TAT` hoặc `HUY` → `409 DON_DA_KET_THUC`.
 - 4c. Quản lý chi nhánh A thao tác đơn chi nhánh B → `403`.
@@ -299,13 +305,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-04. Chốt ca
 
-| | |
-|---|---|
-| **Tác nhân** | Quản lý ca |
+|                     |                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Tác nhân**        | Quản lý ca                                                                                           |
 | **Điều kiện trước** | Chi nhánh đang có đúng **một** ca mở của người dùng này; không còn đơn `CHO_PHA`/`DANG_PHA` trong ca |
-| **Kết quả** | `ca_lam` chuyển `DA_DONG`, lưu tiền thực tế và chênh lệch, **không sửa được nữa** |
+| **Kết quả**         | `ca_lam` chuyển `DA_DONG`, lưu tiền thực tế và chênh lệch, **không sửa được nữa**                    |
 
 **Luồng chính**
+
 1. Quản lý mở màn chốt ca; app gọi `GET /api/ca-lam/hien-tai` để lấy số liệu tạm tính.
 2. Server tính từ DB (không tin số app gửi):
    - `doanh_thu_ca` = SUM `thanh_tien` của đơn `HOAN_TAT` có `ca_lam_id` = ca này
@@ -317,6 +324,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 5. App hiển thị biên bản chốt ca (doanh thu, tiền mặt, chuyển khoản, chênh lệch) để đối chiếu.
 
 **Luồng thay thế / ngoại lệ**
+
 - 1a. Còn đơn chưa kết thúc → `409 CON_DON_CHUA_KET_THUC` kèm danh sách mã đơn; bắt buộc xử lý (hoàn tất/huỷ) trước khi chốt, để tiền mặt kỳ vọng không bị thiếu.
 - 2a. Ca đã đóng → `409 CA_DA_DONG`; mọi request sửa ca đã đóng đều bị từ chối.
 - 3a. Nhập số âm / không phải số nguyên → `400`.
@@ -325,13 +333,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-05. Cấu hình giá món theo chi nhánh
 
-| | |
-|---|---|
-| **Tác nhân** | Quản lý ca (chi nhánh mình), Chủ chuỗi (mọi chi nhánh) |
-| **Điều kiện trước** | Đã đăng nhập; món tồn tại |
-| **Kết quả** | Dòng `mon_chi_nhanh` được tạo/cập nhật; đơn tạo sau dùng giá mới, đơn cũ giữ nguyên |
+|                     |                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| **Tác nhân**        | Quản lý ca (chi nhánh mình), Chủ chuỗi (mọi chi nhánh)                              |
+| **Điều kiện trước** | Đã đăng nhập; món tồn tại                                                           |
+| **Kết quả**         | Dòng `mon_chi_nhanh` được tạo/cập nhật; đơn tạo sau dùng giá mới, đơn cũ giữ nguyên |
 
 **Luồng chính**
+
 1. Quản lý chọn chi nhánh → chọn nhóm món → chọn món.
 2. Nhập giá bán tại chi nhánh và bật/tắt "còn hàng".
 3. App gọi `PUT /api/mon/:id/chi-nhanh/:cnid {gia_co_ban, het_hang}`.
@@ -341,6 +350,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 7. App hiển thị lại danh sách; app khách lấy giá mới ở lần gọi thực đơn kế tiếp.
 
 **Luồng thay thế / ngoại lệ**
+
 - 4a. Quản lý sửa chi nhánh khác → `403`.
 - 5a. Giá âm hoặc có phần lẻ → `400 GIA_KHONG_HOP_LE`.
 - 6a. Món chưa có dòng ở chi nhánh này → tạo mới; món **không có** dòng `mon_chi_nhanh` sẽ **không hiện** trong thực đơn của chi nhánh đó (đây là cách "không bán món này ở chi nhánh này").
@@ -348,13 +358,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-06. Đánh giá món
 
-| | |
-|---|---|
-| **Tác nhân** | Khách hàng |
+|                     |                                                          |
+| ------------------- | -------------------------------------------------------- |
+| **Tác nhân**        | Khách hàng                                               |
 | **Điều kiện trước** | Đã đăng nhập; có đơn chứa món đó ở trạng thái `HOAN_TAT` |
-| **Kết quả** | Đánh giá được lưu; điểm trung bình của món thay đổi |
+| **Kết quả**         | Đánh giá được lưu; điểm trung bình của món thay đổi      |
 
 **Luồng chính**
+
 1. Khách mở lịch sử đơn → chọn đơn đã hoàn tất.
 2. Chọn món cần đánh giá, chọn 1–5 sao, nhập nhận xét (≤ 500 ký tự).
 3. App gọi `POST /api/danh-gia {don_hang_id, mon_id, so_sao, nhan_xet}`.
@@ -363,6 +374,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 6. Thực đơn của chi nhánh hiển thị ⭐ trung bình cạnh tên món.
 
 **Luồng thay thế / ngoại lệ**
+
 - 4a. Đơn chưa hoàn tất → `400 DON_CHUA_HOAN_TAT`.
 - 4b. Đánh giá trùng (UNIQUE `don_hang_id + mon_id`) → `409 DA_DANH_GIA`.
 - 4c. `so_sao` ngoài 1–5 → `400`; nhận xét quá dài → `400`.
@@ -371,13 +383,14 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 ### UC-07. Xem báo cáo doanh thu
 
-| | |
-|---|---|
-| **Tác nhân** | Quản lý ca (chi nhánh mình), Chủ chuỗi (mọi chi nhánh) |
-| **Điều kiện trước** | Đã đăng nhập |
-| **Kết quả** | Bảng + biểu đồ doanh thu read-only, tính trực tiếp từ DB |
+|                     |                                                          |
+| ------------------- | -------------------------------------------------------- |
+| **Tác nhân**        | Quản lý ca (chi nhánh mình), Chủ chuỗi (mọi chi nhánh)   |
+| **Điều kiện trước** | Đã đăng nhập                                             |
+| **Kết quả**         | Bảng + biểu đồ doanh thu read-only, tính trực tiếp từ DB |
 
 **Luồng chính**
+
 1. Người dùng chọn khoảng thời gian, chi nhánh (Chủ chuỗi) và cách nhóm: ngày / tuần.
 2. App gọi `GET /api/bao-cao/doanh-thu?tu=&den=&chi_nhanh_id=&theo=ngay`.
 3. Server kiểm tra quyền theo chi nhánh, kiểm tra `tu ≤ den` và khoảng ≤ 366 ngày.
@@ -386,6 +399,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 6. Cùng bộ lọc, người dùng chuyển sang tab "Top 10 món" / "Giờ cao điểm" (use case riêng, cùng tham số).
 
 **Luồng thay thế / ngoại lệ**
+
 - 3a. `tu > den` hoặc khoảng quá 366 ngày → `400`.
 - 3b. Quản lý ca truyền `chi_nhanh_id` của chi nhánh khác → `403` (server tự gán chi nhánh của họ).
 - 4a. Không có đơn nào → trả mảng rỗng; app hiện "Chưa có dữ liệu trong khoảng này", không báo lỗi.
@@ -407,3 +421,45 @@ Ba chi tiết phát sinh từ sơ đồ use case, cần thêm vào `db/schema.sq
 - `ca_lam.tien_chenh_lech BIGINT` và `ca_lam.trang_thai` (`DANG_MO` / `DA_DONG`) — phục vụ UC-04.
 - `don_hang.ma_client UUID UNIQUE` — chống tạo đơn trùng khi mất mạng (UC-01, luồng 7a).
 - `danh_gia` có `UNIQUE (don_hang_id, mon_id)` — chặn đánh giá trùng (UC-06).
+
+---
+
+## Cập nhật checkpoint tuần 11 – 29/11/2026
+
+Giữ nguyên phạm vi và đặc tả Use Case đã xác định
+trong hồ sơ phân tích tuần 9.
+
+### Kết quả kiểm thử thực tế
+
+App Admin Android:
+
+- Đăng nhập bằng tài khoản quản lý: PASS.
+- Hiển thị thông tin người dùng và vai trò: PASS.
+- Hiển thị thực đơn từ backend: PASS.
+
+App Client Flutter:
+
+- Hiển thị thực đơn, hình ảnh và giá món: PASS.
+- Nhập mã QR bàn thủ công: PASS.
+- Xác thực bàn và chi nhánh qua backend: PASS.
+
+### Đính chính kỹ thuật
+
+Mã QR bàn sử dụng chuỗi hex 32 ký tự,
+không phải định dạng UUID có dấu gạch ngang.
+
+### Phạm vi chưa nghiệm thu
+
+- Quét QR bằng camera.
+- Luồng tạo đơn hàng hoàn chỉnh.
+- Quản lý và chuyển trạng thái đơn hàng.
+- Quản lý thực đơn, bàn và ca làm.
+- Báo cáo, khuyến mãi và nhân viên.
+- Lịch sử đơn hàng, đánh giá và tích điểm.
+
+Các nghiệp vụ trên vẫn thuộc phạm vi đề tài
+và sẽ tiếp tục được hoàn thiện, kiểm thử
+trong các mốc tuần 12–15.
+
+Kết quả kiểm thử tuần 11 không đồng nghĩa
+toàn bộ Use Case đã hoàn thành.

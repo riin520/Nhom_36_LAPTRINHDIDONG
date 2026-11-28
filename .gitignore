@@ -24,3 +24,8 @@ local.properties
 *.jks
 *.keystore
 captures/
+
+# Android build logs
+/admin-android/build_out.txt
+/admin-android/build_output.txt
+/admin-android/build_result.txt

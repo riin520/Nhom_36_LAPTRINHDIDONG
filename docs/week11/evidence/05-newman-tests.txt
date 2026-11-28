@@ -1,0 +1,47 @@
+(node:16216) [DEP0176] DeprecationWarning: fs.F_OK is deprecated, use fs.constants.F_OK instead
+(Use `node --trace-deprecation ...` to show where the warning was created)
+newman
+
+Nhom36 API - Week 11
+
+→ 01 - Health Check
+  GET https://nhom-36-laptrinhdidong-backend-api.onrender.com/health [200 OK, 481B, 433ms]
+  √  HTTP 200
+  √  Database connected
+
+→ 02 - Login Admin
+  POST https://nhom-36-laptrinhdidong-backend-api.onrender.com/api/auth/dang-nhap [200 OK, 729B, 635ms]
+  √  HTTP 200
+  √  Login returns token
+  √  Manager role
+
+→ 03 - Get Menu
+  GET https://nhom-36-laptrinhdidong-backend-api.onrender.com/api/menu?chi_nhanh_id=1 [200 OK, 30.5kB, 607ms]
+  √  HTTP 200
+  √  Menu data exists
+
+→ 04 - Verify Table QR
+  GET https://nhom-36-laptrinhdidong-backend-api.onrender.com/api/ban/9ea01f1670f1517f28cb681342f3d5fb [200 OK, 556B, 240ms]
+  √  HTTP 200
+  √  Table information exists
+  √  Correct branch
+
+┌─────────────────────────┬─────────────────────┬────────────────────┐
+│                         │            executed │             failed │
+├─────────────────────────┼─────────────────────┼────────────────────┤
+│              iterations │                   1 │                  0 │
+├─────────────────────────┼─────────────────────┼────────────────────┤
+│                requests │                   4 │                  0 │
+├─────────────────────────┼─────────────────────┼────────────────────┤
+│            test-scripts │                   4 │                  0 │
+├─────────────────────────┼─────────────────────┼────────────────────┤
+│      prerequest-scripts │                   0 │                  0 │
+├─────────────────────────┼─────────────────────┼────────────────────┤
+│              assertions │                  10 │                  0 │
+├─────────────────────────┴─────────────────────┴────────────────────┤
+│ total run duration: 2.2s                                           │
+├────────────────────────────────────────────────────────────────────┤
+│ total data received: 30.43kB (approx)                              │
+├────────────────────────────────────────────────────────────────────┤
+│ average response time: 478ms [min: 240ms, max: 635ms, s.d.: 158ms] │
+└────────────────────────────────────────────────────────────────────┘
