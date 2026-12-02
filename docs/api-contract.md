@@ -214,7 +214,7 @@ và cần tiếp tục đối chiếu, hoàn thiện, kiểm thử:
 | Mở ca và chốt ca                         | P1                |
 | Đánh giá và tích điểm                    | P1                |
 | [Báo cáo doanh thu, top món, giờ cao điểm](#8-api-báo-cáo-tuần-12) | P4 |
-| Quản lý mã giảm giá                      | P4                |
+| [Quản lý mã giảm giá](#9-api-quản-trị-khuyến-mãi-tuần-12) | P4 |
 | Quản lý nhân viên                        | P4                |
 
 Việc xuất hiện trong bảng không đồng nghĩa API đã hoàn
@@ -393,3 +393,192 @@ Hai dòng đầu của response toàn chuỗi.
   { "gio": 8, "so_don": 10 }
 ]
 ```
+
+## 9. API quản trị khuyến mãi tuần 12
+
+Bốn API đã được kiểm thử HTTP với PostgreSQL local qua DB adapter. Tất cả yêu cầu `Authorization: Bearer <token>` của tài khoản `CHU_CHUOI`. POST, PUT và PATCH gửi JSON với `Content-Type: application/json`. [Bằng chứng nghiệm thu](week12/evidence/W12-P4-voucher-api.md)
+
+### 9.1. Trường dữ liệu và validation
+
+Mỗi bản ghi response có đủ các trường sau. Tiền là số nguyên đồng. Giá trị số nguyên trong request phải biểu diễn chính xác bằng JavaScript, trong miền an toàn đến `9007199254740991`, với giới hạn riêng cho số lượt.
+
+| Trường | Kiểu và ý nghĩa | POST | PUT |
+| --- | --- | --- | --- |
+| `id` | Số nguyên dương, ID của bản ghi | Server cấp | Chỉ dùng ở đường dẫn |
+| `ma` | Chuỗi 1–20 ký tự sau khi bỏ khoảng trắng hai đầu, phân biệt hoa/thường, duy nhất toàn bảng | Bắt buộc | Bất biến |
+| `loai_giam` | Chuỗi `PHAN_TRAM` hoặc `SO_TIEN` | Bắt buộc | Bắt buộc |
+| `gia_tri` | Số nguyên 1–100 với `PHAN_TRAM`, số nguyên dương tính bằng đồng với `SO_TIEN` | Bắt buộc | Bắt buộc |
+| `don_toi_thieu` | Số nguyên không âm, ngưỡng tổng tiền hàng trước giảm | Mặc định `0` | Bắt buộc |
+| `giam_toi_da` | Với `PHAN_TRAM`, `null` hoặc số nguyên dương tính bằng đồng. Với `SO_TIEN`, dùng `null` | Mặc định `null` | Bắt buộc, chấp nhận `null` |
+| `tu_luc`, `den_luc` | Timestamp có múi giờ tường minh, với `den_luc > tu_luc` | Bắt buộc | Bắt buộc |
+| `so_luot_toi_da` | Số nguyên từ 1 đến `2147483647` | Bắt buộc | Bắt buộc |
+| `da_dung` | Số nguyên không âm, số lượt đã sử dụng | Server khởi tạo `0` | Chỉ đọc |
+| `chi_nhanh_id` | `null` cho toàn chuỗi hoặc ID nguyên dương của chi nhánh tồn tại. Chấp nhận chi nhánh đang tạm nghỉ | Mặc định `null` | Bắt buộc, chấp nhận `null` |
+| `dang_bat` | Boolean cấu hình bật/tắt | Mặc định `true` | Cập nhật qua PATCH |
+| `tao_luc` | Timestamp UTC do server ghi | Server cấp | Chỉ đọc |
+
+- `tu_luc` và `den_luc` nhận ngày giờ ISO-8601 hợp lệ có `Z` hoặc offset tường minh, ví dụ `+07:00`, `+0700` hoặc `+07`. Phần giây có tối đa 3 chữ số thập phân. Response chuẩn hóa về UTC dạng `YYYY-MM-DDTHH:mm:ss.sssZ`. Hai timestamp biểu diễn cùng một thời điểm không thỏa điều kiện `den_luc > tu_luc`. Có thể cấu hình khoảng thời gian trong quá khứ.
+- ID trên URL phải gồm chữ số thập phân và biểu diễn được thành số nguyên dương an toàn trong JavaScript. Body chỉ được chứa trường được phép cho thao tác. Với PUT, gửi đầy đủ 8 trường cấu hình, gồm cả hai trường nullable. Các trường `ma`, `id`, `tao_luc`, `da_dung` và `dang_bat` trong body PUT trả `400 VALIDATION`. Muốn đổi chuỗi mã, tắt mã cũ và tạo mã mới.
+- PUT kiểm tra lượt trên dòng đã khóa. Giới hạn mới có thể bằng `da_dung` nếu vẫn dương. Khi đó mã đã hết lượt. `dang_bat` là cờ cấu hình, nên một mã đang bật vẫn có thể hết hạn, chưa đến hạn hoặc hết lượt.
+
+### 9.2. Danh sách khuyến mãi
+
+`GET /api/ma-giam-gia`, không cần query hoặc body. Trả `200` với mảng sắp xếp theo `id` giảm dần, gồm cả mã tắt, chưa đến hạn, hết hạn hoặc hết lượt. Danh sách rỗng trả `[]`.
+
+Ví dụ response `200`.
+
+```json
+[
+  {
+    "id": 41,
+    "ma": "CAFFE10",
+    "loai_giam": "PHAN_TRAM",
+    "gia_tri": 10,
+    "don_toi_thieu": 0,
+    "giam_toi_da": 20000,
+    "tu_luc": "2026-12-01T00:00:00.010Z",
+    "den_luc": "2026-12-31T16:59:59.999Z",
+    "so_luot_toi_da": 100,
+    "da_dung": 0,
+    "chi_nhanh_id": null,
+    "dang_bat": true,
+    "tao_luc": "2026-12-02T02:10:00.000Z"
+  }
+]
+```
+
+### 9.3. Tạo khuyến mãi
+
+`POST /api/ma-giam-gia`. Ví dụ request tạo mã phần trăm toàn chuỗi.
+
+```json
+{
+  "ma": "  CAFFE10  ",
+  "loai_giam": "PHAN_TRAM",
+  "gia_tri": 10,
+  "giam_toi_da": 20000,
+  "tu_luc": "2026-12-01T07:00:00.010+07:00",
+  "den_luc": "2026-12-31T23:59:59.999+07:00",
+  "so_luot_toi_da": 100
+}
+```
+
+Ví dụ response `201`.
+
+```json
+{
+  "id": 41,
+  "ma": "CAFFE10",
+  "loai_giam": "PHAN_TRAM",
+  "gia_tri": 10,
+  "don_toi_thieu": 0,
+  "giam_toi_da": 20000,
+  "tu_luc": "2026-12-01T00:00:00.010Z",
+  "den_luc": "2026-12-31T16:59:59.999Z",
+  "so_luot_toi_da": 100,
+  "da_dung": 0,
+  "chi_nhanh_id": null,
+  "dang_bat": true,
+  "tao_luc": "2026-12-02T02:10:00.000Z"
+}
+```
+
+### 9.4. Cập nhật khuyến mãi
+
+`PUT /api/ma-giam-gia/:id`. Ví dụ request cho `/api/ma-giam-gia/41`, đổi sang số tiền cố định ở CN1 và dùng lại timestamp từ response.
+
+```json
+{
+  "loai_giam": "SO_TIEN",
+  "gia_tri": 15000,
+  "don_toi_thieu": 50000,
+  "giam_toi_da": null,
+  "tu_luc": "2026-12-01T00:00:00.010Z",
+  "den_luc": "2026-12-31T16:59:59.999Z",
+  "so_luot_toi_da": 80,
+  "chi_nhanh_id": 1
+}
+```
+
+Ví dụ response `200`.
+
+```json
+{
+  "id": 41,
+  "ma": "CAFFE10",
+  "loai_giam": "SO_TIEN",
+  "gia_tri": 15000,
+  "don_toi_thieu": 50000,
+  "giam_toi_da": null,
+  "tu_luc": "2026-12-01T00:00:00.010Z",
+  "den_luc": "2026-12-31T16:59:59.999Z",
+  "so_luot_toi_da": 80,
+  "da_dung": 0,
+  "chi_nhanh_id": 1,
+  "dang_bat": true,
+  "tao_luc": "2026-12-02T02:10:00.000Z"
+}
+```
+
+### 9.5. Bật hoặc tắt khuyến mãi
+
+`PATCH /api/ma-giam-gia/:id/bat-tat`. Gửi `true` để bật hoặc `false` để tắt. Gửi lặp lại cùng giá trị giữ nguyên trạng thái cờ. Có thể bật mã đã hết hạn hoặc hết lượt. Khi áp dụng mã, backend vẫn kiểm tra thời gian, số lượt và các điều kiện còn lại.
+
+Ví dụ request tắt mã ở `/api/ma-giam-gia/41/bat-tat`.
+
+```json
+{ "dang_bat": false }
+```
+
+Ví dụ response `200`, với duy nhất cờ `dang_bat` thay đổi so với bản ghi sau PUT.
+
+```json
+{
+  "id": 41,
+  "ma": "CAFFE10",
+  "loai_giam": "SO_TIEN",
+  "gia_tri": 15000,
+  "don_toi_thieu": 50000,
+  "giam_toi_da": null,
+  "tu_luc": "2026-12-01T00:00:00.010Z",
+  "den_luc": "2026-12-31T16:59:59.999Z",
+  "so_luot_toi_da": 80,
+  "da_dung": 0,
+  "chi_nhanh_id": 1,
+  "dang_bat": false,
+  "tao_luc": "2026-12-02T02:10:00.000Z"
+}
+```
+
+### 9.6. Mã lỗi quản trị
+
+| HTTP | Mã lỗi | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION` | JSON sai cú pháp, body hoặc ID sai, trường lạ hoặc giá trị vi phạm validation. |
+| `401` | `UNAUTHORIZED` | Thiếu token, token sai hoặc hết hạn, hoặc tài khoản trong token không tồn tại. |
+| `403` | `FORBIDDEN` | Người dùng đã xác thực có vai trò khác `CHU_CHUOI`. |
+| `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản đang bị khóa. |
+| `404` | `NOT_FOUND` | ID mã hợp lệ nhưng bản ghi không tồn tại khi PUT hoặc PATCH. |
+| `404` | `CHI_NHANH_KHONG_TON_TAI` | ID chi nhánh hợp lệ nhưng không tồn tại khi POST hoặc PUT. |
+| `409` | `DU_LIEU_DA_TON_TAI` | Tạo mã trùng. |
+| `409` | `SO_LUOT_NHO_HON_DA_DUNG` | Giới hạn lượt trong PUT thấp hơn số lượt đã dùng. |
+| `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi ngoài dự kiến hoặc cấu hình xác thực không hợp lệ. |
+
+Ví dụ `409` khi PUT giảm giới hạn dưới số lượt đã dùng.
+
+```json
+{
+  "error": {
+    "code": "SO_LUOT_NHO_HON_DA_DUNG",
+    "message": "So luot toi da nho hon so luot da dung"
+  }
+}
+```
+
+### 9.7. Tương thích với kiểm tra mã và đơn hàng
+
+`POST /api/ma-giam-gia/kiem-tra` tiếp tục là route công khai, nhận `{ma, ban_id, mon}` hoặc dùng `items` thay cho `mon`. Server tính báo giá từ dữ liệu thật theo bàn. Mã áp dụng được trả `200 {hop_le: true, so_tien_giam, thanh_tien}`. Mã không áp dụng được trả `200` với `hop_le: false`, `so_tien_giam: 0`, `thanh_tien` trước giảm và `loi: {code, message}`. Mã lỗi nghiệp vụ gồm `MA_KHONG_TON_TAI`, `MA_TAT`, `MA_HET_HAN`, `MA_HET_LUOT`, `CHUA_DU_DIEU_KIEN` và `MA_KHONG_AP_DUNG`. Lỗi bàn hoặc giỏ hàng vẫn theo quy tắc của luồng báo giá.
+
+Engine tính `PHAN_TRAM` từ tổng tiền hàng và áp mức trần nếu có. Với `SO_TIEN`, engine lấy mức cố định. Tiền giảm được làm tròn xuống bội 1.000 đ và giới hạn bằng tổng tiền hàng. [Engine tính giảm giá](../backend/src/services/pricing.js#L242)
+
+Kiểm tra mã chỉ báo giá. Tạo đơn tính lại và tăng lượt trong transaction hiện có. PUT và PATCH khuyến mãi giữ nguyên tiền đã lưu trên đơn lịch sử. Đơn đang xử lý có thể dùng cấu hình khuyến mãi đã đọc trước khi chủ chuỗi cập nhật nếu vẫn thỏa điều kiện kiểm tra cuối transaction. [Luồng tạo đơn](../backend/src/controllers/orderController.js#L307)

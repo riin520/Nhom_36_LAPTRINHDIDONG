@@ -163,3 +163,20 @@ Ba API báo cáo đã được BA/PO nghiệm thu trên local `http://localhost:
 Chủ chuỗi lọc CN1 theo chi nhánh với `GET /api/bao-cao/doanh-thu?tu=2026-11-12&den=2026-11-25&theo=chi_nhanh&chi_nhanh_id=1`. Quản lý xem giờ cao điểm chi nhánh mình với `GET /api/bao-cao/gio-cao-diem?tu=2026-11-12&den=2026-11-25`.
 
 [Tham số, quyền, mã lỗi và JSON mẫu](docs/api-contract.md#8-api-báo-cáo-tuần-12) · [Bằng chứng nghiệm thu W12-P4](docs/week12/evidence/W12-P4-report-api.md)
+
+## 8. API quản trị khuyến mãi tuần 12
+
+Bốn API quản trị yêu cầu Bearer JWT của `CHU_CHUOI`. Kết quả đã được kiểm chứng bằng HTTP với PostgreSQL local.
+
+| Phương thức và endpoint | Request | Thành công |
+| --- | --- | --- |
+| `GET /api/ma-giam-gia` | Không cần query hoặc body | `200` mảng toàn bộ mã theo ID giảm dần, `[]` khi rỗng |
+| `POST /api/ma-giam-gia` | Chuỗi mã và cấu hình `PHAN_TRAM` hoặc `SO_TIEN` | `201` bản ghi mới, `da_dung=0` |
+| `PUT /api/ma-giam-gia/:id` | Đủ 8 trường cấu hình, gồm giá trị `null` tường minh cho trường nullable | `200` bản ghi cập nhật, giữ chuỗi mã, lượt đã dùng, cờ bật và thời điểm tạo |
+| `PATCH /api/ma-giam-gia/:id/bat-tat` | `{"dang_bat": true}` hoặc `{"dang_bat": false}` | `200` bản ghi sau khi đặt cờ. Gửi lặp lại cùng giá trị giữ nguyên trạng thái |
+
+Chuỗi mã phân biệt hoa/thường, duy nhất toàn bảng và bất biến sau khi tạo. `tu_luc` và `den_luc` yêu cầu múi giờ tường minh, tối đa millisecond và trả UTC. Giới hạn mới không được thấp hơn lượt đã dùng. Mã trùng trả `409 DU_LIEU_DA_TON_TAI`. ID chi nhánh hợp lệ nhưng không tồn tại trả `404 CHI_NHANH_KHONG_TON_TAI`.
+
+`POST /api/ma-giam-gia/kiem-tra` vẫn là route công khai và giữ cấu trúc `hop_le` của luồng báo giá hiện tại.
+
+[Validation, mã lỗi và mẫu request/response cho bốn API](docs/api-contract.md#9-api-quản-trị-khuyến-mãi-tuần-12) · [Bằng chứng nghiệm thu khuyến mãi](docs/week12/evidence/W12-P4-voucher-api.md)
