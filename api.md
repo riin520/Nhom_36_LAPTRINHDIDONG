@@ -4,6 +4,8 @@
 
 **Phiên bản:** Checkpoint tuần 11.
 
+[Phần bổ sung API báo cáo tuần 12](#7-api-báo-cáo-tuần-12) có phạm vi nghiệm thu riêng trên backend local.
+
 ## 1. Base URL
 
 Local development:
@@ -141,3 +143,23 @@ nghiệp vụ của hệ thống đã hoàn thành.
 - [Thiết kế CSDL](docs/database.md)
 - [Hướng dẫn triển khai](docs/DEPLOY.md)
 - [Kế hoạch dự án](PLAN.md)
+
+## 7. API báo cáo tuần 12
+
+Ba API báo cáo đã được BA/PO nghiệm thu trên local `http://localhost:3000`. Bản sửa tuần 12 chưa deploy lên Render.
+
+| Method | Endpoint | Response `200` |
+| --- | --- | --- |
+| GET | `/api/bao-cao/doanh-thu` | Mảng các nhóm ngày, tuần hoặc chi nhánh, với `so_don`, `doanh_thu` sau giảm giá và `gia_tri_tb` làm tròn đến đồng. |
+| GET | `/api/bao-cao/top-mon` | Mảng tối đa 10 món với `mon_id`, `ten_mon`, `so_luong_ban` và `doanh_thu` dòng món trước giảm giá cấp đơn. |
+| GET | `/api/bao-cao/gio-cao-diem` | Mảng `{gio, so_don}`, chỉ gồm giờ có đơn và sắp theo giờ tăng dần. |
+
+- Cả ba API yêu cầu Bearer JWT, `tu` và `den` dạng `YYYY-MM-DD`. Chênh lệch tối đa 366 ngày, bao gồm cả hai đầu theo `Asia/Ho_Chi_Minh`. Chỉ tính đơn `HOAN_TAT` theo thời điểm hoàn tất.
+- `chi_nhanh_id` tùy chọn và phải là ID nguyên dương. Chủ chuỗi bỏ ID để xem toàn chuỗi. Quản lý chỉ xem chi nhánh của mình. Khi không có đơn trong phạm vi được phép, kể cả chi nhánh hợp lệ về định dạng nhưng không tồn tại, trả `200 []`.
+- Doanh thu mặc định `theo=ngay`, hỗ trợ `tuan` và `chi_nhanh`. Ngày và tuần trả `YYYY-MM-DD`, tuần bắt đầu thứ Hai. Chế độ `chi_nhanh` chỉ dành cho chủ chuỗi và áp dụng bộ lọc chi nhánh nếu có.
+- Top món gộp theo `mon_id`, lấy tên snapshot có thời điểm đặt mới nhất trong tập đơn phù hợp và xếp theo số lượng giảm dần. Đồng hạng xếp `mon_id` tăng dần.
+- Lỗi thường gặp gồm `400 VALIDATION` cho tham số sai, `401 UNAUTHORIZED` cho token thiếu hoặc sai và `403 FORBIDDEN` cho vai trò hoặc chi nhánh ngoài quyền truy cập.
+
+Chủ chuỗi lọc CN1 theo chi nhánh với `GET /api/bao-cao/doanh-thu?tu=2026-11-12&den=2026-11-25&theo=chi_nhanh&chi_nhanh_id=1`. Quản lý xem giờ cao điểm chi nhánh mình với `GET /api/bao-cao/gio-cao-diem?tu=2026-11-12&den=2026-11-25`.
+
+[Tham số, quyền, mã lỗi và JSON mẫu](docs/api-contract.md#8-api-báo-cáo-tuần-12) · [Bằng chứng nghiệm thu W12-P4](docs/week12/evidence/W12-P4-report-api.md)
