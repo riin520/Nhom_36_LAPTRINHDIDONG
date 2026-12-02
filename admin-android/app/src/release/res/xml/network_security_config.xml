@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- Release chi cho HTTPS -->
+    <base-config cleartextTrafficPermitted="false"/>
+</network-security-config>

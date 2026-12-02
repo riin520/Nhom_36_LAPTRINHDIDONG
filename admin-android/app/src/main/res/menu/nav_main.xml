@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <group android:id="@+id/menu_quant_ly" android:checkableBehavior="single">
+        <item android:id="@+id/nav_menu"
+            android:title="@string/menu_thuc_don" android:icon="@drawable/ic_menu"/>
+        <item android:id="@+id/nav_orders"
+            android:title="@string/menu_orders" android:icon="@drawable/ic_orders"/>
+        <item android:id="@+id/nav_ban_qr"
+            android:title="@string/menu_ban_qr" android:icon="@drawable/ic_ban"/>
+        <item android:id="@+id/nav_shift"
+            android:title="@string/menu_ca_lam" android:icon="@drawable/ic_shift"/>
+        <item android:id="@+id/nav_report"
+            android:title="@string/menu_bao_cao" android:icon="@drawable/ic_report"/>
+    </group>
+
+    <group android:id="@+id/menu_chu_chuoi" android:checkableBehavior="single">
+        <item android:id="@+id/nav_vouchers"
+            android:title="@string/menu_vouchers" android:icon="@drawable/ic_voucher"/>
+        <item android:id="@+id/nav_staff"
+            android:title="@string/menu_nhanvien" android:icon="@drawable/ic_staff"/>
+        <item android:id="@+id/nav_select_branch"
+            android:title="@string/menu_chon_chi_nhanh" android:icon="@drawable/ic_branch"/>
+    </group>
+
+    <item android:id="@+id/nav_logout"
+        android:title="@string/dang_xuat"
+        android:icon="@drawable/ic_logout"
+        android:checkable="false"/>
+
+</menu>

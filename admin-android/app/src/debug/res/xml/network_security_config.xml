@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- Debug chay HTTP tu emulator 10.0.2.2 -->
+    <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

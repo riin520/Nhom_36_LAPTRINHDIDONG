@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "Nhom36 API - Week 11",
+    "description": "Postman collection phục vụ kiểm thử checkpoint tuần 11.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "https://nhom-36-laptrinhdidong-backend-api.onrender.com"
+    },
+    {
+      "key": "sdt",
+      "value": "0900000011"
+    },
+    {
+      "key": "mat_khau",
+      "value": ""
+    },
+    {
+      "key": "chi_nhanh_id",
+      "value": "1"
+    },
+    {
+      "key": "maQr",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Database connected', function () {",
+              "    pm.expect(pm.response.json().db).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Login Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/api/auth/dang-nhap",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sdt\": \"{{sdt}}\",\n  \"mat_khau\": \"{{mat_khau}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Login returns token', function () {",
+              "    pm.expect(pm.response.json().token).to.be.a('string');",
+              "});",
+              "pm.test('Manager role', function () {",
+              "    pm.expect(pm.response.json().vai_tro).to.eql('QUAN_LY');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Get Menu",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/menu?chi_nhanh_id={{chi_nhanh_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Menu data exists', function () {",
+              "    pm.expect(pm.response.json().nhom).to.be.an('array').that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Verify Table QR",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/ban/{{maQr}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Table information exists', function () {",
+              "    pm.expect(pm.response.json()).to.have.property('ten_ban');",
+              "});",
+              "pm.test('Correct branch', function () {",
+              "    pm.expect(String(pm.response.json().chi_nhanh_id)).to.eql(pm.variables.get('chi_nhanh_id'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+pluginManagement {
+    repositories {
+        google()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = "cafe-admin-n36"
+include(":app")
