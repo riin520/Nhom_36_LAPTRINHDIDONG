@@ -1,29 +1,13 @@
 {
   "info": {
-    "name": "Nhom36 API - Week 11",
-    "description": "Postman collection phục vụ kiểm thử checkpoint tuần 11.",
+    "name": "Nhóm 36 · Checkpoint tuần 11 và QA đọc tuần 12",
+    "description": "Chạy qua backend/scripts/qa-postman-local.js để nhận thông tin demo, QR và kết quả SQL trong bộ nhớ.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base",
-      "value": "https://nhom-36-laptrinhdidong-backend-api.onrender.com"
-    },
-    {
-      "key": "sdt",
-      "value": "0900000011"
-    },
-    {
-      "key": "mat_khau",
-      "value": ""
-    },
-    {
-      "key": "chi_nhanh_id",
-      "value": "1"
-    },
-    {
-      "key": "maQr",
-      "value": ""
+      "value": "http://127.0.0.1:3100"
     }
   ],
   "item": [
@@ -31,6 +15,7 @@
       "name": "01 - Health Check",
       "request": {
         "method": "GET",
+        "header": [],
         "url": "{{base}}/health"
       },
       "event": [
@@ -39,12 +24,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('HTTP 200', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Database connected', function () {",
-              "    pm.expect(pm.response.json().db).to.eql(true);",
-              "});"
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Backend và DB sẵn sàng\", function () { pm.expect(body).to.deep.equal({status:'ok',db:true}); });"
             ]
           }
         }
@@ -60,16 +42,16 @@
             "value": "application/json"
           }
         ],
-        "url": "{{base}}/api/auth/dang-nhap",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"sdt\": \"{{sdt}}\",\n  \"mat_khau\": \"{{mat_khau}}\"\n}",
+          "raw": "{\"sdt\":{{managerPhoneJson}},\"mat_khau\":{{managerPasswordJson}}}",
           "options": {
             "raw": {
               "language": "json"
             }
           }
-        }
+        },
+        "url": "{{base}}/api/auth/dang-nhap"
       },
       "event": [
         {
@@ -77,15 +59,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('HTTP 200', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Login returns token', function () {",
-              "    pm.expect(pm.response.json().token).to.be.a('string');",
-              "});",
-              "pm.test('Manager role', function () {",
-              "    pm.expect(pm.response.json().vai_tro).to.eql('QUAN_LY');",
-              "});"
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Đúng vai trò\", function () { pm.expect(body.vai_tro).to.deep.equal(\"QUAN_LY\"); });",
+              "pm.test(\"Đúng phạm vi chi nhánh\", function () { pm.expect(body.chi_nhanh_id).to.deep.equal(Number(pm.environment.get('branchId'))); });",
+              "pm.test(\"JWT dùng trong lượt chạy\", function () { pm.expect(body.token).to.be.a('string').and.not.empty; pm.environment.set('managerToken', body.token); });"
             ]
           }
         }
@@ -95,7 +73,8 @@
       "name": "03 - Get Menu",
       "request": {
         "method": "GET",
-        "url": "{{base}}/api/menu?chi_nhanh_id={{chi_nhanh_id}}"
+        "header": [],
+        "url": "{{base}}/api/menu?chi_nhanh_id={{branchId}}"
       },
       "event": [
         {
@@ -103,12 +82,10 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('HTTP 200', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Menu data exists', function () {",
-              "    pm.expect(pm.response.json().nhom).to.be.an('array').that.is.not.empty;",
-              "});"
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Menu đúng chi nhánh\", function () { pm.expect(body.chi_nhanh.id).to.deep.equal(Number(pm.environment.get('branchId'))); });",
+              "pm.test(\"Có nhóm món\", function () { pm.expect(body.nhom).to.be.an('array').that.is.not.empty; });"
             ]
           }
         }
@@ -118,6 +95,7 @@
       "name": "04 - Verify Table QR",
       "request": {
         "method": "GET",
+        "header": [],
         "url": "{{base}}/api/ban/{{maQr}}"
       },
       "event": [
@@ -126,15 +104,404 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('HTTP 200', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Table information exists', function () {",
-              "    pm.expect(pm.response.json()).to.have.property('ten_ban');",
-              "});",
-              "pm.test('Correct branch', function () {",
-              "    pm.expect(String(pm.response.json().chi_nhanh_id)).to.eql(pm.variables.get('chi_nhanh_id'));",
-              "});"
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Đúng bàn\", function () { pm.expect(body.id).to.deep.equal(Number(pm.environment.get('tableId'))); });",
+              "pm.test(\"Đúng chi nhánh\", function () { pm.expect(body.chi_nhanh_id).to.deep.equal(Number(pm.environment.get('branchId'))); });",
+              "pm.test(\"Bàn đang dùng\", function () { pm.expect(body.dang_dung).to.deep.equal(true); });",
+              "pm.test(\"Có tên bàn\", function () { pm.expect(body.ten_ban).to.be.a('string').and.not.empty; });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Login Owner",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sdt\":{{ownerPhoneJson}},\"mat_khau\":{{ownerPasswordJson}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base}}/api/auth/dang-nhap"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Đúng vai trò\", function () { pm.expect(body.vai_tro).to.deep.equal(\"CHU_CHUOI\"); });",
+              "pm.test(\"Đúng phạm vi chi nhánh\", function () { pm.expect(body.chi_nhanh_id).to.deep.equal(null); });",
+              "pm.test(\"JWT dùng trong lượt chạy\", function () { pm.expect(body.token).to.be.a('string').and.not.empty; pm.environment.set('ownerToken', body.token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Doanh thu ngày",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}&chi_nhanh_id={{branchId}}&theo=ngay"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Khớp SQL từng ngày, số đơn, doanh thu và trung bình\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedDays'))); });",
+              "pm.test(\"Ngày chuẩn YYYY-MM-DD\", function () { body.forEach(row => pm.expect(row.ngay).to.match(/^\\d{4}-\\d{2}-\\d{2}$/)); });",
+              "pm.environment.set('reportOrders', body.reduce((sum,row)=>sum+row.so_don,0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Doanh thu tuần",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}&chi_nhanh_id={{branchId}}&theo=tuan"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Khớp SQL từng tuần, số đơn, doanh thu và trung bình\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedWeeks'))); });",
+              "pm.test(\"Ngày chuẩn YYYY-MM-DD\", function () { body.forEach(row => pm.expect(row.tuan).to.match(/^\\d{4}-\\d{2}-\\d{2}$/)); });",
+              "pm.test(\"Tuần bắt đầu thứ Hai\", function () { body.forEach(row => pm.expect(new Date(row.tuan+'T00:00:00Z').getUTCDay()).to.eql(1)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Doanh thu theo chi nhánh",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}&chi_nhanh_id={{branchId}}&theo=chi_nhanh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Chỉ chi nhánh yêu cầu và khớp SQL\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedBranches'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - Doanh thu khoảng rỗng",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{emptyDay}}&den={{emptyDay}}&theo=chi_nhanh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Mảng rỗng\", function () { pm.expect(body).to.deep.equal([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Quản lý chỉ xem chi nhánh mình",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{managerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Phạm vi quản lý khớp SQL\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedDays'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - Quản lý xem chi nhánh khác",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{managerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}&chi_nhanh_id={{otherBranchId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+              "pm.test(\"Mã lỗi\", function () { pm.expect(body.error.code).to.deep.equal(\"FORBIDDEN\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Quản lý yêu cầu nhóm chi nhánh",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{managerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu={{tu}}&den={{den}}&theo=chi_nhanh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+              "pm.test(\"Mã lỗi\", function () { pm.expect(body.error.code).to.deep.equal(\"FORBIDDEN\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 - Doanh thu với ngày sai",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/doanh-thu?tu=2026-02-30&den={{den}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+              "pm.test(\"Mã lỗi\", function () { pm.expect(body.error.code).to.deep.equal(\"VALIDATION\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 - Top món",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/top-mon?tu={{tu}}&den={{den}}&chi_nhanh_id={{branchId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Khớp SQL về món, tên, số lượng và tiền dòng\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedTop'))); });",
+              "pm.test(\"Tối đa 10 món, ID duy nhất và thứ tự ổn định\", function () { pm.expect(body.length).to.be.at.most(10); pm.expect(new Set(body.map(row=>row.mon_id)).size).to.eql(body.length); body.slice(1).forEach((row,i)=>{ const prev=body[i]; pm.expect(prev.so_luong_ban>row.so_luong_ban || (prev.so_luong_ban===row.so_luong_ban && prev.mon_id<row.mon_id)).to.eql(true); }); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 - Giờ cao điểm",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/bao-cao/gio-cao-diem?tu={{tu}}&den={{den}}&chi_nhanh_id={{branchId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Khớp SQL từng giờ Việt Nam\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedHours'))); });",
+              "pm.test(\"Khớp tổng số đơn doanh thu cùng phạm vi\", function () { pm.expect(body.reduce((sum,row)=>sum+row.so_don,0)).to.deep.equal(Number(pm.environment.get('reportOrders'))); });",
+              "pm.test(\"Giờ trong 0–23, sắp tăng dần\", function () { body.forEach((row,i)=>{pm.expect(Number.isInteger(row.gio)).to.eql(true);pm.expect(row.gio).to.be.within(0,23);if(i)pm.expect(row.gio).to.be.above(body[i-1].gio);}); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 - Danh sách khuyến mãi",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/ma-giam-gia"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Đủ bản ghi và trạng thái theo snapshot\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('expectedVouchers'))); });",
+              "pm.test(\"ID giảm dần\", function () { body.slice(1).forEach((row,i)=>pm.expect(row.id).to.be.below(body[i].id)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 - Quản lý không quản trị khuyến mãi",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{managerToken}}"
+          }
+        ],
+        "url": "{{base}}/api/ma-giam-gia"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+              "pm.test(\"Mã lỗi\", function () { pm.expect(body.error.code).to.deep.equal(\"FORBIDDEN\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 - Kiểm tra công khai mã không tồn tại",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"ma\":\"{{missingCode}}\",\"ban_id\":{{tableId}},\"mon\":[{\"mon_id\":{{itemId}},\"so_luong\":1}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base}}/api/ma-giam-gia/kiem-tra"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Mã không tồn tại, giữ giá gốc\", function () { pm.expect({hop_le:body.hop_le,so_tien_giam:body.so_tien_giam,thanh_tien:body.thanh_tien,code:body.loi.code}).to.deep.equal({hop_le:false,so_tien_giam:0,thanh_tien:Number(pm.environment.get('basePrice')),code:'MA_KHONG_TON_TAI'}); });"
             ]
           }
         }

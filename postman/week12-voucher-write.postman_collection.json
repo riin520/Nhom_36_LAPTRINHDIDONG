@@ -1,0 +1,315 @@
+{
+  "info": {
+    "name": "Nhóm 36 · QA ghi khuyến mãi tuần 12",
+    "description": "Chỉ chạy qua launcher local với --write. Đường dẫn phiên được cấp sau khi PostgreSQL qua guard.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [],
+  "item": [
+    {
+      "name": "W01 - Tạo mã phần trăm",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"loai_giam\":\"PHAN_TRAM\",\"gia_tri\":10,\"don_toi_thieu\":0,\"giam_toi_da\":20000,\"tu_luc\":\"{{voucherFrom}}\",\"den_luc\":\"{{voucherTo}}\",\"so_luot_toi_da\":15,\"chi_nhanh_id\":{{branchId}},\"ma\":\"{{percentCode}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Bản ghi mới khớp cấu hình\", function () { const input=JSON.parse(pm.variables.replaceIn(pm.request.body.raw)); for(const key of Object.keys(input)) pm.expect(body[key]).to.deep.equal(input[key]); pm.expect(body.da_dung).to.eql(0); pm.expect(body.dang_bat).to.eql(true); pm.expect(Number.isSafeInteger(body.id)&&body.id>0).to.eql(true); pm.expect(body.tao_luc).to.match(/^\\d{4}-\\d{2}-\\d{2}T.*\\.\\d{3}Z$/); pm.environment.set('createdPercent', JSON.stringify(body)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W02 - Tạo mã số tiền",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"loai_giam\":\"SO_TIEN\",\"gia_tri\":3000,\"don_toi_thieu\":0,\"giam_toi_da\":null,\"tu_luc\":\"{{voucherFrom}}\",\"den_luc\":\"{{voucherTo}}\",\"so_luot_toi_da\":20,\"chi_nhanh_id\":{{branchId}},\"ma\":\"{{fixedCode}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"Bản ghi mới khớp cấu hình\", function () { const input=JSON.parse(pm.variables.replaceIn(pm.request.body.raw)); for(const key of Object.keys(input)) pm.expect(body[key]).to.deep.equal(input[key]); pm.expect(body.da_dung).to.eql(0); pm.expect(body.dang_bat).to.eql(true); pm.expect(Number.isSafeInteger(body.id)&&body.id>0).to.eql(true); pm.expect(body.tao_luc).to.match(/^\\d{4}-\\d{2}-\\d{2}T.*\\.\\d{3}Z$/); pm.environment.set('createdFixed', JSON.stringify(body)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W03 - Tạo trùng mã",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"loai_giam\":\"SO_TIEN\",\"gia_tri\":3000,\"don_toi_thieu\":0,\"giam_toi_da\":null,\"tu_luc\":\"{{voucherFrom}}\",\"den_luc\":\"{{voucherTo}}\",\"so_luot_toi_da\":20,\"chi_nhanh_id\":{{branchId}},\"ma\":\"{{fixedCode}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "pm.test(\"Mã lỗi\", function () { pm.expect(body.error.code).to.deep.equal(\"DU_LIEU_DA_TON_TAI\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W04 - Cập nhật cấu hình",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"loai_giam\":\"SO_TIEN\",\"gia_tri\":5000,\"don_toi_thieu\":0,\"giam_toi_da\":null,\"tu_luc\":\"{{voucherFrom}}\",\"den_luc\":\"{{voucherTo}}\",\"so_luot_toi_da\":12,\"chi_nhanh_id\":{{branchId}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia/{{fixtureId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Cấu hình mới và các trường bất biến\", function () { const before=JSON.parse(pm.environment.get('createdFixed')); const input=JSON.parse(pm.variables.replaceIn(pm.request.body.raw)); pm.expect(body).to.deep.equal(Object.assign({},before,input)); pm.environment.set('updatedFixture', JSON.stringify(body)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W05 - Kiểm tra mã công khai trước tắt",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"ma\":\"{{fixedCode}}\",\"ban_id\":{{tableId}},\"mon\":[{\"mon_id\":{{itemId}},\"so_luong\":1}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia/kiem-tra"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Áp mức giảm mới từ DB\", function () { pm.expect(body).to.deep.equal({hop_le:true,so_tien_giam:5000,thanh_tien:Number(pm.environment.get('basePrice'))-5000}); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W06 - Tắt mã fixture",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dang_bat\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia/{{fixtureId}}/bat-tat"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Chỉ thay cờ bật\", function () { pm.expect(body).to.deep.equal(Object.assign({},JSON.parse(pm.environment.get('updatedFixture')),{dang_bat:false})); });",
+              "pm.environment.set('disabledFixture', JSON.stringify(body));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W07 - Tắt lặp lại",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dang_bat\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia/{{fixtureId}}/bat-tat"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Cùng giá trị thì giữ nguyên bản ghi\", function () { pm.expect(body).to.deep.equal(JSON.parse(pm.environment.get('disabledFixture'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "W08 - Kiểm tra mã công khai sau tắt",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"ma\":\"{{fixedCode}}\",\"ban_id\":{{tableId}},\"mon\":[{\"mon_id\":{{itemId}},\"so_luong\":1}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://127.0.0.1:3100/__n36_qa/{{qa_session}}/api/ma-giam-gia/kiem-tra"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Mã tắt, giữ giá gốc\", function () { pm.expect({hop_le:body.hop_le,so_tien_giam:body.so_tien_giam,thanh_tien:body.thanh_tien,code:body.loi.code}).to.deep.equal({hop_le:false,so_tien_giam:0,thanh_tien:Number(pm.environment.get('basePrice')),code:'MA_TAT'}); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
