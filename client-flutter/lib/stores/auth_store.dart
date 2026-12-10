@@ -12,7 +12,7 @@ class AuthStore {
   static const String _kHoTen = 'n36_ho_ten';
   static const String _kSdt = 'n36_sdt';
   static const String _kChiNhanhId = 'n36_chi_nhanh_id';
-
+  static const String _kMaClient = 'n36_ma_client';
   final SharedPreferences _prefs;
 
   /// Phai `await` truoc khi dung: SharedPreferences chi doc duoc bat dong bo.
@@ -24,7 +24,7 @@ class AuthStore {
   String? get hoTen => _prefs.getString(_kHoTen);
   String? get sdt => _prefs.getString(_kSdt);
   int? get chiNhanhId => _prefs.getInt(_kChiNhanhId);
-
+  String? get maClient => _prefs.getString(_kMaClient);
   bool get daDangNhap => (token ?? '').isNotEmpty;
 
   Future<void> luuPhien({
@@ -43,6 +43,10 @@ class AuthStore {
     } else {
       await _prefs.setInt(_kChiNhanhId, chiNhanhId);
     }
+  }
+
+  Future<void> luuMaClient(String maClient) async {
+    await _prefs.setString(_kMaClient, maClient);
   }
 
   Future<void> xoaPhien() async {
