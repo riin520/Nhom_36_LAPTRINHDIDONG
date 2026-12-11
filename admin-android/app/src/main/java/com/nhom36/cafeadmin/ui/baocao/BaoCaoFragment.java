@@ -61,7 +61,7 @@ public class BaoCaoFragment extends BaseFragment {
     // Bộ lọc báo cáo
     private int soNgay = 14;
     private String kieu = "ngay";
-    private int viTriPhamVi = 0;
+    private int viTriPhamVi = -1; // -1: chưa khởi tạo
     private boolean laChuChuoi;
 
     // Ngày được chọn trên lịch
@@ -125,19 +125,11 @@ public class BaoCaoFragment extends BaseFragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        laChuChuoi = "CHU_CHUOI".equals(
-                TokenStore.getInstance().getVaiTro()
-        );
-
         if (savedInstanceState != null) {
             soNgay = savedInstanceState.getInt(KHOA_SO_NGAY, 14);
             kieu = savedInstanceState.getString(KHOA_KIEU, "ngay");
-            viTriPhamVi = savedInstanceState.getInt(KHOA_PHAM_VI, 0);
+            viTriPhamVi = savedInstanceState.getInt(KHOA_PHAM_VI, -1);
             ngayChon = savedInstanceState.getString(KHOA_NGAY_CHON);
-        } else if (laChuChuoi) {
-            viTriPhamVi = viTriCuaChiNhanh(
-                    TokenStore.getInstance().getSelectedChiNhanh()
-            );
         }
 
         if (ngayChon == null || ngayChon.isEmpty()) {
@@ -169,6 +161,18 @@ public class BaoCaoFragment extends BaseFragment {
                 false
         );
 
+        // Đọc phiên đăng nhập ở đây: khi hệ thống khôi phục tiến trình,
+        // onCreate của fragment chạy trước lúc MainActivity gán context cho TokenStore.
+        laChuChuoi = "CHU_CHUOI".equals(
+                TokenStore.getInstance().getVaiTro()
+        );
+
+        if (viTriPhamVi < 0) {
+            viTriPhamVi = laChuChuoi
+                    ? viTriCuaChiNhanh(TokenStore.getInstance().getSelectedChiNhanh())
+                    : 0;
+        }
+
         // Trạng thái
         dangTai = root.findViewById(R.id.pb_bao_cao);
         khungLoi = root.findViewById(R.id.khung_loi);
@@ -199,6 +203,11 @@ public class BaoCaoFragment extends BaseFragment {
         bieuDoGio = root.findViewById(R.id.bieu_do_gio);
 
         // Bộ lọc
+        if (!laChuChuoi) {
+            ((TextView) root.findViewById(R.id.tv_nhan_pham_vi))
+                    .setText("Phạm vi: chi nhánh bạn được phân công");
+        }
+
         spPhamVi = root.findViewById(R.id.sp_pham_vi);
         rgKhoang = root.findViewById(R.id.rg_khoang);
 
@@ -321,9 +330,19 @@ public class BaoCaoFragment extends BaseFragment {
 
         dialog.setTitle("Chọn ngày báo cáo");
 
-        // Không cho chọn ngày tương lai
+        // Không cho chọn ngày tương lai. DatePicker hiểu mốc này theo múi giờ
+        // của máy, nên dựng lại "hôm nay ở Việt Nam" trong múi giờ đó.
+        Calendar toiDa = Calendar.getInstance();
+        toiDa.clear();
+        toiDa.set(
+                homNay.get(Calendar.YEAR),
+                homNay.get(Calendar.MONTH),
+                homNay.get(Calendar.DAY_OF_MONTH),
+                23, 59, 59
+        );
+
         dialog.getDatePicker().setMaxDate(
-                homNay.getTimeInMillis()
+                toiDa.getTimeInMillis()
         );
 
         dialog.show();
@@ -610,7 +629,10 @@ public class BaoCaoFragment extends BaseFragment {
 
             tvKhoangNgay.setText(
                     "Từ " + ngayThang(tuNgay) +
-                            " đến " + ngayThang(denNgay)
+                            " đến " + ngayThang(denNgay) +
+                            ("chi_nhanh".equals(kieuDaTai)
+                                    ? " · so sánh toàn chuỗi"
+                                    : "")
             );
         }
 
@@ -852,9 +874,9 @@ public class BaoCaoFragment extends BaseFragment {
         );
 
         // Giá trị trung bình mỗi đơn
-        long trungBinh = Math.round(
-                (double) tongDoanhThu / tongSoDon
-        );
+        // Làm tròn nửa lên bằng số nguyên, giống Math.round ở backend
+        long trungBinh =
+                (2 * tongDoanhThu + tongSoDon) / (2L * tongSoDon);
 
         tvGiaTriTb.setText(tien(trungBinh));
 
@@ -1059,6 +1081,12 @@ public class BaoCaoFragment extends BaseFragment {
             int soNhanToiDa,
             float gocXoay
     ) {
+
+        if (giaTri.isEmpty()) {
+            bieuDo.setNoDataText("Không có dữ liệu");
+            bieuDo.clear();
+            return;
+        }
 
         List<BarEntry> cot = new ArrayList<>();
 

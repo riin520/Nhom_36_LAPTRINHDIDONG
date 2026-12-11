@@ -1,0 +1,213 @@
+diff --git a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiService.java b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiService.java
+index b91fb36..4e26e24 100644
+--- a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiService.java
++++ b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiService.java
+@@ -44,6 +44,18 @@ public interface ApiService {
+         @Query("chi_nhanh_id") Integer chiNhanhId,
+         @Query("theo") String theo);
+ 
++    @GET("api/bao-cao/top-mon")
++    Call<List<TopMonResponse>> topMon(
++        @Query("tu") String tu,
++        @Query("den") String den,
++        @Query("chi_nhanh_id") Integer chiNhanhId);
++
++    @GET("api/bao-cao/gio-cao-diem")
++    Call<List<GioCaoDiemResponse>> gioCaoDiem(
++        @Query("tu") String tu,
++        @Query("den") String den,
++        @Query("chi_nhanh_id") Integer chiNhanhId);
++
+     @POST("api/auth/dang-nhap")
+     Call<DangNhapResponse> login(@Body DangNhapRequest body);
+ 
+diff --git a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/DoanhThuResponse.java b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/DoanhThuResponse.java
+index 4db4689..a7608f7 100644
+--- a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/DoanhThuResponse.java
++++ b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/DoanhThuResponse.java
+@@ -2,9 +2,13 @@ package com.nhom36.cafeadmin.api;
+ 
+ import com.google.gson.annotations.SerializedName;
+ 
++/** Một dòng của GET /api/bao-cao/doanh-thu (api-contract mục 8.2). Tiền là số nguyên đồng. */
+ public class DoanhThuResponse {
+-    @SerializedName("ngay") public String ngay;
++    @SerializedName("ngay") public String ngay;               // chỉ có khi theo=ngay
++    @SerializedName("tuan") public String tuan;               // chỉ có khi theo=tuan
++    @SerializedName("chi_nhanh_id") public Long chiNhanhId;   // chỉ có khi theo=chi_nhanh
++    @SerializedName("chi_nhanh_ten") public String chiNhanhTen; // chỉ có khi theo=chi_nhanh
+     @SerializedName("so_don") public int soDon;
+-    @SerializedName("doanh_thu") public int doanhThu;
+-    @SerializedName("gia_tri_tb") public int giaTriTb;
++    @SerializedName("doanh_thu") public long doanhThu;
++    @SerializedName("gia_tri_tb") public long giaTriTb;
+ }
+diff --git a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/GioCaoDiemResponse.java b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/GioCaoDiemResponse.java
+new file mode 100644
+index 0000000..0404bba
+--- /dev/null
++++ b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/GioCaoDiemResponse.java
+@@ -0,0 +1,9 @@
++package com.nhom36.cafeadmin.api;
++
++import com.google.gson.annotations.SerializedName;
++
++/** Một dòng của GET /api/bao-cao/gio-cao-diem (api-contract mục 8.4). Giờ Việt Nam 0..23. */
++public class GioCaoDiemResponse {
++    @SerializedName("gio") public int gio;
++    @SerializedName("so_don") public int soDon;
++}
+diff --git a/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/TopMonResponse.java b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/TopMonResponse.java
+new file mode 100644
+index 0000000..0047f1a
+--- /dev/null
++++ b/admin-android/app/src/main/java/com/nhom36/cafeadmin/api/TopMonResponse.java
+@@ -0,0 +1,11 @@
++package com.nhom36.cafeadmin.api;
++
++import com.google.gson.annotations.SerializedName;
++
++/** Một dòng của GET /api/bao-cao/top-mon (api-contract mục 8.3). Tiền là số nguyên đồng. */
++public class TopMonResponse {
++    @SerializedName("mon_id") public long monId;
++    @SerializedName("ten_mon") public String tenMon;
++    @SerializedName("so_luong_ban") public long soLuongBan;
++    @SerializedName("doanh_thu") public long doanhThu;
++}
+diff --git a/admin-android/app/src/main/java/com/nhom36/cafeadmin/ui/baocao/BaoCaoFragment.java b/admin-android/app/src/main/java/com/nhom36/cafeadmin/ui/baocao/BaoCaoFragment.java
+index 4996f99..112c494 100644
+--- a/admin-android/app/src/main/java/com/nhom36/cafeadmin/ui/baocao/BaoCaoFragment.java
++++ b/admin-android/app/src/main/java/com/nhom36/cafeadmin/ui/baocao/BaoCaoFragment.java
+@@ -61,7 +61,7 @@ public class BaoCaoFragment extends BaseFragment {
+     // Bộ lọc báo cáo
+     private int soNgay = 14;
+     private String kieu = "ngay";
+-    private int viTriPhamVi = 0;
++    private int viTriPhamVi = -1; // -1: chưa khởi tạo
+     private boolean laChuChuoi;
+ 
+     // Ngày được chọn trên lịch
+@@ -125,19 +125,11 @@ public class BaoCaoFragment extends BaseFragment {
+     public void onCreate(@Nullable Bundle savedInstanceState) {
+         super.onCreate(savedInstanceState);
+ 
+-        laChuChuoi = "CHU_CHUOI".equals(
+-                TokenStore.getInstance().getVaiTro()
+-        );
+-
+         if (savedInstanceState != null) {
+             soNgay = savedInstanceState.getInt(KHOA_SO_NGAY, 14);
+             kieu = savedInstanceState.getString(KHOA_KIEU, "ngay");
+-            viTriPhamVi = savedInstanceState.getInt(KHOA_PHAM_VI, 0);
++            viTriPhamVi = savedInstanceState.getInt(KHOA_PHAM_VI, -1);
+             ngayChon = savedInstanceState.getString(KHOA_NGAY_CHON);
+-        } else if (laChuChuoi) {
+-            viTriPhamVi = viTriCuaChiNhanh(
+-                    TokenStore.getInstance().getSelectedChiNhanh()
+-            );
+         }
+ 
+         if (ngayChon == null || ngayChon.isEmpty()) {
+@@ -169,6 +161,18 @@ public class BaoCaoFragment extends BaseFragment {
+                 false
+         );
+ 
++        // Đọc phiên đăng nhập ở đây: khi hệ thống khôi phục tiến trình,
++        // onCreate của fragment chạy trước lúc MainActivity gán context cho TokenStore.
++        laChuChuoi = "CHU_CHUOI".equals(
++                TokenStore.getInstance().getVaiTro()
++        );
++
++        if (viTriPhamVi < 0) {
++            viTriPhamVi = laChuChuoi
++                    ? viTriCuaChiNhanh(TokenStore.getInstance().getSelectedChiNhanh())
++                    : 0;
++        }
++
+         // Trạng thái
+         dangTai = root.findViewById(R.id.pb_bao_cao);
+         khungLoi = root.findViewById(R.id.khung_loi);
+@@ -199,6 +203,11 @@ public class BaoCaoFragment extends BaseFragment {
+         bieuDoGio = root.findViewById(R.id.bieu_do_gio);
+ 
+         // Bộ lọc
++        if (!laChuChuoi) {
++            ((TextView) root.findViewById(R.id.tv_nhan_pham_vi))
++                    .setText("Phạm vi: chi nhánh bạn được phân công");
++        }
++
+         spPhamVi = root.findViewById(R.id.sp_pham_vi);
+         rgKhoang = root.findViewById(R.id.rg_khoang);
+ 
+@@ -321,9 +330,19 @@ public class BaoCaoFragment extends BaseFragment {
+ 
+         dialog.setTitle("Chọn ngày báo cáo");
+ 
+-        // Không cho chọn ngày tương lai
++        // Không cho chọn ngày tương lai. DatePicker hiểu mốc này theo múi giờ
++        // của máy, nên dựng lại "hôm nay ở Việt Nam" trong múi giờ đó.
++        Calendar toiDa = Calendar.getInstance();
++        toiDa.clear();
++        toiDa.set(
++                homNay.get(Calendar.YEAR),
++                homNay.get(Calendar.MONTH),
++                homNay.get(Calendar.DAY_OF_MONTH),
++                23, 59, 59
++        );
++
+         dialog.getDatePicker().setMaxDate(
+-                homNay.getTimeInMillis()
++                toiDa.getTimeInMillis()
+         );
+ 
+         dialog.show();
+@@ -610,7 +629,10 @@ public class BaoCaoFragment extends BaseFragment {
+ 
+             tvKhoangNgay.setText(
+                     "Từ " + ngayThang(tuNgay) +
+-                            " đến " + ngayThang(denNgay)
++                            " đến " + ngayThang(denNgay) +
++                            ("chi_nhanh".equals(kieuDaTai)
++                                    ? " · so sánh toàn chuỗi"
++                                    : "")
+             );
+         }
+ 
+@@ -852,9 +874,9 @@ public class BaoCaoFragment extends BaseFragment {
+         );
+ 
+         // Giá trị trung bình mỗi đơn
+-        long trungBinh = Math.round(
+-                (double) tongDoanhThu / tongSoDon
+-        );
++        // Làm tròn nửa lên bằng số nguyên, giống Math.round ở backend
++        long trungBinh =
++                (2 * tongDoanhThu + tongSoDon) / (2L * tongSoDon);
+ 
+         tvGiaTriTb.setText(tien(trungBinh));
+ 
+@@ -1060,6 +1082,12 @@ public class BaoCaoFragment extends BaseFragment {
+             float gocXoay
+     ) {
+ 
++        if (giaTri.isEmpty()) {
++            bieuDo.setNoDataText("Không có dữ liệu");
++            bieuDo.clear();
++            return;
++        }
++
+         List<BarEntry> cot = new ArrayList<>();
+ 
+         for (int i = 0; i < giaTri.size(); i++) {
+diff --git a/admin-android/app/src/main/res/layout/fragment_bao_cao.xml b/admin-android/app/src/main/res/layout/fragment_bao_cao.xml
+index ae85c6e..fbd9947 100644
+--- a/admin-android/app/src/main/res/layout/fragment_bao_cao.xml
++++ b/admin-android/app/src/main/res/layout/fragment_bao_cao.xml
+@@ -100,6 +100,7 @@
+             android:padding="12dp">
+ 
+             <TextView
++                android:id="@+id/tv_nhan_pham_vi"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+                 android:text="Chi nhánh"
