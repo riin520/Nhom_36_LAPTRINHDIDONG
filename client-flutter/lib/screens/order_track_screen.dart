@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import '../utils/dinh_dang.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../api/api_service.dart';
 import '../models/don_hang_tom_tat.dart';
-import '../models/nguoi_dung.dart';
+
 import '../state/auth_state.dart';
 import '../utils/exceptions.dart';
 
@@ -27,7 +28,8 @@ class OrderTrackScreen extends StatefulWidget {
   State<OrderTrackScreen> createState() => _OrderTrackScreenState();
 }
 
-class _OrderTrackScreenState extends State<OrderTrackScreen> {
+class _OrderTrackScreenState extends State<OrderTrackScreen>
+    with WidgetsBindingObserver {
   // Timer theo dõi đơn
   Timer? _timer;
 
@@ -37,150 +39,194 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
   // Trạng thái đang tải đầu tiên
   bool _dangTaiDau = true;
 
+  bool _dangTaiDon = false;
+
+  bool _dangHuyDon = false;
+
+  String? _loiTaiDon;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Bat dau viec theo dõi
     _batDauTheoDoi();
   }
 
-  /// Khởi động timer polling và tải đơn đầu tiên
-  void _batDauTheoDoi() {
-    // Tai don hang dau tien
-    _taiDonHang();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
 
-    // Dat timer polling 5 giay
-    _timer = Timer.periodic(const Duration(seconds: 5), (Timer timer) {
-      // Kiem tra mounted truoc khi goi setState
-      if (!mounted) return;
-
-      try {
-        _taiDonHang();
-      } catch (e) {
-        // Mat mang hoac loi khac - hien thi SnackBar khong vung app
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi kết nối: ${e.toString()}'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    });
-  }
-
-  /// Tai thong tin don hang bang ma_client
-  Future<void> _taiDonHang() async {
-    // Dong gi assumption: lay tu AuthState ma client
-    final auth = context.read<AuthState>();
-
-    try {
-      final body = await ApiService().get(
-        '/api/don-hang/ma-client/${widget.maClient}',
-      );
-
-      if (body is Map<String, dynamic>) {
-        // Dong gi assumption: server tra ve dang { "don_hang": [...] }
-        final List<DonHangTomTat> danhSach =
-            DonHangTomTat.tuDanhSach(body);
-
-        // Lay don hang chua ket thuc dau tien (CHUA_MO_CA, DANG_PHA, HOAN_TAT)
-        // Hoac don gan nhat neu tat ca da ket thuc
-        DonHangTomTat? donChuaKetThuc;
-
-        for (final don in danhSach) {
-          // Dong gi theo AGENTS.md: chi tinh don HOAN_TAT cho bao cao
-          // Nhưng cho theo dong gieng, hien thi don dang duoc cai dat
-          if (don.trangThai != 'HOAN_TAT' && don.trangThai != 'HUY') {
-            donChuaKetThuc = don;
-            break;
-          }
-          // Neu tat ca deu ket thuc, lay don gan nhat
-          donChuaKetThuc = don;
-        }
-
-        // Neu don hang thay doi
-        if (donChuaKetThuc != _donHangHienTai) {
-          setState(() {
-            _donHangHienTai = donChuaKetThuc;
-            _dangTaiDau = false;
-          });
-        }
-      }
-    } on MangLoiException catch (_) {
-      // Mat mang - hien thi thong bao nhưng vung App vung
-      if (!mounted) return;
-      // Chỉ hien SnackBar, khong throw exception de crash app
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Mất mạng, đang thử lại...'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
-    } on ApiLoiException catch (e) {
-      // Loi tu server - hien thi thong diep
-      if (!mounted) return;
-      if (e.code == 'TAI_KHOAN_BI_KHOA') {
-        // Dang xuat do boi loi tai khoan
-        // Se xu ly o middleware, chi hien SnackBar ring rings
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Tài khoản đã bị khóa'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Lỗi: ${e.message}'),
-              behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
-      }
-    } on PhienHetHanException catch (_) {
-      // Phien het han - se xu ly o middleware
-      if (!mounted) return;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Phiên đăng nhập đã hết hạn'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      // Loi khac - khong vung app
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi: ${e.toString()}'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 2),
-          ),
-        );
-      }
+    if (state == AppLifecycleState.resumed) {
+      // Ứng dụng quay lại: tải đơn ngay và tiếp tục polling.
+      _batDauTheoDoi();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // Ứng dụng xuống nền: dừng polling.
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
-  /// Huy timer khi bo qua man hinh
+  /// Khởi động timer polling và tải đơn đầu tiên
+  void _batDauTheoDoi() {
+    if (!mounted) return;
+
+    // Không tiếp tục polling nếu đơn đã kết thúc.
+    final trangThai = _donHangHienTai?.trangThai;
+    if (trangThai == 'HOAN_TAT' || trangThai == 'HUY') {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+
+    _timer?.cancel();
+    _timer = null;
+
+    _taiDonHang();
+
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      _taiDonHang();
+    });
+  }
+
+  /// Tải thông tin đơn hàng bằng ma_client
+  Future<void> _taiDonHang() async {
+    // Không cho phép request chồng lên nhau.
+    if (_dangTaiDon || !mounted) return;
+
+    _dangTaiDon = true;
+
+    final auth = context.read<AuthState>();
+
+    try {
+      final body = await auth.api.get(
+        '/api/don-hang/ma-client/${widget.maClient}',
+      );
+
+      if (!mounted) return;
+
+      if (body is! Map<String, dynamic>) {
+        throw const FormatException('Dữ liệu đơn hàng từ server không hợp lệ.');
+      }
+
+      final donMoi = DonHangTomTat.tuJson(body);
+      final donCu = _donHangHienTai;
+
+      final bool coThayDoi =
+          donCu == null ||
+          donCu.id != donMoi.id ||
+          donCu.maDon != donMoi.maDon ||
+          donCu.trangThai != donMoi.trangThai ||
+          donCu.thanhTien != donMoi.thanhTien ||
+          donCu.tongTienHang != donMoi.tongTienHang ||
+          donCu.tienGiam != donMoi.tienGiam ||
+          donCu.lyDoHuy != donMoi.lyDoHuy ||
+          donCu.chiTiet.length != donMoi.chiTiet.length ||
+          !_soSanhChiTiet(donCu.chiTiet, donMoi.chiTiet);
+
+      if (coThayDoi || _dangTaiDau || _loiTaiDon != null) {
+        setState(() {
+          _donHangHienTai = donMoi;
+          _dangTaiDau = false;
+          _loiTaiDon = null;
+        });
+      }
+
+      // Đơn đã kết thúc thì dừng polling.
+      if (donMoi.trangThai == 'HOAN_TAT' || donMoi.trangThai == 'HUY') {
+        _timer?.cancel();
+        _timer = null;
+      }
+    } on MangLoiException {
+      if (!mounted) return;
+
+      setState(() {
+        _dangTaiDau = false;
+        _loiTaiDon = 'Mất kết nối mạng. Vui lòng thử lại.';
+      });
+    } on ApiLoiException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _dangTaiDau = false;
+        _loiTaiDon = e.message;
+      });
+    } on PhienHetHanException {
+      if (!mounted) return;
+
+      setState(() {
+        _dangTaiDau = false;
+        _loiTaiDon = 'Phiên đăng nhập đã hết hạn.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _dangTaiDau = false;
+        _loiTaiDon = 'Lỗi tải đơn hàng: ${e.toString()}';
+      });
+    } finally {
+      _dangTaiDon = false;
+    }
+  }
+
+  bool _soSanhChiTiet(List<ChiTietDonHang> cu, List<ChiTietDonHang> moi) {
+    if (cu.length != moi.length) return false;
+
+    for (int i = 0; i < cu.length; i++) {
+      final a = cu[i];
+      final b = moi[i];
+
+      if (a.id != b.id ||
+          a.tenMon != b.tenMon ||
+          a.donGia != b.donGia ||
+          a.phuThu != b.phuThu ||
+          a.soLuong != b.soLuong ||
+          a.thanhTien != b.thanhTien ||
+          a.ghiChu != b.ghiChu ||
+          a.tuyChon.length != b.tuyChon.length ||
+          a.topping.length != b.topping.length) {
+        return false;
+      }
+
+      for (int j = 0; j < a.tuyChon.length; j++) {
+        final x = a.tuyChon[j];
+        final y = b.tuyChon[j];
+
+        if (x.id != y.id || x.ten != y.ten || x.phuThu != y.phuThu) {
+          return false;
+        }
+      }
+
+      for (int j = 0; j < a.topping.length; j++) {
+        final x = a.topping[j];
+        final y = b.topping[j];
+
+        if (x.id != y.id || x.ten != y.ten || x.gia != y.gia) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  /// Huy timer va go observer khi roi khoi man hinh
   @override
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   /// Ham xu ly hien thi dont hang
   Widget _xuLyDonHang() {
-    // Neu chua co du lieu hay dang tai
-    if (_dangTaiDau || _donHangHienTai == null) {
+    // Chưa có dữ liệu và đang tải.
+    if (_dangTaiDau) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -189,6 +235,32 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
             SizedBox(height: 12),
             Text('Đang tải đơn...'),
           ],
+        ),
+      );
+    }
+
+    // Tải lần đầu thất bại.
+    if (_donHangHienTai == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 56, color: Colors.red),
+              const SizedBox(height: 12),
+              Text(
+                _loiTaiDon ?? 'Không thể tải thông tin đơn hàng.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _dangTaiDon ? null : _taiDonHang,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Thử lại'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -203,7 +275,36 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Thong tin don hang
+          // Thông báo khi cập nhật đơn hàng thất bại.
+          if (_loiTaiDon != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange.shade200),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.wifi_off, color: Colors.deepOrange),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Chưa thể cập nhật: $_loiTaiDon',
+                      style: const TextStyle(color: Colors.deepOrange),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _dangTaiDon ? null : _taiDonHang,
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
+
+          // Thông tin đơn hàng
           _xuLyThongTinDon(don),
 
           const Divider(height: 32),
@@ -234,14 +335,111 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
     );
   }
 
-  /// Hien thi thong tin co ban cua don
+  /// Hiển thị thông tin tổng quan của đơn hàng.
   Widget _xuLyThongTinDon(DonHangTomTat don) {
-    return ListTile(
-      leading: const Icon(Icons.receipt, size: 40, color: Colors.deepOrange),
-      title: Text('Mã đơn: ${don.maDon}'),
-      subtitle: Text(
-        'Tổng tiền: ${don.thanhTien.toStringAsFixed(0)}đ',
-        style: const TextStyle(fontWeight: FontWeight.bold),
+    Widget dongThongTin(String nhan, String giaTri) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 4,
+              child: Text(nhan, style: const TextStyle(color: Colors.black54)),
+            ),
+            Expanded(
+              flex: 6,
+              child: Text(
+                giaTri,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Card(
+      elevation: 1,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.receipt_long,
+                  color: Colors.deepOrange,
+                  size: 28,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Thông tin đơn hàng',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+
+            dongThongTin('Mã đơn hàng', don.maDon),
+
+            if (don.tenBan?.trim().isNotEmpty == true)
+              dongThongTin('Bàn', don.tenBan!.trim()),
+
+            if (don.chiNhanhTen?.trim().isNotEmpty == true)
+              dongThongTin('Chi nhánh', don.chiNhanhTen!.trim()),
+
+            if (don.taoLuc != null)
+              dongThongTin('Thời gian đặt', dinhDangThoiGian(don.taoLuc)),
+
+            dongThongTin('Trạng thái', nhanTrangThaiDon(don.trangThai)),
+
+            const Divider(height: 24),
+
+            dongThongTin('Tổng tiền hàng', dinhDangTien(don.tongTienHang)),
+
+            dongThongTin('Giảm giá', '-${dinhDangTien(don.tienGiam)}'),
+
+            const Divider(),
+
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Tổng thanh toán',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Text(
+                  dinhDangTien(don.thanhTien),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.deepOrange,
+                  ),
+                ),
+              ],
+            ),
+
+            if (don.trangThai == 'HUY' &&
+                don.lyDoHuy?.trim().isNotEmpty == true) ...[
+              const Divider(height: 24),
+              const Text(
+                'Lý do hủy đơn',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.red,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(don.lyDoHuy!.trim()),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -256,30 +454,26 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
       'HUY': 'Đã Huỷ',
     };
 
-    final String tenTrangThai = hienThiTrangThai[don.trangThai] ?? don.trangThai;
+    final String tenTrangThai =
+        hienThiTrangThai[don.trangThai] ?? don.trangThai;
 
     // Màu cho tung trang thai
-    final Color mauTrangThai = {
-      'CHO_PHA': Colors.orange,
-      'DANG_PHA': Colors.blue,
-      'HOAN_TAT': Colors.green,
-      'HUY': Colors.red,
-    }[don.trangThai] ?? Colors.grey;
+    final Color mauTrangThai =
+        {
+          'CHO_PHA': Colors.orange,
+          'DANG_PHA': Colors.blue,
+          'HOAN_TAT': Colors.green,
+          'HUY': Colors.red,
+        }[don.trangThai] ??
+        Colors.grey;
 
     return Row(
       children: [
-        Icon(
-          _layIconTrangThai(don.trangThai),
-          color: mauTrangThai,
-          size: 20,
-        ),
+        Icon(_layIconTrangThai(don.trangThai), color: mauTrangThai, size: 20),
         const SizedBox(width: 8),
         Text(
           tenTrangThai,
-          style: TextStyle(
-            color: mauTrangThai,
-            fontWeight: FontWeight.w500,
-          ),
+          style: TextStyle(color: mauTrangThai, fontWeight: FontWeight.w500),
         ),
       ],
     );
@@ -302,113 +496,214 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
   }
 
   /// Hien chi tiet mon va tuy chon trong don
+
   Widget _xuLyChiTietMon(DonHangTomTat don) {
-    // Dong gi assumption: don chi co mot mon hoac danh sach mon quan it
-    // de gian han, hien thi thong tin co ban
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Món trong đơn:',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+          'Chi tiết đơn hàng',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 4),
-        // Neu co thong tin mon, hien thi
-        if (don.thanhTien > 0)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Text(
-              '• ${don.thanhTien.toStringAsFixed(0)}đ',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ),
-        const SizedBox(height: 4),
-        // Hien thi trang thai khong the chinh sua da ket thuc
-        Text(
-          'Trạng thái: ${_xuLyTrangThai(don)}',
-          style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
-        ),
+        const SizedBox(height: 12),
+
+        if (don.chiTiet.isEmpty)
+          const Text(
+            'Chưa có thông tin chi tiết món.',
+            style: TextStyle(color: Colors.grey),
+          )
+        else
+          ...don.chiTiet.map((mon) {
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${mon.tenMon} x${mon.soLuong}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${mon.thanhTien} đ',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    Text(
+                      'Đơn giá: ${mon.donGia} đ',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+
+                    if (mon.phuThu > 0)
+                      Text(
+                        'Phụ thu: ${mon.phuThu} đ',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
+
+                    if (mon.tuyChon.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Tùy chọn:',
+                        style: TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      ...mon.tuyChon.map(
+                        (tuyChon) => Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 2),
+                          child: Text(
+                            '- ${tuyChon.ten}'
+                            '${tuyChon.phuThu > 0 ? ' (+${tuyChon.phuThu} đ)' : ''}',
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    if (mon.topping.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Topping:',
+                        style: TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      ...mon.topping.map(
+                        (topping) => Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 2),
+                          child: Text('- ${topping.ten} (+${topping.gia} đ)'),
+                        ),
+                      ),
+                    ],
+
+                    if (mon.ghiChu != null &&
+                        mon.ghiChu!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Ghi chú: ${mon.ghiChu}',
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
       ],
     );
   }
 
-  /// Nút huỷ don - chi hien thi khi CHO_PHA
+  /// Nút hủy đơn, chỉ hiển thị khi đơn đang chờ pha.
   Widget _xuLyNutHuyDon(DonHangTomTat don) {
-    return ElevatedButton(
-      onPressed: () => _xacNhanHuyDon(don),
-      child: const Text('Huỷ đơn'),
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: _dangHuyDon ? null : () => _xacNhanHuyDon(don),
+        icon: const Icon(Icons.cancel_outlined),
+        label: Text(_dangHuyDon ? 'Đang hủy đơn...' : 'Hủy đơn'),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.red,
+          foregroundColor: Colors.white,
+        ),
+      ),
     );
   }
 
-  /// Xac nhan huỷ don
+  /// Xác nhận và gửi yêu cầu hủy đơn lên backend.
   Future<void> _xacNhanHuyDon(DonHangTomTat don) async {
-    // Chi hien thi khi CHO_PHA
-    if (don.trangThai != 'CHO_PHA') return;
+    if (don.trangThai != 'CHO_PHA' || _dangHuyDon) return;
 
-    // Hien thi dialog xac nhap vong pop + nhap ly do
     final lyDoController = TextEditingController();
 
-    final bool? xacNhan = await showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Huỷ đơn'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Bạn có chắc chắn muốn huỷ đơn này?'),
-              const SizedBox(height: 8),
-              TextField(
-                controller: lyDoController,
-                decoration: const InputDecoration(
-                  labelText: 'Lý do huỷ',
-                  hintText: 'Ví dụ: Đổi ý, Đơn trùng lặp...',
-                ),
-                maxLines: 2,
+    try {
+      final String? lyDo = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Xác nhận hủy đơn'),
+            content: TextField(
+              controller: lyDoController,
+              maxLength: 255,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Lý do hủy',
+                hintText: 'Ví dụ: Đổi ý, đặt nhầm đơn...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Quay lại'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext, lyDoController.text.trim());
+                },
+                child: const Text('Xác nhận hủy'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Huỷ'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Xác nhận'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (xacNhan != true) return;
-
-    // Goi API huy don
-    try {
-      await ApiService().post(
-        '/api/don-hang/ma-client/${widget.maClient}/huy',
-        duLieu: {
-          'ly_do_huy': lyDoController.text.trim(),
+          );
         },
+      );
+
+      if (lyDo == null || !mounted) return;
+
+      if (lyDo.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng nhập lý do hủy đơn.')),
+        );
+        return;
+      }
+
+      setState(() {
+        _dangHuyDon = true;
+      });
+
+      final auth = context.read<AuthState>();
+
+      await auth.api.post(
+        '/api/don-hang/ma-client/${widget.maClient}/huy',
+        duLieu: {'ly_do_huy': lyDo},
         guiKemToken: false,
       );
 
-      // Cap nhat lai don hang sau khi huy
       if (!mounted) return;
-      setState(() {
-        _donHangHienTai = null; // Se tu tai lai o _batDauTheoDoi
-      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã gửi yêu cầu hủy đơn thành công.')),
+      );
+
+      // Tải lại trạng thái mới nhất từ backend.
+      await _taiDonHang();
     } catch (e) {
-      // Xu ly loi - hien thi SnackBar khong vung app
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Lỗi huỷ đơn: ${e.toString()}'),
+          content: Text('Không thể hủy đơn: $e'),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
         ),
       );
+    } finally {
+      lyDoController.dispose();
+
+      if (mounted) {
+        setState(() {
+          _dangHuyDon = false;
+        });
+      }
     }
   }
 
@@ -429,7 +724,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
 
 /// Screen chua tab "Đơn của tôi" liet ke cac don dang theo doi
 class DonCuaToiScreen extends StatefulWidget {
-  const DonCuaToiScreen({Key? key}) : super(key: key);
+  const DonCuaToiScreen({super.key});
 
   @override
   State<DonCuaToiScreen> createState() => _DonCuaToiScreenState();
@@ -447,26 +742,22 @@ class _DonCuaToiScreenState extends State<DonCuaToiScreen> {
 
   void _khoiTaoMaClient() {
     final auth = context.read<AuthState>();
-    // Dong gi assumption: ma_client duoc luu o AuthStore khi dat don
-    // Hoac lay tu shared_preferences
-    _maClient = auth.sdt; // Giang demo - se thay the bang auth.maClient khi co the lay duoc
+    _maClient = auth.maClient;
   }
 
   /// Kiem tra xem co the goi API khong
   bool _theoTheCanGoiAPI() {
-    // Dong gi: chi KHACH va KHACH vãng lai thee duong
-    // CHU_CHUOI/QUAN_LY khong duoc theo doi don qua man nay
     final auth = context.read<AuthState>();
-    return auth.laKhach || auth.vaiTro == 'P'; // P = công khai
+
+    // Cho phép khách vãng lai và tài khoản KHACH theo dõi đơn.
+    return !auth.daDangNhap || auth.laKhach;
   }
 
   @override
   Widget build(BuildContext context) {
     // Kiem tra quyen truy cap
     if (!_theoTheCanGoiAPI()) {
-      return const Center(
-        child: Text('Bạn không có quyền xem đơn của tôi'),
-      );
+      return const Center(child: Text('Bạn không có quyền xem đơn của tôi'));
     }
 
     // Neu chua co ma_client, hien thi thong bao
@@ -496,9 +787,7 @@ class _DonCuaToiScreenState extends State<DonCuaToiScreen> {
           ),
         ),
         // Screen theo dong don
-        Expanded(
-          child: OrderTrackScreen(maClient: _maClient!),
-        ),
+        Expanded(child: OrderTrackScreen(maClient: _maClient!)),
       ],
     );
   }
