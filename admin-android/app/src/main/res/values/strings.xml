@@ -40,4 +40,6 @@
     <string name="dang_nhap_thanh_cong">Đăng nhập thành công</string>
     <string name="chon">Chọn</string>
     <string name="huy">Huỷ</string>
+    <string name="mo_menu">Mở menu</string>
+    <string name="dong_menu">Đóng menu</string>
 </resources>
