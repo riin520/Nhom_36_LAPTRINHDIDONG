@@ -749,3 +749,125 @@ Phụ thuộc P1 chưa hoàn thành. Cần kiểm thử tích hợp chung trên 
 Giữ JWT hiện hành. Middleware xác minh token và đọc lại bản ghi người dùng theo `sub` trên mỗi request cần xác thực. Khi tài khoản đang bị khóa, middleware từ chối với `403 TAI_KHOAN_BI_KHOA`. Sau khi mở khóa, JWT cũ còn hiệu lực có thể được chấp nhận lại. Phạm vi này giữ nguyên secret và không bổ sung `token_version` hoặc bảng phiên. [Middleware xác thực](../backend/src/middleware/auth.js#L37)
 
 Android cần đọc `error.code` khi nhận `403`. Khi mã là `TAI_KHOAN_BI_KHOA`, xóa token cục bộ và đưa người dùng về màn hình đăng nhập. Các lỗi `403` khác giữ xử lý theo ngữ cảnh. Đây là yêu cầu tích hợp mới. Interceptor hiện hành xử lý tự đăng xuất cho `401`. [Interceptor Android](../admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiClient.java#L65)
+
+## 11. API danh sách chi nhánh
+
+### 11.1. Request và phân quyền
+
+`GET /api/chi-nhanh` yêu cầu header `Authorization: Bearer <token>`. Không cần body hoặc query parameter. Endpoint chưa hỗ trợ lọc theo query. Các query parameter được bỏ qua.
+
+- `CHU_CHUOI` xem tất cả chi nhánh.
+- `QUAN_LY` chỉ xem chi nhánh hiện tại do middleware xác thực đọc từ DB. Claim chi nhánh trong JWT và tham số client không tham gia quyết định phạm vi. Nếu bản ghi tài khoản thiếu ID chi nhánh hợp lệ, trả `403 FORBIDDEN`.
+- `KHACH` nhận `403 FORBIDDEN`.
+
+### 11.2. Response
+
+`200` trả trực tiếp mảng JSON, gồm cả chi nhánh đang hoạt động và tạm nghỉ trong phạm vi, sắp xếp theo `id` tăng dần. Không có bản ghi phù hợp trả `[]`.
+
+| Trường | Kiểu |
+| --- | --- |
+| `id` | Number theo quy ước BIGINT hiện hành của Backend. |
+| `ten`, `dia_chi`, `quan` | Chuỗi. |
+| `sdt` | Chuỗi hoặc `null`. |
+| `gio_mo`, `gio_dong` | Chuỗi `HH:mm:ss`, theo giờ vận hành của chi nhánh. |
+| `dang_hoat_dong` | Boolean. |
+
+```json
+[
+  {
+    "id": 1,
+    "ten": "Chi nhánh 1",
+    "dia_chi": "Địa chỉ chi nhánh",
+    "quan": "Quận 1",
+    "sdt": null,
+    "gio_mo": "07:00:00",
+    "gio_dong": "22:00:00",
+    "dang_hoat_dong": true
+  }
+]
+```
+
+### 11.3. Lỗi
+
+Lỗi dùng envelope chung `{"error":{"code":"...","message":"..."}}`.
+
+| HTTP | Mã lỗi | Điều kiện |
+| --- | --- | --- |
+| `401` | `UNAUTHORIZED` | Token thiếu, sai, hết hạn hoặc tài khoản trong token không còn tồn tại. |
+| `403` | `FORBIDDEN` | Vai trò không có quyền hoặc quản lý thiếu ngữ cảnh chi nhánh hợp lệ. |
+| `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản đang bị khóa. |
+| `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi ngoài dự kiến hoặc middleware xác thực gặp cấu hình không hợp lệ. Response lỗi không chứa chi tiết SQL, stack trace hoặc thông tin kết nối. |
+
+## 12. API quản trị thực đơn theo C14
+
+PM duyệt quyết định C14 ngày 12/12/2026. Quyền ghi danh mục dùng chung và thiết lập giá chuyển sang chủ chuỗi. Quyền quản lý trong module này gồm đọc danh mục quản trị và thay đổi cờ hết hàng trong phạm vi được phân công. [Thiết kế use case và lịch sử thay đổi](use-case.md#1-tác-nhân-và-quan-hệ)
+
+### 12.1. Ma trận quyền
+
+Các route quản trị dưới đây yêu cầu Bearer JWT. `GET /api/menu`, `GET /api/mon/:id/danh-gia` và API QR tiếp tục công khai.
+
+| Method và đường dẫn | `CHU_CHUOI` | `QUAN_LY` | `KHACH` |
+| --- | --- | --- | --- |
+| GET `/api/nhom-mon`, `/api/nhom-tuy-chon`, `/api/tuy-chon`, `/api/topping` | Đọc danh mục dùng chung | Đọc danh mục dùng chung | 403 |
+| GET `/api/mon` | Toàn chuỗi hoặc một chi nhánh | Chi nhánh hiện tại | 403 |
+| POST `/api/nhom-mon`, `/api/mon`, `/api/nhom-tuy-chon`, `/api/tuy-chon`, `/api/topping` | Có | 403 | 403 |
+| PUT `/api/nhom-mon/:id`, `/api/mon/:id`, `/api/nhom-tuy-chon/:id`, `/api/tuy-chon/:id`, `/api/topping/:id` | Có | 403 | 403 |
+| PUT `/api/mon/:id/tuy-chon`, `/api/mon/:id/topping` | Có | 403 | 403 |
+| DELETE `/api/nhom-mon/:id`, `/api/mon/:id` | Có | 403 | 403 |
+| PUT `/api/mon/:id/chi-nhanh/:cnid` | Mọi chi nhánh | 403 | 403 |
+| PATCH `/api/mon/:id/chi-nhanh/:cnid/het-hang` | Mọi chi nhánh | Chi nhánh hiện tại | 403 |
+
+### 12.2. GET danh mục món quản trị
+
+`GET /api/mon?chi_nhanh_id=&nhom_mon_id=&dang_ban=&q=`. Các bộ lọc là tùy chọn. Nếu gửi `chi_nhanh_id`, giá trị phải là một chuỗi chữ số thập phân biểu diễn số nguyên dương an toàn trong JavaScript. `dang_ban` lấy từ query. `q` tìm theo tên món, phân biệt tên với mô tả và không phân biệt hoa/thường.
+
+- Với `QUAN_LY`, bỏ `chi_nhanh_id` thì dùng chi nhánh hiện tại từ bản ghi middleware đọc trong DB. Nếu gửi ID hợp lệ của chi nhánh khác hoặc tài khoản thiếu ngữ cảnh chi nhánh hợp lệ, trả `403 FORBIDDEN`. Claim JWT không quyết định phạm vi.
+- Khi chỉ định hoặc áp phạm vi chi nhánh, `LEFT JOIN` vẫn trả món gốc chưa có cấu hình tại chi nhánh đó. Các trường `gia_co_ban`, `het_hang`, `chi_nhanh_id` của dòng chưa cấu hình là `null`.
+- Chủ chuỗi bỏ `chi_nhanh_id` giữ response toàn chuỗi hiện hành. Một món có thể xuất hiện nhiều dòng, mỗi dòng ứng với một chi nhánh đã thiết lập. Response `200` là mảng các trường món gốc kèm ba trường cấu hình trên.
+
+### 12.3. PUT thiết lập giá bán
+
+`PUT /api/mon/:id/chi-nhanh/:cnid` chỉ cho `CHU_CHUOI`. ID món và chi nhánh là chữ số thập phân biểu diễn số nguyên dương an toàn trong JavaScript. Chi nhánh có thể đang hoạt động hoặc tạm nghỉ. Body là object, chỉ có `gia_co_ban` bắt buộc là số nguyên JSON từ 0 đến 10.000.000 và `het_hang` tùy chọn là boolean JSON.
+
+```json
+{ "gia_co_ban": 35000 }
+```
+
+UPSERT trả `200`. Khi gửi `het_hang` thì dùng giá trị tường minh. Khi bỏ trường, dòng mới mặc định `false`, dòng hiện có giữ giá trị đang lưu trong DB.
+
+### 12.4. PATCH cờ hết hàng
+
+`PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang` nhận body có đúng một trường `het_hang` kiểu boolean. Giá trị gửi lại giống lần trước vẫn thành công. QUAN_LY chỉ được cập nhật tại chi nhánh hiện tại trong DB. PATCH chỉ cập nhật cờ trên dòng `mon_chi_nhanh` đã có, giữ giá và trả `404 NOT_FOUND` nếu chưa thiết lập. Nếu gửi kèm `gia_co_ban`, kể cả giá hiện tại, trả `400 VALIDATION`.
+
+```json
+{ "het_hang": true }
+```
+
+Cả PUT và PATCH trả đối tượng cấu hình theo dạng sau khi thành công.
+
+```json
+{
+  "mon_id": 1,
+  "chi_nhanh_id": 1,
+  "gia_co_ban": 35000,
+  "het_hang": true
+}
+```
+
+### 12.5. Lỗi
+
+Lỗi dùng envelope chung `{"error":{"code":"...","message":"..."}}`.
+
+PUT giá và PATCH hết hàng xác thực và kiểm tra vai trò trước parser JSON cục bộ. Kiểm tra phạm vi chi nhánh của PATCH diễn ra trong controller sau parser. Body rỗng, `null`, hoặc request có `Content-Type` không phải JSON sẽ không có object hợp lệ để controller xử lý và trả `400 VALIDATION`. Thiếu `Content-Type` không tự sinh `415`.
+
+| HTTP | Mã lỗi | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION` | ID chi nhánh/món sai định dạng, body cấu hình không hợp lệ hoặc parser nhận JSON sai cú pháp, request bị ngắt hay kích thước body không khớp. Khi transport đã ngắt, client có thể không nhận được response. |
+| `400` | `GIA_KHONG_HOP_LE` | Giá là số nguyên nhưng nằm ngoài khoảng cho phép. |
+| `401` | `UNAUTHORIZED` | Token thiếu, sai, hết hạn hoặc tài khoản không còn tồn tại. |
+| `403` | `FORBIDDEN` | Sai vai trò, khác phạm vi chi nhánh hoặc quản lý thiếu ngữ cảnh chi nhánh hợp lệ. |
+| `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản đang bị khóa. |
+| `404` | `NOT_FOUND` | PUT thiếu món hoặc chi nhánh, hoặc PATCH không có dòng cấu hình cần cập nhật. |
+| `413` | `VALIDATION` | Body PUT/PATCH cấu hình vượt giới hạn parser JSON. |
+| `415` | `VALIDATION` | Parser JSON của PUT/PATCH cấu hình gặp charset hoặc content encoding không hỗ trợ. |
+| `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi hệ thống ngoài dự kiến hoặc cấu hình xác thực không phù hợp. |

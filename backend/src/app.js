@@ -8,6 +8,7 @@ const app = express();
 app.use(cors());
 app.use('/api/ma-giam-gia', require('./routes/vouchers'));
 app.use('/api/nguoi-dung', require('./routes/employees'));
+app.use('/api', require('./routes/products').branchWrites);
 app.use(express.json());
 
 app.use('/health', require('./routes/health'));
@@ -16,6 +17,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/menu', require('./routes/menu'));
 app.use('/api/don-hang', require('./routes/orders'));
 app.use('/api/ca-lam', require('./routes/caLam'));
+app.use('/api/chi-nhanh', require('./routes/branches'));
 app.use('/api', require('./routes/products'));
 app.use('/api', require('./routes/boards'));
 app.use('/api', require('./routes/guest'));

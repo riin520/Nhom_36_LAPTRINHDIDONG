@@ -122,21 +122,36 @@ function docMonRootIdNhomMon(id) {
 
 // ---------------- /api/mon ----------------
 
+function docIdDuong(value, ten) {
+  const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new AppError(400, 'VALIDATION', `${ten} phai la so nguyen duong hop le`);
+  }
+  return id;
+}
+
+function phamViChiNhanh(req, cnId) {
+  if (req.nguoiDung.vai_tro !== 'QUAN_LY') return cnId;
+  const hienTai = req.nguoiDung.chi_nhanh_id;
+  if (!Number.isSafeInteger(hienTai) || hienTai < 1) {
+    throw new AppError(403, 'FORBIDDEN', 'Quan ly chua duoc gan chi nhanh hop le');
+  }
+  const id = cnId ?? hienTai;
+  kiemTraChiNhanh(req, id);
+  return id;
+}
+
 async function monGet(req, res) {
   const q = req.query;
   const dk = [];
-  const params = [];
-  let cnId = null;
-  if (q.chi_nhanh_id !== undefined && q.chi_nhanh_id !== '') {
-    cnId = soNVID(q.chi_nhanh_id);
-  }
+  const cnId = phamViChiNhanh(req, q.chi_nhanh_id === undefined ? null : docIdDuong(q.chi_nhanh_id, 'chi_nhanh_id'));
+  const params = cnId === null ? [] : [cnId];
   if (q.nhom_mon_id !== undefined && q.nhom_mon_id !== '') {
     params.push(soNVID(q.nhom_mon_id));
     dk.push(`m.nhom_mon_id = $${params.length}`);
   }
   if (q.dang_ban !== undefined && q.dang_ban !== '') {
-    const b = req.body?.dang_ban ?? q.dang_ban;
-    params.push(String(b).toLowerCase() === 'true');
+    params.push(String(q.dang_ban).toLowerCase() === 'true');
     dk.push(`m.dang_ban = $${params.length}`);
   }
   const qSearch = typeof q.q === 'string' ? q.q : '';
@@ -146,12 +161,12 @@ async function monGet(req, res) {
   }
   const where = dk.length ? ` WHERE ${dk.join(' AND ')}` : '';
 
-  const onCn = cnId ? ' AND mcn.chi_nhanh_id = $1' : '';
+  const onCn = cnId === null ? '' : ' AND mcn.chi_nhanh_id = $1';
   const r = await pool.query(
     `SELECT m.*, mcn.gia_co_ban, mcn.het_hang, mcn.chi_nhanh_id
        FROM mon m
        LEFT JOIN mon_chi_nhanh mcn ON mcn.mon_id = m.id${onCn}${where}`,
-    cnId ? [cnId, ...params] : params
+    params
   );
   res.json(r.rows);
 }
@@ -223,23 +238,58 @@ async function monPut(req, res) {
   res.json(final.rows[0]);
 }
 
+function docBodyMonChiNhanh(body, truongChoPhep) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some((key) => !truongChoPhep.includes(key))) {
+    throw new AppError(400, 'VALIDATION', 'Body khong hop le');
+  }
+  return body;
+}
+
 async function monPutChiNhanh(req, res) {
-  const id = soNVID(req.params.id);
-  const cnId = soNVID(req.params.cnid);
-  kiemTraChiNhanh(req, cnId);
-  await docMonRoot(id);
+  const id = docIdDuong(req.params.id, 'id');
+  const cnId = docIdDuong(req.params.cnid, 'cnid');
+  const body = docBodyMonChiNhanh(req.body, ['gia_co_ban', 'het_hang']);
+  if (!Number.isInteger(body.gia_co_ban)) {
+    throw new AppError(400, 'VALIDATION', 'gia_co_ban phai la so nguyen JSON');
+  }
+  const giaCoBan = kiemTraGia(body.gia_co_ban);
+  const hetHang = Object.hasOwn(body, 'het_hang') ? kiemTraBool(body.het_hang, 'het_hang') : null;
 
-  const giaCoBan = kiemTraGia(req.body?.gia_co_ban);
-  const hetHang = kiemTraBool(req.body?.het_hang ?? false, 'het_hang');
+  try {
+    const r = await pool.query(
+      `INSERT INTO mon_chi_nhanh (mon_id, chi_nhanh_id, gia_co_ban, het_hang)
+       VALUES ($1, $2, $3, COALESCE($4::boolean, FALSE))
+       ON CONFLICT (mon_id, chi_nhanh_id) DO UPDATE
+         SET gia_co_ban = EXCLUDED.gia_co_ban,
+             het_hang = COALESCE($4::boolean, mon_chi_nhanh.het_hang)
+       RETURNING mon_id, chi_nhanh_id, gia_co_ban, het_hang`,
+      [id, cnId, giaCoBan, hetHang]
+    );
+    res.json(r.rows[0]);
+  } catch (err) {
+    if (err.code === '23503' && err.constraint === 'fk_mcn_mon') {
+      throw new AppError(404, 'NOT_FOUND', 'Mon khong ton tai');
+    }
+    if (err.code === '23503' && err.constraint === 'fk_mcn_chi_nhanh') {
+      throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
+    }
+    throw err;
+  }
+}
 
-  // UPSERT mon_chi_nhanh (không có FK đến mon, nên viết thủ công).
+async function monPatchHetHang(req, res) {
+  const id = docIdDuong(req.params.id, 'id');
+  const cnId = phamViChiNhanh(req, docIdDuong(req.params.cnid, 'cnid'));
+  const body = docBodyMonChiNhanh(req.body, ['het_hang']);
+  const hetHang = kiemTraBool(body.het_hang, 'het_hang');
   const r = await pool.query(
-    `INSERT INTO mon_chi_nhanh (mon_id, chi_nhanh_id, gia_co_ban, het_hang)
-     VALUES ($1,$2,$3,$4) ON CONFLICT (mon_id, chi_nhanh_id)
-     DO UPDATE SET gia_co_ban=$3, het_hang=$4
-     RETURNING *`,
-    [id, cnId, giaCoBan, hetHang]
+    `UPDATE mon_chi_nhanh SET het_hang = $3
+      WHERE mon_id = $1 AND chi_nhanh_id = $2
+      RETURNING mon_id, chi_nhanh_id, gia_co_ban, het_hang`,
+    [id, cnId, hetHang]
   );
+  if (!r.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Mon chua co cau hinh tai chi nhanh');
   res.json(r.rows[0]);
 }
 
@@ -440,6 +490,7 @@ module.exports = {
   monPost,
   monPut,
   monPutChiNhanh,
+  monPatchHetHang,
   monPutTuyChon,
   monPutTopping,
   monDelete,

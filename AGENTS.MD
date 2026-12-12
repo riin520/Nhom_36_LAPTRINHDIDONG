@@ -30,7 +30,7 @@ Biến môi trường: `DATABASE_URL`, `JWT_SECRET` (≥32 ký tự), `SUPABASE_
 1. Mọi quyết định nghiệp vụ nằm ở backend. App chỉ gửi **lựa chọn** (`mon_id`, `tuy_chon_id[]`, `topping_id[]`, `so_luong`, `ma_giam_gia`) và hiển thị kết quả. App **không bao giờ gửi giá**; server **bỏ qua mọi field giá** (`gia`, `don_gia`, `thanh_tien`, `tong_tien`…) nếu client gửi, không báo lỗi.
 2. Tiền là số nguyên đồng. Cột `BIGINT`. Không dùng số thực ở bất kỳ lớp nào. Thư viện `pg` trả `BIGINT` dạng chuỗi: bắt buộc `types.setTypeParser(20, Number)` hoặc ép `Number()`.
 3. Mọi truy vấn dùng tham số `$1, $2`. Không nối chuỗi SQL.
-4. Phân quyền kiểm ở middleware theo `vai_tro`, **và** kiểm `chi_nhanh_id` của tài nguyên với `chi_nhanh_id` trong JWT của QUAN_LY (QUAN_LY chi nhánh A đụng dữ liệu chi nhánh B → 403). CHU_CHUOI qua mọi chi nhánh. Ẩn nút trên app không thay cho kiểm ở server.
+4. Phân quyền kiểm ở middleware theo `vai_tro` và đối chiếu chi nhánh của tài nguyên với phạm vi quản lý. Theo C14, phạm vi `GET /api/mon` và PATCH hết hàng lấy từ bản ghi `req.nguoiDung` mà middleware đọc trong DB. QUAN_LY chi nhánh A truy cập dữ liệu thuộc B nhận `403`. CHU_CHUOI qua mọi chi nhánh. Ẩn nút trên app không thay cho kiểm ở server.
 5. Mật khẩu băm `bcryptjs`; không bao giờ trả `mat_khau_hash`. Đăng nhập sai luôn trả 401 chung (không lộ "sai mật khẩu" hay "sai số điện thoại").
 6. Thời gian lưu `TIMESTAMPTZ` (UTC); báo cáo theo ngày dùng `AT TIME ZONE 'Asia/Ho_Chi_Minh'`.
 7. Express 4 không tự bắt lỗi async: mọi handler bọc `asyncHandler`; lỗi nghiệp vụ ném `AppError(status, code, message)`; có `errorHandler` cuối cùng; lỗi ngoài dự kiến trả 500 `INTERNAL` và không lộ stack.
@@ -70,7 +70,7 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `GET /api/auth/toi` | đã đăng nhập | thông tin người dùng hiện tại |
 | `GET /api/ban/:maQr` | P | bàn + chi nhánh (`dang_hoat_dong`, `co_ca_mo`) + thực đơn đang bán; 400 `BAN_KHONG_HOP_LE` |
 | `GET /api/menu?chi_nhanh_id=` | P | thực đơn chi nhánh: nhóm (đang hiện) → món (có dòng `mon_chi_nhanh`, `dang_ban`), kèm `gia`, `het_hang`, `anh_url`, `mo_ta`, `diem_tb`, `so_danh_gia`, nhóm tuỳ chọn + tuỳ chọn, topping |
-| `GET /api/mon?chi_nhanh_id=&nhom_mon_id=&q=` | P | danh sách món có giá và `het_hang`, tìm theo tên |
+| `GET /api/mon?chi_nhanh_id=&nhom_mon_id=&dang_ban=&q=` | A | danh sách quản trị, tìm theo tên. QUAN_LY dùng chi nhánh hiện tại đọc từ DB theo C14 |
 | `GET /api/mon/:id/danh-gia` | P | đánh giá và điểm trung bình |
 | `GET /api/chi-nhanh` | A | QUAN_LY chỉ thấy chi nhánh mình |
 | `POST /api/don-hang/tam-tinh` | P | `{ban_id, mon[], ma_giam_gia?}` → các dòng, `tong_tien_hang`, `tien_giam`, `thanh_tien` (không ghi DB) |
@@ -83,10 +83,11 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `PATCH /api/don-hang/:id/trang-thai` | A, K (chỉ huỷ đơn của mình khi `CHO_PHA`) | `{trang_thai, ly_do_huy?}` |
 | `GET /api/khach/toi/lich-su-don`, `GET /api/khach/toi/diem` | K | lịch sử đơn, số điểm + lịch sử điểm |
 | `POST /api/danh-gia` | K | `{don_hang_id, mon_id, so_sao, nhan_xet?}` |
-| `GET/POST/PUT /api/nhom-mon`, `DELETE /api/nhom-mon/:id` | GET P; POST/PUT A; DELETE C | nhóm món |
-| `GET/POST/PUT /api/mon`, `DELETE /api/mon/:id` | POST/PUT A; DELETE C | món gốc (DELETE bị RESTRICT khi đã có đơn thì trả 409; nên dùng `dang_ban=false`) |
-| `PUT /api/mon/:id/chi-nhanh/:cnid` | A | `{gia_co_ban, het_hang}` UPSERT; QUAN_LY chỉ `cnid` của mình |
-| `GET/POST/PUT /api/nhom-tuy-chon`, `/api/tuy-chon`, `/api/topping`; `PUT /api/mon/:id/tuy-chon`, `PUT /api/mon/:id/topping` | A | quản lý tuỳ chọn, topping và gán cho món |
+| `GET/POST /api/nhom-mon`, `PUT/DELETE /api/nhom-mon/:id` | GET A, ghi C | nhóm món |
+| `GET/POST /api/mon`, `PUT/DELETE /api/mon/:id` | GET A, ghi C | món gốc. DELETE bị RESTRICT khi đã có đơn thì trả 409, nên dùng `dang_ban=false` |
+| `PUT /api/mon/:id/chi-nhanh/:cnid` | C | UPSERT giá. `het_hang` tùy chọn, khi bỏ qua giữ cờ dòng cũ hoặc mặc định `false` cho dòng mới |
+| `PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang` | A | `{het_hang}` trên dòng có sẵn. QUAN_LY chỉ chi nhánh hiện tại đọc từ DB |
+| `GET/POST/PUT /api/nhom-tuy-chon`, `/api/tuy-chon`, `/api/topping`; `PUT /api/mon/:id/tuy-chon`, `PUT /api/mon/:id/topping` | GET A, ghi C | quản lý tuỳ chọn, topping và gán cho món |
 | `GET /api/chi-nhanh/:id/ban`, `POST /api/chi-nhanh/:id/ban`, `PATCH /api/ban/:id`, `POST /api/ban/:id/doi-qr` | A | quản lý bàn và QR; trả `ma_qr` |
 | `GET /api/ca-lam/hien-tai?chi_nhanh_id=` | A | ca đang mở + số liệu tạm tính |
 | `POST /api/ca-lam/mo` | A | `{tien_dau_ca}` (chi nhánh lấy từ JWT với QUAN_LY) |
@@ -96,6 +97,8 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `GET /api/bao-cao/top-mon`, `GET /api/bao-cao/gio-cao-diem` | A | cùng tham số `tu, den, chi_nhanh_id` |
 | `GET/POST/PUT /api/ma-giam-gia`, `PATCH /api/ma-giam-gia/:id/bat-tat` | C | quản lý khuyến mãi |
 | `GET /api/nguoi-dung`, `POST /api/nguoi-dung`, `PATCH /api/nguoi-dung/:id/khoa`, `PATCH /api/nguoi-dung/:id` | C | nhân viên: thêm/khoá/phân quyền; danh sách có `so_ca_da_lam` |
+
+**Lịch sử quyền thực đơn.** Thiết kế ban đầu cho A ghi danh mục và cấu hình giá tại chi nhánh của quản lý. PM duyệt C14 ngày 12/12/2026, chuyển quyền ghi dữ liệu dùng chung và thiết lập giá sang chủ chuỗi, giới hạn năm GET quản trị ở A và tách thao tác hết hàng. `GET /api/menu` tiếp tục công khai. [Contract C14](docs/api-contract.md#12-api-quản-trị-thực-đơn-theo-c14)
 
 ## 7. Nghiệp vụ
 ### 7.1 Tính tiền (một hàm thuần dùng cho `tam-tinh`, `kiem-tra`, `don-hang`)

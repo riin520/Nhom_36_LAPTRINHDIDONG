@@ -10,11 +10,13 @@ Nhóm `36` · INT4211
 | --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | **Khách vãng lai**    | Người quét QR tại bàn, chưa có tài khoản | Xem thực đơn, chọn món, đặt đơn, theo dõi đơn, áp mã giảm giá                                          |
 | **Khách hàng**        | Khách đã đăng ký/đăng nhập               | _Kế thừa toàn bộ_ Khách vãng lai + tích điểm, lịch sử đơn, đánh giá                                    |
-| **Quản lý ca**        | Nhân viên quản lý một chi nhánh          | Chỉ thao tác trên dữ liệu **chi nhánh mình**: thực đơn, đơn hàng, bàn/QR, ca làm, báo cáo chi nhánh    |
-| **Chủ chuỗi**         | Chủ hệ thống 3–10 chi nhánh              | _Kế thừa toàn bộ_ Quản lý ca + thao tác trên **mọi chi nhánh**: khuyến mãi, nhân viên, so sánh báo cáo |
+| **Quản lý ca**        | Nhân viên quản lý một chi nhánh          | Xem thực đơn quản trị, cập nhật hết hàng, quản lý đơn, bàn/QR, ca làm và báo cáo trong phạm vi chi nhánh mình |
+| **Chủ chuỗi**         | Chủ hệ thống 3–10 chi nhánh              | _Kế thừa toàn bộ_ Quản lý ca trên mọi chi nhánh, quản trị danh mục và giá, khuyến mãi, nhân viên, so sánh báo cáo |
 | **Hệ thống (server)** | Tác nhân phụ, không phải người           | Tính tiền, cộng điểm — người dùng không gọi trực tiếp, chỉ gián tiếp qua use case khác                 |
 
 Quan hệ kế thừa: `Khách hàng ──▷ Khách vãng lai`, `Chủ chuỗi ──▷ Quản lý ca`.
+
+PM duyệt C14 ngày 12/12/2026. Thiết kế ban đầu cho quản lý ghi danh mục và cấu hình giá tại chi nhánh mình. Từ C14, chủ chuỗi quản trị dữ liệu thực đơn dùng chung và thiết lập giá. Chủ chuỗi và quản lý được đọc API quản trị, còn thao tác ghi của quản lý trong module thực đơn giới hạn ở cờ hết hàng tại chi nhánh hiện tại. [Contract C14](api-contract.md#12-api-quản-trị-thực-đơn-theo-c14)
 Nhờ kế thừa, Chủ chuỗi **không cần** vẽ lại các đường nối tới use case của Quản lý ca.
 
 ---
@@ -58,6 +60,7 @@ package "Xác thực" {
 package "Thực đơn" {
   usecase "Xem thực đơn" as UC_XemThucDon
   usecase "Tìm / lọc món" as UC_TimMon
+  usecase "Xem danh mục quản trị" as UC_DanhMucAdmin
   usecase "Quản lý nhóm món" as UC_QLNhomMon
   usecase "Quản lý món" as UC_QLMon
   usecase "Quản lý tuỳ chọn\n& topping" as UC_QLTuyChon
@@ -134,10 +137,7 @@ Cust --> UC_LichSuDon
 Cust --> UC_DanhGia
 Cust --> UC_XemDiem
 
-Mgr --> UC_QLNhomMon
-Mgr --> UC_QLMon
-Mgr --> UC_QLTuyChon
-Mgr --> UC_GiaChiNhanh
+Mgr --> UC_DanhMucAdmin
 Mgr --> UC_HetHang
 Mgr --> UC_NhanDon
 Mgr --> UC_CapNhatTT
@@ -149,6 +149,10 @@ Mgr --> UC_BCDoanhThu
 Mgr --> UC_BCTopMon
 Mgr --> UC_BCGioCaoDiem
 
+Owner --> UC_QLNhomMon
+Owner --> UC_QLMon
+Owner --> UC_QLTuyChon
+Owner --> UC_GiaChiNhanh
 Owner --> UC_QLMaGiamGia
 Owner --> UC_QLNhanVien
 Owner --> UC_SoCa
@@ -186,10 +190,11 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 |                | Đăng xuất                         | Khách hàng, Quản lý ca\*     | —                                               |
 | **Thực đơn**   | Xem thực đơn                      | Khách vãng lai\*             | bị extend bởi Tìm món, Xem đánh giá             |
 |                | Tìm / lọc món                     | Khách vãng lai\*             | extend Xem thực đơn                             |
-|                | Quản lý nhóm món                  | Quản lý ca\*                 | —                                               |
-|                | Quản lý món                       | Quản lý ca\*                 | —                                               |
-|                | Quản lý tuỳ chọn & topping        | Quản lý ca\*                 | —                                               |
-|                | Cấu hình giá theo chi nhánh       | Quản lý ca\*                 | —                                               |
+|                | Xem danh mục quản trị             | Quản lý ca\*                 | Giá chỉ thuộc chi nhánh hiện tại với quản lý   |
+|                | Quản lý nhóm món                  | Chủ chuỗi                    | —                                               |
+|                | Quản lý món                       | Chủ chuỗi                    | —                                               |
+|                | Quản lý tuỳ chọn & topping        | Chủ chuỗi                    | —                                               |
+|                | Cấu hình giá theo chi nhánh       | Chủ chuỗi                    | —                                               |
 |                | Bật/tắt hết hàng                  | Quản lý ca\*                 | —                                               |
 | **Đơn hàng**   | Đặt món bằng QR                   | Khách vãng lai\*             | include Quét QR, Tính tiền; bị extend bởi Áp mã |
 |                | Tính tiền đơn                     | Hệ thống                     | được include                                    |
@@ -335,26 +340,26 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 |                     |                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------------- |
-| **Tác nhân**        | Quản lý ca (chi nhánh mình), Chủ chuỗi (mọi chi nhánh)                              |
-| **Điều kiện trước** | Đã đăng nhập; món tồn tại                                                           |
+| **Tác nhân**        | Chủ chuỗi                                                                       |
+| **Điều kiện trước** | Đã đăng nhập, món và chi nhánh tồn tại                                              |
 | **Kết quả**         | Dòng `mon_chi_nhanh` được tạo/cập nhật; đơn tạo sau dùng giá mới, đơn cũ giữ nguyên |
 
 **Luồng chính**
 
-1. Quản lý chọn chi nhánh → chọn nhóm món → chọn món.
-2. Nhập giá bán tại chi nhánh và bật/tắt "còn hàng".
-3. App gọi `PUT /api/mon/:id/chi-nhanh/:cnid {gia_co_ban, het_hang}`.
-4. Server kiểm tra quyền: `QUAN_LY` chỉ được với `chi_nhanh_id` của chính mình; `CHU_CHUOI` được mọi chi nhánh.
-5. Server kiểm tra giá là số nguyên, `0 ≤ giá ≤ 10.000.000`.
-6. Server UPSERT vào `mon_chi_nhanh`, trả dữ liệu mới.
+1. Chủ chuỗi chọn chi nhánh, nhóm món và món.
+2. Nhập giá bán tại chi nhánh và chọn có gửi cờ hết hàng hay không.
+3. App gọi `PUT /api/mon/:id/chi-nhanh/:cnid` với `gia_co_ban` và tùy chọn `het_hang`.
+4. Server chỉ cho phép `CHU_CHUOI`, kể cả khi thiết lập cho chi nhánh tạm nghỉ.
+5. Server kiểm tra giá là số nguyên JSON trong khoảng `0–10.000.000`.
+6. Server UPSERT vào `mon_chi_nhanh`. Nếu bỏ cờ `het_hang`, mặc định `false` với dòng mới và giữ cờ với dòng hiện có.
 7. App hiển thị lại danh sách; app khách lấy giá mới ở lần gọi thực đơn kế tiếp.
 
 **Luồng thay thế / ngoại lệ**
 
-- 4a. Quản lý sửa chi nhánh khác → `403`.
-- 5a. Giá âm hoặc có phần lẻ → `400 GIA_KHONG_HOP_LE`.
+- 4a. Quản lý hoặc khách gọi PUT → `403 FORBIDDEN`.
+- 5a. Giá sai kiểu hoặc có phần lẻ → `400 VALIDATION`. Số nguyên ngoài khoảng → `400 GIA_KHONG_HOP_LE`.
 - 6a. Món chưa có dòng ở chi nhánh này → tạo mới; món **không có** dòng `mon_chi_nhanh` sẽ **không hiện** trong thực đơn của chi nhánh đó (đây là cách "không bán món này ở chi nhánh này").
-- Bật "hết hàng" chỉ chặn đặt mới, không xoá món khỏi thực đơn (vẫn hiện mờ).
+- Chủ chuỗi hoặc quản lý dùng `PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang` với đúng boolean `het_hang`. Quản lý lấy phạm vi theo chi nhánh hiện tại trong DB. PATCH chỉ đổi cờ trên dòng đã có. Bật hết hàng chặn đặt mới và món vẫn hiện trong thực đơn.
 
 ### UC-06. Đánh giá món
 
