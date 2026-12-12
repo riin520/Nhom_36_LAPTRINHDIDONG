@@ -871,3 +871,245 @@ PUT giá và PATCH hết hàng xác thực và kiểm tra vai trò trước pars
 | `413` | `VALIDATION` | Body PUT/PATCH cấu hình vượt giới hạn parser JSON. |
 | `415` | `VALIDATION` | Parser JSON của PUT/PATCH cấu hình gặp charset hoặc content encoding không hỗ trợ. |
 | `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi hệ thống ngoài dự kiến hoặc cấu hình xác thực không phù hợp. |
+
+## 13. API ca làm theo C15–C18
+
+C15–C18 đã triển khai. BA/PO đã review và người dùng đã nghiệm thu 02.01–02.07, gồm HTTP mock và kiểm thử runtime cả bốn endpoint trên Backend local với PostgreSQL local. Gói 02.08 chờ review kết quả đóng gói và commit. Bản này đang ở nhánh làm việc cục bộ, chưa deploy Render. QA HTTP tranh chấp tạo đơn và chốt ca thuộc giai đoạn 3–4. Mục 10.8 lưu trạng thái tại thời điểm nghiệm thu nhân viên. [Giao thức lịch sử mục 10.8](#108-giao-thức-đồng-thời-giữa-p4-và-p1) · [UC-04](use-case.md#uc-04-chốt-ca) · [Evidence giai đoạn 2](week13/evidence/W13-FINAL-02-shifts-employees.md#p-w13-final-0208--nghiệm-thu-và-đóng-gói-giai-đoạn-2)
+
+### 13.1. C15 · Phân quyền
+
+Cả bốn endpoint yêu cầu Bearer JWT. Phạm vi quản lý dựa trên chi nhánh hiện tại của tài khoản đọc từ DB. Khi quản lý thiếu ngữ cảnh chi nhánh hợp lệ, từ chối với `403 FORBIDDEN`.
+
+| Method và đường dẫn | `CHU_CHUOI` | `QUAN_LY` | `KHACH` |
+| --- | --- | --- | --- |
+| GET `/api/ca-lam/hien-tai` | Một chi nhánh chỉ định | Chi nhánh hiện tại | 403 |
+| GET `/api/ca-lam` | Toàn chuỗi hoặc một chi nhánh | Chi nhánh hiện tại | 403 |
+| POST `/api/ca-lam/mo` | 403 | Chi nhánh hiện tại | 403 |
+| PATCH `/api/ca-lam/:id/chot` | 403 | Ca do chính mình mở tại chi nhánh hiện tại | 403 |
+
+Ca đã đóng không có thao tác sửa hoặc đóng cưỡng chế trong phạm vi này. Quyền quản trị nhân viên giữ theo mục 10. Chỉ chủ chuỗi được quản trị. Tài khoản đang có ca mở bị chặn khóa và điều chuyển. Điều chuyển giữ nguyên lịch sử ca. [Quyền nhân viên](#101-quyền-truy-cập-và-phạm-vi)
+
+### 13.2. GET ca hiện tại
+
+`GET /api/ca-lam/hien-tai?chi_nhanh_id=1` trả `200` với một đối tượng `DANG_MO` đúng 17 trường. Chủ chuỗi bắt buộc chỉ định chi nhánh. Quản lý có thể bỏ tham số hoặc gửi đúng chi nhánh hiện tại do middleware đọc từ DB. Quản lý thiếu ngữ cảnh chi nhánh hợp lệ hoặc gửi ID hợp lệ khác chi nhánh trả `403 FORBIDDEN`.
+
+`chi_nhanh_id` trong query phải là một chuỗi chỉ gồm chữ số thập phân, biểu diễn số nguyên dương an toàn. ID sai định dạng, rỗng, lặp, dạng array/object hoặc chủ chuỗi bỏ tham số trả `400 VALIDATION`. Chi nhánh tạm nghỉ vẫn đọc được ca mở đang tồn tại. ID hợp lệ nhưng không có ca mở trong phạm vi trả `404 NOT_FOUND`.
+
+Response gồm 14 trường chung ở mục 13.6 và ba chỉ số UC-04 chỉ trả ở GET ca hiện tại. `so_don_hoan_tat` đếm đơn `HOAN_TAT`, `so_don_huy` đếm đơn `HUY`, `tong_tien_giam` cộng `tien_giam` của đơn `HOAN_TAT` cùng ca. Chỉ số và tổng tiền không có đơn phù hợp bằng 0. Ca chưa có đơn có tiền mặt kỳ vọng bằng tiền đầu ca. `dong_luc`, hai khoản thực nhập và chênh lệch đều là `null`.
+
+```json
+{
+  "id": 21,
+  "chi_nhanh_id": 1,
+  "nguoi_dung_id": 7,
+  "tien_dau_ca": 500000,
+  "mo_luc": "2026-12-12T00:00:00.000Z",
+  "dong_luc": null,
+  "trang_thai": "DANG_MO",
+  "ghi_chu": "Mở ca sáng",
+  "doanh_thu_ca": 500000,
+  "tien_mat_ky_vong": 800000,
+  "tien_ck_ky_vong": 200000,
+  "tien_mat_thuc_te": null,
+  "tien_ck_thuc_te": null,
+  "tien_chenh_lech": null,
+  "so_don_hoan_tat": 2,
+  "so_don_huy": 1,
+  "tong_tien_giam": 20000
+}
+```
+
+### 13.3. POST mở ca và giao thức C16/C17
+
+`POST /api/ca-lam/mo` chỉ cho `QUAN_LY` và giữ HTTP `200` khi thành công. Body phải là JSON object, bắt buộc `chi_nhanh_id` và `tien_dau_ca`, tùy chọn `ghi_chu`. Từ chối trường ngoài danh sách. Chi nhánh xác nhận phải nằm trong body. `chi_nhanh_id` là số JSON nguyên dương an toàn. `tien_dau_ca` là số JSON nguyên từ 0 đến `Number.MAX_SAFE_INTEGER`. Giá trị sai kiểu hoặc ngoài miền trả `400 VALIDATION`. `ghi_chu` khi gửi phải là chuỗi, trim hai đầu và lưu SQL NULL nếu rỗng sau trim. Bỏ trường lưu SQL NULL. `null` hoặc chuỗi chứa NUL trả `400 VALIDATION`. [Kiểu TEXT trong PostgreSQL 15](https://www.postgresql.org/docs/15/datatype-character.html)
+
+```json
+{
+  "chi_nhanh_id": 1,
+  "tien_dau_ca": 500000,
+  "ghi_chu": "Mở ca sáng"
+}
+```
+
+Server xác thực JWT và kiểm vai trò trước khi đọc body bằng parser JSON cục bộ. Body rỗng, JSON sai, thiếu hoặc sai Content-Type dẫn đến body không hợp lệ trả `400 VALIDATION`. Body quá lớn trả `413 VALIDATION`, charset hoặc content encoding không hỗ trợ trả `415 VALIDATION`. Khi transport đã ngắt, client có thể không nhận được response. [Parser route mở ca](../backend/src/routes/caLam.js#L27)
+
+`chi_nhanh_id` là ngữ cảnh đã xác nhận trên app. Server lấy ID người gọi từ middleware và dùng một transaction `READ COMMITTED` với cùng một client.
+
+1. Khóa dòng `nguoi_dung` của người gọi bằng `SELECT ... FOR UPDATE`. Đọc lại vai trò, trạng thái khóa và chi nhánh sau khi lấy khóa.
+2. Tài khoản không còn tồn tại trả `401 UNAUTHORIZED`. Tài khoản đã khóa trả `403 TAI_KHOAN_BI_KHOA`. Vai trò quản lý hoặc phạm vi chi nhánh không còn hợp lệ trả `403 FORBIDDEN`. Ngữ cảnh trong body khác chi nhánh vừa đọc trả `409 CHI_NHANH_DA_THAY_DOI`. App cần tải lại và yêu cầu xác nhận trước khi gửi yêu cầu mới.
+3. Khóa dòng chi nhánh bằng `FOR SHARE` sau khi khóa người dùng. Chi nhánh không tồn tại sau khi xác thực ngữ cảnh trả `404 NOT_FOUND`. Chi nhánh tạm nghỉ trả `409 CHI_NHANH_TAM_NGHI`. Giữ thứ tự khóa **người dùng trước, chi nhánh sau**, tương thích phía nhân viên.
+4. INSERT nếu thỏa điều kiện, kiểm tra DTO từ `RETURNING` rồi commit trước khi gửi thành công. Hai partial unique index hiện hành là `ux_ca_lam_mo_theo_chi_nhanh` và `ux_ca_lam_mo_theo_nguoi_dung`. Chỉ SQLSTATE `23505` mang đúng một trong hai tên index này trả `409 DA_CO_CA_MO`. Lỗi ngoài dự kiến đi qua rollback của transaction helper và trả `500 INTERNAL`. Client không tự gửi lại khi chưa xác định kết quả commit.
+
+Response là đối tượng `DANG_MO` có đúng 14 trường chung theo mục 13.6. Ca mới có doanh thu và chuyển khoản kỳ vọng bằng 0, tiền mặt kỳ vọng bằng tiền đầu ca. Thời điểm đóng, hai khoản thực tế và chênh lệch là `null`. Ba chỉ số UC-04 chỉ có trong GET ca hiện tại. Ví dụ response mở ca với các giá trị minh họa.
+
+```json
+{
+  "id": 21,
+  "chi_nhanh_id": 1,
+  "nguoi_dung_id": 7,
+  "tien_dau_ca": 500000,
+  "mo_luc": "2026-12-12T00:00:00.000Z",
+  "dong_luc": null,
+  "trang_thai": "DANG_MO",
+  "ghi_chu": "Mở ca sáng",
+  "doanh_thu_ca": 0,
+  "tien_mat_ky_vong": 500000,
+  "tien_ck_ky_vong": 0,
+  "tien_mat_thuc_te": null,
+  "tien_ck_thuc_te": null,
+  "tien_chenh_lech": null
+}
+```
+
+| Giao dịch kết thúc trước | Kết quả của giao dịch chờ |
+| --- | --- |
+| Mở ca commit, ca vẫn mở | Khóa hoặc điều chuyển nhận `409 NHAN_VIEN_DANG_CO_CA_MO` từ API nhân viên. |
+| Khóa nhân viên commit | Mở ca nhận `403 TAI_KHOAN_BI_KHOA`. |
+| Điều chuyển commit | Mở ca từ ngữ cảnh cũ nhận `409 CHI_NHANH_DA_THAY_DOI`. |
+| Mở ca rollback | Khóa/điều chuyển có thể tiếp tục nếu không còn ca mở và đáp ứng điều kiện hiện hành. |
+
+Hai phía dùng `READ COMMITTED` và `FOR UPDATE` trên cùng dòng `nguoi_dung`. Phía nhân viên kiểm ca mở theo ID người dùng bằng câu truy vấn riêng sau khi lấy khóa. Phía mở ca đọc lại tài khoản rồi khóa chi nhánh trước INSERT. 02.04 đã đối chiếu source và HTTP mock. 02.07 đã quan sát phiên giữ khóa, phiên chờ và đối chiếu trạng thái sau commit hoặc rollback trong cả tám ca C16 qua HTTP thật. [Transaction nhân viên](../backend/src/controllers/employeeController.js#L149) · [Transaction mở ca](../backend/src/controllers/caLamController.js#L115) · [Kết quả C16](week13/evidence/W13-FINAL-02-shifts-employees.md#c16--tám-kịch-bản-http-đồng-thời)
+
+### 13.4. PATCH chốt ca theo C17
+
+`PATCH /api/ca-lam/:id/chot` chỉ dành cho `QUAN_LY`. ID ca trên URL chỉ gồm chữ số thập phân, trong khoảng 1 đến `Number.MAX_SAFE_INTEGER`. Body là JSON object, bắt buộc `tien_mat_thuc_te` và `tien_ck_thuc_te`, đều là số JSON nguyên an toàn không âm. `ghi_chu` tùy chọn theo mục 13.8. Server từ chối trường ngoài whitelist, kể cả ID, người mở, chi nhánh, doanh thu, số tiền kỳ vọng và chênh lệch do client gửi. Hai khoản thực nhập phải nằm trong body.
+
+```json
+{
+  "tien_mat_thuc_te": 780000,
+  "tien_ck_thuc_te": 190000,
+  "ghi_chu": "Đối soát tiền cuối ca"
+}
+```
+
+Route xác thực và kiểm vai trò trước parser JSON cục bộ. Body không hợp lệ trả `400 VALIDATION`. Giới hạn body hoặc charset/encoding không hỗ trợ lần lượt trả `413 VALIDATION` hoặc `415 VALIDATION`. Validation xong mới mở transaction.
+
+Trong transaction `READ COMMITTED`, trước hết khóa `nguoi_dung FOR UPDATE` rồi đọc lại tài khoản, vai trò và chi nhánh. Nếu tài khoản biến mất thì trả `401 UNAUTHORIZED`. Tài khoản bị khóa trả `403 TAI_KHOAN_BI_KHOA`. Vai trò hoặc chi nhánh không hợp lệ trả `403 FORBIDDEN`. Kế tiếp lấy khóa `FOR UPDATE` của P1 trên dòng ca. Ca không tồn tại trả `404 NOT_FOUND`. Quản lý phải là người mở ca và vẫn thuộc chi nhánh của ca. Ngoài quyền trả `403 FORBIDDEN` trước khi kiểm trạng thái, truy vấn đơn hoặc tính số liệu. Ca đã đóng trong phạm vi quyền trả `409 CA_DA_DONG`. Chi nhánh tạm nghỉ vẫn được chốt ca đang tồn tại.
+
+Còn đơn `CHO_PHA` hoặc `DANG_PHA` thì giữ `409 CON_DON_CHUA_KET_THUC`. Mảng `ma_don` nằm ở cấp ngoài `error` theo envelope hiện hành của P1.
+
+```json
+{
+  "error": { "code": "CON_DON_CHUA_KET_THUC", "message": "Còn đơn chưa kết thúc" },
+  "ma_don": ["DON-001", "DON-002"]
+}
+```
+
+Nếu đủ điều kiện, server tổng hợp `thanh_tien` của đơn `HOAN_TAT` thuộc ca, ghi snapshot và đúng hai khoản thực nhập. Tiền chênh lệch có thể âm, dương hoặc bằng 0. Bỏ ghi chú giữ giá trị hiện tại, gửi chuỗi rỗng sau trim xóa ghi chú thành SQL NULL. UPDATE chỉ tác động ca `DANG_MO` theo ID. Nếu UPDATE không tác động dòng nào, trả `409 CA_DA_DONG`. Sau khi kiểm DTO từ RETURNING và COMMIT xong, trả `200` với đối tượng `DA_DONG` đúng 14 trường. [Controller chốt ca](../backend/src/controllers/caLamController.js#L224)
+
+### 13.5. GET lịch sử ca theo C18
+
+`GET /api/ca-lam` trả `200` với mảng JSON trực tiếp, mỗi ca có 14 trường theo mục 13.6. Chủ chuỗi có thể bỏ chi nhánh để xem toàn chuỗi hoặc chỉ định một chi nhánh, kể cả chi nhánh tạm nghỉ. Chi nhánh không có ca phù hợp trả `200 []`. Quản lý đọc mọi ca tại chi nhánh hiện tại do middleware đọc từ DB, kể cả ca của quản lý khác. Chi nhánh tài khoản thiếu hoặc không hợp lệ, hoặc yêu cầu ID hợp lệ của chi nhánh khác, trả `403 FORBIDDEN`. Sau điều chuyển, quyền đọc theo chi nhánh hiện tại. Ca lịch sử vẫn giữ chi nhánh và người mở đã lưu.
+
+| Query tùy chọn | Quy tắc |
+| --- | --- |
+| `chi_nhanh_id` | Chuỗi chỉ gồm chữ số thập phân, biểu diễn ID từ 1 đến `Number.MAX_SAFE_INTEGER`. |
+| `trang_thai` | Chỉ nhận đúng `DANG_MO` hoặc `DA_DONG`. Bỏ tham số thì lấy cả hai trạng thái. |
+| `tu`, `den` | Ngày lịch có thật dạng `YYYY-MM-DD`, năm từ 0001 đến 9999. Có thể bỏ cả hai, gửi từng cận hoặc gửi cả hai với `tu <= den`. |
+
+Tham số rỗng, lặp, dạng array/object hoặc sai định dạng trả `400 VALIDATION`. Lịch sử lọc `mo_luc` theo `Asia/Ho_Chi_Minh`, bao gồm 00:00 ngày `tu` và loại trừ 00:00 ngày kế tiếp của `den`. Ví dụ `tu=2026-12-12&den=2026-12-12` tương ứng `[2026-12-11T17:00:00Z, 2026-12-12T17:00:00Z)`. Tối đa 200 ca sau bộ lọc, sắp xếp theo `mo_luc DESC, id DESC`. Khoảng ngày không có giới hạn 366 ngày của API báo cáo. API đọc dữ liệu bằng một câu SQL và trả `[]` khi không có kết quả. [Controller lịch sử](../backend/src/controllers/caLamController.js#L398)
+
+Ví dụ mảng lịch sử với một ca mở và một ca đóng.
+
+```json
+[
+  {
+    "id": 21,
+    "chi_nhanh_id": 1,
+    "nguoi_dung_id": 7,
+    "tien_dau_ca": 500000,
+    "mo_luc": "2026-12-12T08:00:00.000Z",
+    "dong_luc": null,
+    "trang_thai": "DANG_MO",
+    "ghi_chu": null,
+    "doanh_thu_ca": 300000,
+    "tien_mat_ky_vong": 800000,
+    "tien_ck_ky_vong": 0,
+    "tien_mat_thuc_te": null,
+    "tien_ck_thuc_te": null,
+    "tien_chenh_lech": null
+  },
+  {
+    "id": 20,
+    "chi_nhanh_id": 1,
+    "nguoi_dung_id": 7,
+    "tien_dau_ca": 500000,
+    "mo_luc": "2026-12-12T00:00:00.000Z",
+    "dong_luc": "2026-12-12T08:00:00.000Z",
+    "trang_thai": "DA_DONG",
+    "ghi_chu": "Đối soát tiền cuối ca",
+    "doanh_thu_ca": 500000,
+    "tien_mat_ky_vong": 800000,
+    "tien_ck_ky_vong": 200000,
+    "tien_mat_thuc_te": 780000,
+    "tien_ck_thuc_te": 190000,
+    "tien_chenh_lech": -20000
+  }
+]
+```
+
+### 13.6. DTO và công thức đối soát
+
+DTO chung có 14 trường. GET ca hiện tại có thêm đúng ba trường UC-04 ở mục 13.2. `id`, `chi_nhanh_id`, `nguoi_dung_id` là số nguyên dương. ID trên URL dùng chữ số thập phân và nằm trong miền số nguyên an toàn của JavaScript. `mo_luc` và `dong_luc` dùng timestamp ISO-8601 UTC khi có giá trị. `trang_thai` là chuỗi `DANG_MO` hoặc `DA_DONG`. `ghi_chu` là chuỗi hoặc `null`. Tiền trả bằng số nguyên đồng hoặc `null` theo bảng. Trường `tien_dau_ca` là số nguyên không âm đã lưu cho cả hai trạng thái.
+
+| Trường số liệu | `DANG_MO` | `DA_DONG` |
+| --- | --- | --- |
+| `doanh_thu_ca` | Tổng `thanh_tien` của đơn `HOAN_TAT` trong ca | Snapshot đã lưu |
+| `tien_mat_ky_vong` | `tien_dau_ca` + tổng `thanh_tien` của đơn `HOAN_TAT` thanh toán `TIEN_MAT` | Snapshot đã lưu |
+| `tien_ck_ky_vong` | Tổng `thanh_tien` của đơn `HOAN_TAT` thanh toán `CHUYEN_KHOAN` | Suy từ snapshot khi đủ và nhất quán |
+| `tien_mat_thuc_te`, `tien_ck_thuc_te` | `null` | Giá trị thực nhập đã lưu |
+| `tien_chenh_lech` | `null` | Chênh lệch tiền mặt đã lưu |
+| `dong_luc` | `null` | Thời điểm đóng đã lưu |
+
+Tiền đầu ca không tính vào doanh thu. Đơn hủy và đơn chưa hoàn tất không tính vào các tổng. `tien_ck_thuc_te` là số người dùng nhập. Chênh lệch chuyển khoản có thể tính khi hiển thị bằng số thực tế trừ số kỳ vọng nếu đủ hai giá trị.
+
+Ca vừa chốt trả `tien_ck_ky_vong` từ tổng chuyển khoản đã kiểm trong transaction. Giá trị này phải khớp `doanh_thu_ca - (tien_mat_ky_vong - tien_dau_ca)` với snapshot mới. Snapshot mới thiếu, bất nhất hoặc chứa số tiền bắt buộc ngoài miền số nguyên an toàn trả `500 INTERNAL` và rollback. GET lịch sử chỉ tổng hợp đơn cho các ca `DANG_MO` trong tập đã lọc. Ca `DA_DONG` trả snapshot đã lưu và suy riêng `tien_ck_ky_vong` theo mục 13.8.
+
+Ví dụ response chốt ca khi tiền đầu ca 500.000 đồng, đơn hoàn tất tiền mặt 300.000 đồng, chuyển khoản 200.000 đồng và có thêm đơn hủy 100.000 đồng.
+
+```json
+{
+  "id": 21,
+  "chi_nhanh_id": 1,
+  "nguoi_dung_id": 7,
+  "tien_dau_ca": 500000,
+  "mo_luc": "2026-12-12T00:00:00.000Z",
+  "dong_luc": "2026-12-12T08:00:00.000Z",
+  "trang_thai": "DA_DONG",
+  "ghi_chu": "Đối soát tiền cuối ca",
+  "doanh_thu_ca": 500000,
+  "tien_mat_ky_vong": 800000,
+  "tien_ck_ky_vong": 200000,
+  "tien_mat_thuc_te": 780000,
+  "tien_ck_thuc_te": 190000,
+  "tien_chenh_lech": -20000
+}
+```
+
+### 13.7. Mã lỗi
+
+Cấu trúc chung là `{"error":{"code":"...","message":"..."}}`. Riêng lỗi còn đơn có thêm `ma_don` ở cấp ngoài.
+
+| HTTP | Mã | Nguồn và điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION` | Quy ước hiện hành. Request sai kiểu, thiếu trường bắt buộc, ID/ngày sai, query lặp hoặc body sai. |
+| `401` | `UNAUTHORIZED` | Token thiếu, sai, hết hạn hoặc tài khoản không còn tồn tại tại auth hay lần đọc lại dưới khóa ở mở/chốt ca. |
+| `403` | `FORBIDDEN` | Auth/phân quyền hiện hành. Sai vai trò, sai phạm vi chi nhánh hoặc chốt ca người khác mở. |
+| `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản bị khóa tại auth hoặc tại lần đọc lại dưới khóa khi mở/chốt ca. |
+| `404` | `NOT_FOUND` | Không thấy ca mở phù hợp, ca cần chốt không tồn tại hoặc chi nhánh mở ca không tồn tại sau khi xác thực ngữ cảnh. |
+| `409` | `DA_CO_CA_MO`, `CA_DA_DONG`, `CON_DON_CHUA_KET_THUC` | Mã của ca làm P1, giữ nguyên. |
+| `409` | `CHI_NHANH_TAM_NGHI` | Kế thừa mã nghiệp vụ đang dùng ở nhân viên/đặt món cho trường hợp mở ca tại chi nhánh tạm nghỉ. |
+| `409` | `CHI_NHANH_DA_THAY_DOI` | Mã mới theo C16 khi ngữ cảnh mở ca khác chi nhánh vừa đọc dưới khóa. |
+| `409` | `NHAN_VIEN_DANG_CO_CA_MO` | Mã hiện hành của API nhân viên khi khóa hoặc điều chuyển. |
+| `413` | `VALIDATION` | Parser JSON cục bộ của route ghi gặp body vượt giới hạn. |
+| `415` | `VALIDATION` | Parser JSON cục bộ của route ghi gặp charset hoặc encoding không hỗ trợ. |
+| `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi hệ thống, số liệu bắt buộc vượt miền an toàn hoặc lỗi cấu hình xác thực. |
+
+### 13.8. Quyết định kỹ thuật đã duyệt
+
+- **Ghi chú.** `ghi_chu` tùy chọn ở cả mở và chốt. Nếu gửi, giá trị phải là chuỗi JSON không chứa NUL. Trim hai đầu, chuỗi rỗng sau trim lưu SQL NULL. `null` và kiểu khác trả `400 VALIDATION`. Mở ca bỏ trường thì lưu NULL, chốt ca bỏ trường thì giữ giá trị đã lưu. Cả hai trả giá trị ghi chú từ DB.
+- **Snapshot lịch sử.** Ca `DA_DONG` giữ nguyên các giá trị đã lưu, kể cả khi khác tổng đơn hiện tại hoặc chênh lệch đã lưu khác phép tính hiện tại. Trường snapshot thiếu giữ `null`. Lịch sử không tính lại từ đơn để thay thế snapshot. Chỉ suy `tien_ck_ky_vong = doanh_thu_ca - (tien_mat_ky_vong - tien_dau_ca)` khi đủ doanh thu, tiền mặt kỳ vọng và tiền đầu ca biểu diễn chính xác. Phần tiền mặt từ đơn phải nằm trong khoảng từ 0 đến doanh thu. Nếu thiếu căn cứ hoặc phần tiền mặt nằm ngoài khoảng, chỉ `tien_ck_ky_vong` trả `null`. Tiền chuyển khoản thực nhập và chênh lệch đã lưu không tham gia phép suy này. Ca `DANG_MO` trả tổng đơn hoàn tất đúng ca. Khi chưa có đơn hoàn tất, doanh thu và chuyển khoản kỳ vọng là 0, mặt kỳ vọng bằng tiền đầu ca. Tiền thực nhập, chênh lệch và thời điểm đóng đều là `null`.
+- **Miền số nguyên an toàn.** GET lịch sử đọc ID, tiền, aggregate và snapshot dưới dạng text từ SQL để kiểm trước khi serialize. ID phải dương, tiền không âm trừ chênh lệch có dấu. Giá trị số bắt buộc không biểu diễn hợp lệ trong miền số nguyên an toàn trả `500 INTERNAL` cho cả request. Trường được phép `null` giữ đúng `null`. GET ca hiện tại và PATCH chốt giữ cách kiểm biên đã nghiệm thu. Khi chốt, dùng BigInt để cộng tiền đầu ca với tiền mặt từ đơn, lưu đúng hai khoản thực nhập và chênh lệch, kiểm RETURNING trong transaction. Parser BIGINT/NUMERIC chung giữ nguyên.
+- **Chỉ số UC-04.** GET ca hiện tại trả ba trường ở mục 13.2. Chúng là số liệu tạm tính theo cùng ca. DTO của các endpoint khác dùng 14 trường chung, schema tiếp tục dùng các cột snapshot hiện có.
+- **Parser và khóa chi nhánh.** Hai route ghi dùng chung router `routeMoCa`, là tên export lịch sử, mount trước parser chung theo C14. Mỗi route xác thực và kiểm quyền trước parser cục bộ. Mở ca khóa người dùng trước rồi khóa chi nhánh `FOR SHARE` và trả `404 NOT_FOUND` nếu thiếu chi nhánh sau khi xác thực ngữ cảnh. [Thứ tự mount](../backend/src/app.js#L9) · [Parser hai route ghi](../backend/src/routes/caLam.js#L26)
+- **Kiểm quyền lúc chốt.** Trong transaction chốt, khóa người dùng trước, đọc lại trạng thái tài khoản, vai trò và chi nhánh, rồi khóa ca. Kiểm đúng người mở và chi nhánh trước khi cung cấp trạng thái ca hay danh sách đơn. Giữ kiểm tra đơn chưa kết thúc và lỗi chốt lặp của P1. Triển khai đã kiểm bằng HTTP mock ở 02.05.

@@ -89,10 +89,10 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang` | A | `{het_hang}` trên dòng có sẵn. QUAN_LY chỉ chi nhánh hiện tại đọc từ DB |
 | `GET/POST/PUT /api/nhom-tuy-chon`, `/api/tuy-chon`, `/api/topping`; `PUT /api/mon/:id/tuy-chon`, `PUT /api/mon/:id/topping` | GET A, ghi C | quản lý tuỳ chọn, topping và gán cho món |
 | `GET /api/chi-nhanh/:id/ban`, `POST /api/chi-nhanh/:id/ban`, `PATCH /api/ban/:id`, `POST /api/ban/:id/doi-qr` | A | quản lý bàn và QR; trả `ma_qr` |
-| `GET /api/ca-lam/hien-tai?chi_nhanh_id=` | A | ca đang mở + số liệu tạm tính |
-| `POST /api/ca-lam/mo` | A | `{tien_dau_ca}` (chi nhánh lấy từ JWT với QUAN_LY) |
-| `PATCH /api/ca-lam/:id/chot` | A | `{tien_mat_thuc_te, tien_ck_thuc_te, ghi_chu?}` |
-| `GET /api/ca-lam?chi_nhanh_id=&tu=&den=` | A | lịch sử ca |
+| `GET /api/ca-lam/hien-tai?chi_nhanh_id=` | A | Chủ chuỗi phải chỉ định chi nhánh, quản lý chỉ đọc chi nhánh hiện tại. Trả ca mở và ba chỉ số UC-04 |
+| `POST /api/ca-lam/mo` | QUAN_LY | `{chi_nhanh_id, tien_dau_ca, ghi_chu?}`. Server đối chiếu ngữ cảnh chi nhánh với tài khoản hiện tại dưới khóa DB |
+| `PATCH /api/ca-lam/:id/chot` | QUAN_LY | `{tien_mat_thuc_te, tien_ck_thuc_te, ghi_chu?}`. Chỉ chốt ca do chính mình mở tại chi nhánh hiện tại |
+| `GET /api/ca-lam?chi_nhanh_id=&trang_thai=&tu=&den=` | A | Chủ chuỗi xem toàn chuỗi hoặc lọc chi nhánh, quản lý đọc các ca tại chi nhánh hiện tại. Trả tối đa 200 ca, lọc ngày Việt Nam theo thời điểm mở |
 | `GET /api/bao-cao/doanh-thu?tu=&den=&chi_nhanh_id=&theo=ngay\|tuan\|chi_nhanh` | A (`theo=chi_nhanh` chỉ C) | số liệu biểu đồ |
 | `GET /api/bao-cao/top-mon`, `GET /api/bao-cao/gio-cao-diem` | A | cùng tham số `tu, den, chi_nhanh_id` |
 | `GET/POST/PUT /api/ma-giam-gia`, `PATCH /api/ma-giam-gia/:id/bat-tat` | C | quản lý khuyến mãi |
@@ -121,8 +121,12 @@ Lỗi: `MA_KHONG_TON_TAI`, `MA_TAT`, `MA_HET_HAN`, `MA_HET_LUOT`, `CHUA_DU_DIEU_
 Quyền: QUAN_LY/CHU_CHUOI đổi mọi bước hợp lệ (QUAN_LY chỉ đơn của chi nhánh mình, sai → 403). KHACH và khách vãng lai chỉ huỷ được đơn **của mình** khi còn `CHO_PHA`.
 Mỗi lần đổi: `SELECT … FOR UPDATE` đơn, `UPDATE … WHERE trang_thai = <trạng thái cũ>`, ghi `don_hang_log`. `HOAN_TAT`: ghi `hoan_tat_luc`; nếu có `khach_id`: `diem = floor(thanh_tien/10000)`, cộng `diem_tich_luy`, ghi `lich_su_diem` (cùng transaction).
 ### 7.5 Ca làm
-Mở ca: chưa có ca mở của chi nhánh/người này (nếu có → 409 `DA_CO_CA_MO`, dựa vào partial unique index). Chốt ca: còn đơn `CHO_PHA/DANG_PHA` trong ca → 409 `CON_DON_CHUA_KET_THUC` kèm danh sách `ma_don`; ca đã đóng → 409 `CA_DA_DONG`; số nhập vào phải nguyên ≥ 0.
-Server tính: `doanh_thu_ca = Σ thanh_tien đơn HOAN_TAT của ca`; `tien_mat_ky_vong = tien_dau_ca + Σ thanh_tien đơn TIEN_MAT HOAN_TAT`; `chuyen_khoan = Σ thanh_tien đơn CHUYEN_KHOAN HOAN_TAT`; `tien_chenh_lech = tien_mat_thuc_te − tien_mat_ky_vong`. Đơn huỷ **không** được tính. Chênh lệch khác 0 vẫn cho chốt, app hiển thị cảnh báo đỏ.
+C15–C18 đã triển khai. 02.01–02.07 đã nghiệm thu, gồm bốn endpoint và tranh chấp với quản trị nhân viên trên PostgreSQL local. 02.08 đóng gói giai đoạn 2, chờ BA/PO review và người dùng nghiệm thu. Checkpoint chính thức giữ 21/71 (29,58%), giai đoạn 2 đạt 7/8. QA HTTP tranh chấp đơn hàng và chốt ca thuộc giai đoạn 3–4. [Contract ca làm](docs/api-contract.md#13-api-ca-làm-theo-c15c18) · [Evidence giai đoạn 2](docs/week13/evidence/W13-FINAL-02-shifts-employees.md#p-w13-final-0208--nghiệm-thu-và-đóng-gói-giai-đoạn-2)
+
+- Mở ca dùng transaction `READ COMMITTED` và khóa dòng `nguoi_dung` như API nhân viên. Server đọc lại vai trò, trạng thái khóa và chi nhánh. Ngữ cảnh chi nhánh cũ trả 409 `CHI_NHANH_DA_THAY_DOI`. Chi nhánh tạm nghỉ chặn mở ca với 409 `CHI_NHANH_TAM_NGHI`. Hai partial unique index giới hạn một ca mở cho từng chi nhánh và từng nhân viên, trùng trả 409 `DA_CO_CA_MO`.
+- Chốt ca dùng `READ COMMITTED`, khóa và đọc lại dòng người dùng trước khi khóa dòng ca. Quản lý chỉ chốt ca do mình mở tại chi nhánh hiện tại, kể cả chi nhánh đang tạm nghỉ. Đơn `CHO_PHA` hoặc `DANG_PHA` chặn chốt với 409 `CON_DON_CHUA_KET_THUC` kèm `ma_don` ngoài `error`. Ca đã đóng trả 409 `CA_DA_DONG`. Tiền đầu ca và hai khoản thực nhập là số JSON nguyên an toàn không âm.
+- Doanh thu là tổng `thanh_tien` của đơn `HOAN_TAT` trong ca. Tiền mặt kỳ vọng cộng tiền đầu ca và tổng đơn tiền mặt hoàn tất. Chuyển khoản kỳ vọng là tổng đơn chuyển khoản hoàn tất. Tiền mặt và chuyển khoản thực tế lấy từ người dùng. `tien_chenh_lech = tien_mat_thuc_te − tien_mat_ky_vong`. Chênh lệch khác 0 vẫn được chốt, app hiển thị cảnh báo đỏ.
+- GET ca hiện tại trả số tạm tính, số đơn hoàn tất, số đơn hủy và tổng giảm giá của đơn hoàn tất cùng ca. Lịch sử trả DTO 14 trường, lọc ngày Việt Nam theo `mo_luc` với cận cuối loại trừ đầu ngày liền sau `den`. Ca mở trả số tạm tính và `null` cho tiền thực nhập, chênh lệch và thời điểm đóng. Ca đóng đọc snapshot và giữ `null` ở trường thiếu. Số bắt buộc vượt miền an toàn trả 500 `INTERNAL`.
 ### 7.6 Đánh giá
 Đơn thuộc khách, `HOAN_TAT`, món có trong đơn, chưa đánh giá món đó trong đơn đó (409 `DA_DANH_GIA`), `so_sao` 1..5, `nhan_xet ≤ 500`. Không sửa/xoá đánh giá.
 ### 7.7 Báo cáo

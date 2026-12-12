@@ -10,14 +10,13 @@ Nhóm `36` · INT4211
 | --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | **Khách vãng lai**    | Người quét QR tại bàn, chưa có tài khoản | Xem thực đơn, chọn món, đặt đơn, theo dõi đơn, áp mã giảm giá                                          |
 | **Khách hàng**        | Khách đã đăng ký/đăng nhập               | _Kế thừa toàn bộ_ Khách vãng lai + tích điểm, lịch sử đơn, đánh giá                                    |
-| **Quản lý ca**        | Nhân viên quản lý một chi nhánh          | Xem thực đơn quản trị, cập nhật hết hàng, quản lý đơn, bàn/QR, ca làm và báo cáo trong phạm vi chi nhánh mình |
-| **Chủ chuỗi**         | Chủ hệ thống 3–10 chi nhánh              | _Kế thừa toàn bộ_ Quản lý ca trên mọi chi nhánh, quản trị danh mục và giá, khuyến mãi, nhân viên, so sánh báo cáo |
+| **Quản lý ca**        | Nhân viên quản lý một chi nhánh          | Xem thực đơn quản trị, cập nhật hết hàng, quản lý đơn, bàn/QR, xem ca và báo cáo tại chi nhánh hiện tại. Mở ca tại chi nhánh hiện tại và chốt ca do mình mở |
+| **Chủ chuỗi**         | Chủ hệ thống 3–10 chi nhánh              | Quản trị thực đơn, giá, hết hàng, đơn, bàn/QR, khuyến mãi, nhân viên và báo cáo toàn chuỗi. Xem ca hiện tại theo chi nhánh và xem lịch sử ca |
 | **Hệ thống (server)** | Tác nhân phụ, không phải người           | Tính tiền, cộng điểm — người dùng không gọi trực tiếp, chỉ gián tiếp qua use case khác                 |
 
-Quan hệ kế thừa: `Khách hàng ──▷ Khách vãng lai`, `Chủ chuỗi ──▷ Quản lý ca`.
+Khách hàng kế thừa quyền của Khách vãng lai (`Khách hàng ──▷ Khách vãng lai`). C15 quy định trực tiếp quyền của Chủ chuỗi và Quản lý ca trên từng use case. Mở ca và chốt ca thuộc Quản lý ca. Cả hai vai trò có quyền xem ca theo phạm vi quy định. [Contract C15](api-contract.md#131-c15--phân-quyền)
 
 PM duyệt C14 ngày 12/12/2026. Thiết kế ban đầu cho quản lý ghi danh mục và cấu hình giá tại chi nhánh mình. Từ C14, chủ chuỗi quản trị dữ liệu thực đơn dùng chung và thiết lập giá. Chủ chuỗi và quản lý được đọc API quản trị, còn thao tác ghi của quản lý trong module thực đơn giới hạn ở cờ hết hàng tại chi nhánh hiện tại. [Contract C14](api-contract.md#12-api-quản-trị-thực-đơn-theo-c14)
-Nhờ kế thừa, Chủ chuỗi **không cần** vẽ lại các đường nối tới use case của Quản lý ca.
 
 ---
 
@@ -47,7 +46,6 @@ actor "Chủ chuỗi" as Owner
 actor "Hệ thống\n(server)" as Sys
 
 Cust --|> Guest
-Owner --|> Mgr
 
 ' ================= XÁC THỰC =================
 package "Xác thực" {
@@ -88,6 +86,7 @@ package "Bàn & QR" {
 
 ' ================= CA LÀM =================
 package "Ca làm" {
+  usecase "Xem ca hiện tại" as UC_CaHienTai
   usecase "Mở ca" as UC_MoCa
   usecase "Chốt ca" as UC_ChotCa
   usecase "Đối chiếu tiền mặt\n& chuyển khoản" as UC_DoiChieu
@@ -137,11 +136,14 @@ Cust --> UC_LichSuDon
 Cust --> UC_DanhGia
 Cust --> UC_XemDiem
 
+Mgr --> UC_DangNhap
+Mgr --> UC_DangXuat
 Mgr --> UC_DanhMucAdmin
 Mgr --> UC_HetHang
 Mgr --> UC_NhanDon
 Mgr --> UC_CapNhatTT
 Mgr --> UC_QLBan
+Mgr --> UC_CaHienTai
 Mgr --> UC_MoCa
 Mgr --> UC_ChotCa
 Mgr --> UC_LichSuCa
@@ -149,6 +151,20 @@ Mgr --> UC_BCDoanhThu
 Mgr --> UC_BCTopMon
 Mgr --> UC_BCGioCaoDiem
 
+Owner --> UC_DangNhap
+Owner --> UC_DangXuat
+Owner --> UC_DanhMucAdmin
+Owner --> UC_HetHang
+Owner --> UC_NhanDon
+Owner --> UC_CapNhatTT
+Owner --> UC_HuyDon
+Owner --> UC_QLBan
+Owner --> UC_InQR
+Owner --> UC_CaHienTai
+Owner --> UC_LichSuCa
+Owner --> UC_BCDoanhThu
+Owner --> UC_BCTopMon
+Owner --> UC_BCGioCaoDiem
 Owner --> UC_QLNhomMon
 Owner --> UC_QLMon
 Owner --> UC_QLTuyChon
@@ -185,34 +201,35 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 
 | Module         | Use case                          | Tác nhân                     | Quan hệ                                         |
 | -------------- | --------------------------------- | ---------------------------- | ----------------------------------------------- |
-| **Xác thực**   | Đăng nhập                         | Khách vãng lai, Quản lý ca\* | —                                               |
+| **Xác thực**   | Đăng nhập                         | Khách vãng lai\*, Quản lý ca, Chủ chuỗi | —                                    |
 |                | Đăng ký tài khoản                 | Khách vãng lai               | —                                               |
-|                | Đăng xuất                         | Khách hàng, Quản lý ca\*     | —                                               |
+|                | Đăng xuất                         | Khách hàng, Quản lý ca, Chủ chuỗi | —                                           |
 | **Thực đơn**   | Xem thực đơn                      | Khách vãng lai\*             | bị extend bởi Tìm món, Xem đánh giá             |
 |                | Tìm / lọc món                     | Khách vãng lai\*             | extend Xem thực đơn                             |
-|                | Xem danh mục quản trị             | Quản lý ca\*                 | Giá chỉ thuộc chi nhánh hiện tại với quản lý   |
+|                | Xem danh mục quản trị             | Quản lý ca, Chủ chuỗi       | Giá chỉ thuộc chi nhánh hiện tại với quản lý   |
 |                | Quản lý nhóm món                  | Chủ chuỗi                    | —                                               |
 |                | Quản lý món                       | Chủ chuỗi                    | —                                               |
 |                | Quản lý tuỳ chọn & topping        | Chủ chuỗi                    | —                                               |
 |                | Cấu hình giá theo chi nhánh       | Chủ chuỗi                    | —                                               |
-|                | Bật/tắt hết hàng                  | Quản lý ca\*                 | —                                               |
+|                | Bật/tắt hết hàng                  | Quản lý ca, Chủ chuỗi       | —                                               |
 | **Đơn hàng**   | Đặt món bằng QR                   | Khách vãng lai\*             | include Quét QR, Tính tiền; bị extend bởi Áp mã |
 |                | Tính tiền đơn                     | Hệ thống                     | được include                                    |
 |                | Theo dõi trạng thái đơn           | Khách vãng lai\*             | bị extend bởi Huỷ đơn                           |
-|                | Nhận đơn mới (âm báo)             | Quản lý ca\*                 | include Cập nhật trạng thái                     |
-|                | Cập nhật trạng thái đơn           | Quản lý ca\*                 | include Cộng điểm                               |
-|                | Huỷ đơn                           | Khách vãng lai*, Quản lý ca* | extend Theo dõi / Cập nhật trạng thái           |
+|                | Nhận đơn mới (âm báo)             | Quản lý ca, Chủ chuỗi       | include Cập nhật trạng thái                     |
+|                | Cập nhật trạng thái đơn           | Quản lý ca, Chủ chuỗi       | include Cộng điểm                               |
+|                | Huỷ đơn                           | Khách vãng lai\*, Quản lý ca, Chủ chuỗi | extend Theo dõi / Cập nhật trạng thái |
 |                | Xem lịch sử đơn                   | Khách hàng                   | —                                               |
 | **Bàn & QR**   | Quét mã QR bàn                    | Khách vãng lai\*             | được include bởi Đặt món                        |
-|                | Quản lý bàn                       | Quản lý ca\*                 | include Xuất/in QR                              |
-|                | Xuất / in mã QR                   | Quản lý ca\*                 | được include                                    |
-| **Ca làm**     | Mở ca                             | Quản lý ca\*                 | —                                               |
-|                | Chốt ca                           | Quản lý ca\*                 | include Đối chiếu tiền                          |
-|                | Đối chiếu tiền mặt & chuyển khoản | Quản lý ca\*                 | được include                                    |
-|                | Xem lịch sử ca                    | Quản lý ca\*                 | —                                               |
-| **Báo cáo**    | Xem doanh thu ngày/tuần/chi nhánh | Quản lý ca\*                 | —                                               |
-|                | Xem top 10 món bán chạy           | Quản lý ca\*                 | —                                               |
-|                | Xem giờ cao điểm                  | Quản lý ca\*                 | —                                               |
+|                | Quản lý bàn                       | Quản lý ca, Chủ chuỗi       | include Xuất/in QR                              |
+|                | Xuất / in mã QR                   | Quản lý ca, Chủ chuỗi       | được include                                    |
+| **Ca làm**     | Xem ca hiện tại                   | Quản lý ca, Chủ chuỗi       | Chủ chuỗi chỉ định chi nhánh, quản lý đọc chi nhánh hiện tại |
+|                | Mở ca                             | Quản lý ca                  | Tại chi nhánh hiện tại                          |
+|                | Chốt ca                           | Quản lý ca                  | Ca do mình mở tại chi nhánh hiện tại. Include Đối chiếu tiền |
+|                | Đối chiếu tiền mặt & chuyển khoản | Quản lý ca                  | Được include khi chốt ca                        |
+|                | Xem lịch sử ca                    | Quản lý ca, Chủ chuỗi       | Chủ chuỗi xem toàn chuỗi hoặc một chi nhánh     |
+| **Báo cáo**    | Xem doanh thu ngày/tuần/chi nhánh | Quản lý ca, Chủ chuỗi       | Chỉ chủ chuỗi được nhóm theo chi nhánh          |
+|                | Xem top 10 món bán chạy           | Quản lý ca, Chủ chuỗi       | —                                               |
+|                | Xem giờ cao điểm                  | Quản lý ca, Chủ chuỗi       | —                                               |
 | **Khuyến mãi** | Quản lý mã giảm giá               | Chủ chuỗi                    | —                                               |
 |                | Áp mã giảm giá                    | Khách vãng lai\*             | extend Đặt món                                  |
 | **Nhân viên**  | Quản lý nhân viên                 | Chủ chuỗi                    | include Phân quyền                              |
@@ -223,7 +240,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 | **Tích điểm**  | Xem điểm tích luỹ                 | Khách hàng                   | —                                               |
 |                | Cộng điểm tự động                 | Hệ thống                     | được include bởi Cập nhật trạng thái            |
 
-`*` = tác nhân kế thừa cũng thực hiện được (Khách hàng thay Khách vãng lai, Chủ chuỗi thay Quản lý ca).
+`*` đánh dấu quyền của Khách vãng lai mà Khách hàng kế thừa. Quyền của Chủ chuỗi và Quản lý ca được ghi trực tiếp trong từng dòng.
 
 ---
 
@@ -313,28 +330,28 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 |                     |                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------- |
 | **Tác nhân**        | Quản lý ca                                                                                           |
-| **Điều kiện trước** | Chi nhánh đang có đúng **một** ca mở của người dùng này; không còn đơn `CHO_PHA`/`DANG_PHA` trong ca |
+| **Điều kiện trước** | Người quản lý đã mở ca tại chi nhánh hiện tại và ca không còn đơn `CHO_PHA`/`DANG_PHA`               |
 | **Kết quả**         | `ca_lam` chuyển `DA_DONG`, lưu tiền thực tế và chênh lệch, **không sửa được nữa**                    |
 
 **Luồng chính**
 
-1. Quản lý mở màn chốt ca; app gọi `GET /api/ca-lam/hien-tai` để lấy số liệu tạm tính.
-2. Server tính từ DB (không tin số app gửi):
-   - `doanh_thu_ca` = SUM `thanh_tien` của đơn `HOAN_TAT` có `ca_lam_id` = ca này
-   - `tien_mat_ky_vong` = `tien_dau_ca` + SUM đơn `TIEN_MAT`
-   - `chuyen_khoan` = SUM đơn `CHUYEN_KHOAN`
-   - số đơn hoàn tất, số đơn huỷ, tổng tiền giảm giá đã áp
-3. Quản lý nhập **tiền mặt thực tế trong két** và **tiền chuyển khoản thực tế**.
-4. Server tính `chenh_lech = tien_mat_thuc_te − tien_mat_ky_vong`, lưu vào `ca_lam`, đặt `trang_thai = DA_DONG`, `dong_luc = now()`.
+1. Quản lý mở màn chốt ca. App gọi `GET /api/ca-lam/hien-tai` để lấy số liệu tạm tính của chi nhánh hiện tại. Tiền thực tế, chênh lệch và thời điểm đóng là `null` khi ca còn mở.
+2. Server tính từ đơn `HOAN_TAT` thuộc ca. `doanh_thu_ca` là tổng `thanh_tien`, `tien_mat_ky_vong` là tiền đầu ca cộng tổng tiền mặt, `tien_ck_ky_vong` là tổng chuyển khoản. GET ca hiện tại cũng trả `so_don_hoan_tat` và `so_don_huy` của cùng ca, cùng `tong_tien_giam` của các đơn hoàn tất.
+3. Quản lý nhập **tiền mặt thực tế trong két** và **tiền chuyển khoản thực tế**. App gửi cả hai số nguyên không âm trong `PATCH /api/ca-lam/:id/chot`.
+4. Trong transaction, server khóa và đọc lại dòng người dùng trước khi khóa dòng ca. Sau khi kiểm đúng người mở và chi nhánh, server kiểm đơn chưa kết thúc, tính `tien_chenh_lech = tien_mat_thuc_te − tien_mat_ky_vong` và lưu hai khoản thực nhập cùng snapshot. Ca chuyển `DA_DONG` và ghi thời điểm đóng. App chỉ nhận kết quả thành công sau COMMIT.
 5. App hiển thị biên bản chốt ca (doanh thu, tiền mặt, chuyển khoản, chênh lệch) để đối chiếu.
 
 **Luồng thay thế / ngoại lệ**
 
-- 1a. Còn đơn chưa kết thúc → `409 CON_DON_CHUA_KET_THUC` kèm danh sách mã đơn; bắt buộc xử lý (hoàn tất/huỷ) trước khi chốt, để tiền mặt kỳ vọng không bị thiếu.
-- 2a. Ca đã đóng → `409 CA_DA_DONG`; mọi request sửa ca đã đóng đều bị từ chối.
-- 3a. Nhập số âm / không phải số nguyên → `400`.
-- 4a. Chênh lệch khác 0 vẫn cho chốt nhưng app hiển thị cảnh báo đỏ và ghi vào biên bản để chủ chuỗi đối chiếu.
+- 3a. Thiếu tiền thực nhập, số âm, sai kiểu hoặc ngoài miền số nguyên an toàn → `400 VALIDATION`.
+- 4a. Còn đơn chưa kết thúc → `409 CON_DON_CHUA_KET_THUC` kèm mảng `ma_don` ở cấp ngoài `error`. Xử lý đơn trước khi chốt.
+- 4b. Ca của người khác hoặc ngoài chi nhánh hiện tại → `403 FORBIDDEN` trước khi xét trạng thái ca hoặc trả danh sách đơn. Ca đã đóng trong phạm vi quyền → `409 CA_DA_DONG`.
+- 4c. Chênh lệch khác 0 vẫn cho chốt nhưng app hiển thị cảnh báo đỏ và ghi vào biên bản để chủ chuỗi đối chiếu.
 - Đơn huỷ **không** được cộng vào tiền mặt kỳ vọng (điều kiện `trang_thai = 'HOAN_TAT'`).
+
+**Quyết định ngày 12/12/2026.** C15 giữ quyền quản lý mở/chốt, cho chủ chuỗi đọc ca và lịch sử. C16 xác nhận chi nhánh trong body mở ca, đối chiếu dưới khóa dòng người dùng dùng chung với nghiệp vụ nhân viên. C17 chặn mở ca ở chi nhánh tạm nghỉ và cho chốt ca đang tồn tại. C18 tách số liệu tạm tính của ca mở khỏi snapshot của ca đóng. Lịch sử đọc snapshot đã lưu và giữ `null` cho dữ liệu thiếu.
+
+02.01–02.07 đã nghiệm thu. Bốn API đã triển khai và kiểm thử trên Backend local với PostgreSQL local. 02.08 đóng gói giai đoạn 2, chờ review. QA HTTP tạo đơn và chốt ca thuộc giai đoạn 3–4. [Contract ca làm](api-contract.md#13-api-ca-làm-theo-c15c18) · [Evidence giai đoạn 2](week13/evidence/W13-FINAL-02-shifts-employees.md#p-w13-final-0208--nghiệm-thu-và-đóng-gói-giai-đoạn-2)
 
 ### UC-05. Cấu hình giá món theo chi nhánh
 
