@@ -21,6 +21,8 @@
             android:title="@string/menu_vouchers" android:icon="@drawable/ic_voucher"/>
         <item android:id="@+id/nav_staff"
             android:title="@string/menu_nhanvien" android:icon="@drawable/ic_staff"/>
+        <item android:id="@+id/nav_branches"
+            android:title="@string/menu_chi_nhanh" android:icon="@drawable/ic_branch"/>
         <item android:id="@+id/nav_select_branch"
             android:title="@string/menu_chon_chi_nhanh" android:icon="@drawable/ic_branch"/>
     </group>

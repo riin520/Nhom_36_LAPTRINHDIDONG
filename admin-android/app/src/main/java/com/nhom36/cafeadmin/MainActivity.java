@@ -18,6 +18,7 @@ import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.api.HealthResponse;
 import com.nhom36.cafeadmin.ui.BanQrFragment;
+import com.nhom36.cafeadmin.ui.ChiNhanhFragment;
 import com.nhom36.cafeadmin.ui.MenuFragment;
 import com.nhom36.cafeadmin.ui.OrderFragment;
 import com.nhom36.cafeadmin.ui.ShiftFragment;
@@ -48,7 +49,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        App.getInstance().setContext(this);
+        App.getInstance().setContext(getApplicationContext());
 
         drawerLayout = findViewById(R.id.drawer_layout);
         navView = findViewById(R.id.nav_view);
@@ -135,6 +136,7 @@ public class MainActivity extends AppCompatActivity {
         // Khuyen mai chi chu chuoi tao/sua; nhan vien & chon chi nhanh chi chu chuoi.
         m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi);
         m.findItem(R.id.nav_staff).setVisible(isChuChuoi);
+        m.findItem(R.id.nav_branches).setVisible(isChuChuoi);
         m.findItem(R.id.nav_select_branch).setVisible(isChuChuoi);
     }
 
@@ -195,6 +197,7 @@ public class MainActivity extends AppCompatActivity {
         else if (id == R.id.nav_report) f = BaoCaoFragment.newInstance();
         else if (id == R.id.nav_vouchers) f = KhuyenMaiFragment.newInstance();
         else if (id == R.id.nav_staff) f = NhanVienFragment.newInstance();
+        else if (id == R.id.nav_branches) f = ChiNhanhFragment.newInstance();
         else return false;
         navHienTai = id;
         navView.setCheckedItem(id);
@@ -212,6 +215,7 @@ public class MainActivity extends AppCompatActivity {
         if (navHienTai == R.id.nav_report) return getString(R.string.menu_bao_cao);
         if (navHienTai == R.id.nav_vouchers) return getString(R.string.menu_vouchers);
         if (navHienTai == R.id.nav_staff) return getString(R.string.menu_nhanvien);
+        if (navHienTai == R.id.nav_branches) return getString(R.string.menu_chi_nhanh);
         return getString(R.string.app_name);
     }
 
@@ -223,7 +227,7 @@ public class MainActivity extends AppCompatActivity {
         if (cn != null) phu = BranchRepo.ten(cn);
         else phu = laChuChuoi() ? "Chưa chọn chi nhánh" : null;
         // Khuyen mai / nhan vien / tong quan chuoi la du lieu toan chuoi nen khong ghi chi nhanh.
-        if (navHienTai == R.id.nav_vouchers || navHienTai == R.id.nav_staff) phu = null;
+        if (navHienTai == R.id.nav_vouchers || navHienTai == R.id.nav_staff || navHienTai == R.id.nav_branches) phu = null;
         getSupportActionBar().setSubtitle(phu);
     }
 
