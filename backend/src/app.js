@@ -7,6 +7,7 @@ const app = express();
 
 app.use(cors());
 app.use('/api/ma-giam-gia', require('./routes/vouchers'));
+app.use('/api/nguoi-dung', require('./routes/employees'));
 app.use(express.json());
 
 app.use('/health', require('./routes/health'));

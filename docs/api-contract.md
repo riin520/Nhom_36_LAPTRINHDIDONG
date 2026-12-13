@@ -582,3 +582,170 @@ Ví dụ `409` khi PUT giảm giới hạn dưới số lượt đã dùng.
 Engine tính `PHAN_TRAM` từ tổng tiền hàng và áp mức trần nếu có. Với `SO_TIEN`, engine lấy mức cố định. Tiền giảm được làm tròn xuống bội 1.000 đ và giới hạn bằng tổng tiền hàng. [Engine tính giảm giá](../backend/src/services/pricing.js#L242)
 
 Kiểm tra mã chỉ báo giá. Tạo đơn tính lại và tăng lượt trong transaction hiện có. PUT và PATCH khuyến mãi giữ nguyên tiền đã lưu trên đơn lịch sử. Đơn đang xử lý có thể dùng cấu hình khuyến mãi đã đọc trước khi chủ chuỗi cập nhật nếu vẫn thỏa điều kiện kiểm tra cuối transaction. [Luồng tạo đơn](../backend/src/controllers/orderController.js#L307)
+
+## 10. API quản trị nhân viên tuần 13
+
+Hợp đồng W13-P4-01, Revision 2, phục vụ triển khai Backend và tích hợp Android. Bốn endpoint dưới đây chưa được triển khai tại baseline `005b2b0`.
+
+### 10.1. Quyền truy cập và phạm vi
+
+- Cả bốn endpoint yêu cầu `Authorization: Bearer <token>` và chỉ cấp quyền cho `CHU_CHUOI`. Nhân viên trong module này là tài khoản `QUAN_LY`. Tài khoản `CHU_CHUOI` và `KHACH` không xuất hiện trong danh sách và không được sửa hoặc khóa qua module này.
+- Mỗi quản lý thuộc đúng một chi nhánh tại một thời điểm. Một chi nhánh có thể có nhiều quản lý. Khi tạo mới hoặc điều chuyển thực sự, chi nhánh đích phải tồn tại và đang hoạt động. Chi nhánh tạm nghỉ sau khi phân công vẫn giữ liên kết đã có.
+- Vai trò cố định khi tạo và bất biến qua các API này. Phạm vi gồm danh sách, tạo, cập nhật và khóa/mở khóa. Ngoài phạm vi có xóa tài khoản, đặt lại mật khẩu và sửa lịch sử ca.
+
+### 10.2. Kiểu dữ liệu và validation
+
+Body của POST và PATCH là JSON object. Chỉ gửi các trường được phép ở từng endpoint. Trường ngoài danh sách hoặc giá trị sai trả `400 VALIDATION`.
+
+| Trường | Quy tắc |
+| --- | --- |
+| `ho_ten` | Chuỗi, trim trước khi kiểm tra, khác rỗng và tối đa 100 ký tự. |
+| `sdt` | Chuỗi khớp `^0[0-9]{9,10}$`. Duy nhất trên toàn bảng `nguoi_dung`. |
+| `email` | `null` hoặc chuỗi. Trim khoảng trắng trước khi kiểm tra định dạng và giới hạn 120 ký tự. Chuỗi rỗng sau trim, sai định dạng hoặc quá dài trả `400 VALIDATION`. Giữ nguyên chữ hoa/thường và kiểm tra tính duy nhất theo `UNIQUE (email)` trên toàn bảng `nguoi_dung`. |
+| `mat_khau` | Chuỗi ít nhất 6 ký tự và tối đa 72 byte khi mã hóa UTF-8. Chỉ nhận khi tạo mới. Băm bằng `bcryptjs` với cost 10. |
+| `:id`, `chi_nhanh_id` | Số nguyên dương trong miền safe integer của JavaScript (`1` đến `9007199254740991`). `:id` là đoạn chữ số thập phân trên URL. `chi_nhanh_id` trong body là số JSON. |
+| `bi_khoa` | Boolean JSON `true` hoặc `false`. Chỉ nhận ở endpoint khóa/mở khóa. |
+
+Response nhân viên dùng cùng cấu trúc cho cả bốn API. `id`, `chi_nhanh_id` và `so_ca_da_lam` là số nguyên. `ho_ten`, `sdt` và `chi_nhanh_ten` là chuỗi. `email` có thể là `null`. `vai_tro` luôn là `QUAN_LY`. `bi_khoa` là boolean. `tao_luc` là timestamp ISO-8601 UTC do server ghi. `chi_nhanh_ten` là tên chi nhánh hiện tại. `so_ca_da_lam` đếm các ca `DA_DONG` theo `ca_lam.nguoi_dung_id`, kể cả ở chi nhánh cũ. Mặc định số ca bằng `0` khi chưa có ca đã đóng.
+
+Truy vấn SQL dùng tham số. Response nhân viên chỉ gồm các trường đã liệt kê. Mật khẩu thô, hash và JWT không được trả hoặc ghi log. Điểm tích lũy không nằm trong response nhân viên.
+
+Giá trị email chỉ khác chữ hoa/thường có thể được lưu thành hai giá trị khác nhau. Chuẩn hóa email toàn hệ thống được theo dõi riêng và đã tạm hoãn. Module nhân viên dùng schema và cơ chế xác thực hiện hành.
+
+### 10.3. Danh sách nhân viên
+
+`GET /api/nguoi-dung`. Không có tham số query hoặc body trong phạm vi hiện tại. Trả `200` với mảng JSON trực tiếp, gồm cả quản lý đang hoạt động và quản lý bị khóa, sắp xếp theo `id` giảm dần. Danh sách rỗng trả `[]`. Chưa hỗ trợ phân trang.
+
+Ví dụ response `200`.
+
+```json
+[
+  {
+    "id": 42,
+    "ho_ten": "Nguyễn Minh An",
+    "sdt": "0912345678",
+    "email": "minh.an@example.com",
+    "vai_tro": "QUAN_LY",
+    "chi_nhanh_id": 2,
+    "chi_nhanh_ten": "Chi nhánh 2",
+    "bi_khoa": false,
+    "so_ca_da_lam": 7,
+    "tao_luc": "2026-12-06T02:30:00.000Z"
+  }
+]
+```
+
+### 10.4. Tạo nhân viên
+
+`POST /api/nguoi-dung`. Bắt buộc có `ho_ten`, `sdt`, `mat_khau` và `chi_nhanh_id`. Nếu bỏ `email` hoặc gửi `email: null`, server lưu `null`. Server tạo quản lý và gắn chi nhánh trong cùng thao tác. Server cố định `vai_tro = QUAN_LY`, `bi_khoa = false` và `diem_tich_luy = 0`.
+
+Ví dụ request. Giá trị `mat_khau` dưới đây là mẫu.
+
+```json
+{
+  "ho_ten": "Trần Minh Hà",
+  "sdt": "0912345679",
+  "email": null,
+  "mat_khau": "<mat-khau-moi>",
+  "chi_nhanh_id": 1
+}
+```
+
+Ví dụ response `201`. Trả trực tiếp đối tượng nhân viên với số ca ban đầu bằng `0`.
+
+```json
+{
+  "id": 43,
+  "ho_ten": "Trần Minh Hà",
+  "sdt": "0912345679",
+  "email": null,
+  "vai_tro": "QUAN_LY",
+  "chi_nhanh_id": 1,
+  "chi_nhanh_ten": "Chi nhánh 1",
+  "bi_khoa": false,
+  "so_ca_da_lam": 0,
+  "tao_luc": "2026-12-06T02:45:00.000Z"
+}
+```
+
+### 10.5. Cập nhật nhân viên
+
+`PATCH /api/nguoi-dung/:id`. Gửi ít nhất một trong bốn trường `ho_ten`, `sdt`, `email`, `chi_nhanh_id`. Trường không gửi giữ nguyên. Gửi `email: null` để xóa giá trị email. Body rỗng hoặc có trường khác như `id`, `vai_tro`, `bi_khoa` hay `mat_khau` trả `400 VALIDATION`. Lịch sử ca giữ nguyên khi sửa hồ sơ hoặc điều chuyển.
+
+- Được sửa thông tin cá nhân khi có ca `DANG_MO` nếu giữ nguyên chi nhánh.
+- Khi `chi_nhanh_id` khác giá trị hiện tại, kiểm tra chi nhánh đích tồn tại, đang hoạt động và quản lý không có ca `DANG_MO` ở bất kỳ chi nhánh nào. Gửi lại ID hiện tại không được tính là điều chuyển, kể cả khi chi nhánh hiện tại tạm nghỉ.
+
+Ví dụ request cho `/api/nguoi-dung/43`.
+
+```json
+{
+  "email": "minh.ha@example.com",
+  "chi_nhanh_id": 2
+}
+```
+
+Trả `200` với đối tượng nhân viên đã cập nhật theo cấu trúc ở mục 10.2. Trong ví dụ, `chi_nhanh_id` và `chi_nhanh_ten` phản ánh chi nhánh mới, còn số ca vẫn tính trên toàn bộ lịch sử của nhân viên.
+
+### 10.6. Khóa hoặc mở khóa nhân viên
+
+`PATCH /api/nguoi-dung/:id/khoa`. Body có đúng một trường `bi_khoa`. Gửi `true` để khóa hoặc `false` để mở khóa. Nếu yêu cầu khóa khi nhân viên đang có ca `DANG_MO`, trả `409 NHAN_VIEN_DANG_CO_CA_MO`. Cho phép mở khóa. Request lặp cùng giá trị không làm đảo trạng thái.
+
+Ví dụ request khóa.
+
+```json
+{ "bi_khoa": true }
+```
+
+Trả `200` với đối tượng nhân viên theo cấu trúc ở mục 10.2 và `bi_khoa` có giá trị theo request.
+
+### 10.7. HTTP status và mã lỗi
+
+Lỗi giữ cấu trúc chung `{ "error": { "code": "...", "message": "..." } }`.
+
+| HTTP | Mã lỗi | Điều kiện |
+| --- | --- | --- |
+| `400` | `VALIDATION` | ID sai định dạng, JSON sai cú pháp ở POST/PATCH, hoặc body, trường được gửi hay giá trị không hợp lệ. |
+| `401` | `UNAUTHORIZED` | Thiếu token, token sai hoặc hết hạn, hoặc tài khoản trong token không tồn tại. |
+| `403` | `FORBIDDEN` | Người gọi đã xác thực có vai trò khác `CHU_CHUOI`. |
+| `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản của người gọi đang bị khóa. |
+| `404` | `NOT_FOUND` | Cả hai PATCH trả lỗi này khi ID hợp lệ nhưng không tìm thấy nhân viên thuộc phạm vi quản trị. Áp dụng cho ID không tồn tại hoặc thuộc tài khoản `CHU_CHUOI` hay `KHACH`. |
+| `404` | `CHI_NHANH_KHONG_TON_TAI` | Chi nhánh hợp lệ về định dạng nhưng không tồn tại khi tạo hoặc điều chuyển. |
+| `409` | `SDT_DA_TON_TAI` | Số điện thoại đã thuộc tài khoản khác trong `nguoi_dung`. |
+| `409` | `EMAIL_DA_TON_TAI` | Email khác `null` đã thuộc tài khoản khác trong `nguoi_dung`. |
+| `409` | `CHI_NHANH_TAM_NGHI` | Chi nhánh đích đang tạm nghỉ khi tạo hoặc điều chuyển. |
+| `409` | `NHAN_VIEN_DANG_CO_CA_MO` | Yêu cầu khóa hoặc điều chuyển quản lý đang có ca `DANG_MO`. |
+| `413` | `VALIDATION` | Body quá lớn. |
+| `415` | `VALIDATION` | Charset hoặc content encoding không được hỗ trợ. |
+| `500` | `INTERNAL` | Lỗi hệ thống ngoài dự kiến. |
+| `500` | `CAU_HINH_SAI` | Middleware xác thực gặp cấu hình JWT thiếu hoặc không hợp lệ theo kiểm tra hiện hành. |
+
+Ví dụ response `409`.
+
+```json
+{
+  "error": {
+    "code": "NHAN_VIEN_DANG_CO_CA_MO",
+    "message": "Nhân viên đang có ca mở"
+  }
+}
+```
+
+Module ánh xạ PostgreSQL `23505` theo tên constraint `uq_nguoi_dung_sdt` → `409 SDT_DA_TON_TAI` hoặc `uq_nguoi_dung_email` → `409 EMAIL_DA_TON_TAI`, kể cả khi hai request ghi đồng thời. Error handler chung hiện trả mã tổng quát `DU_LIEU_DA_TON_TAI` cho `23505` và `DU_LIEU_DANG_DUOC_SU_DUNG` cho `23503`. Ánh xạ riêng thuộc module nhân viên. [Ràng buộc CSDL](../backend/db/schema.sql#L95) · [Xử lý lỗi chung](../backend/src/middleware/errorHandler.js#L3) · [Xử lý trùng SĐT khi đăng ký](../backend/src/controllers/authController.js#L25)
+
+Xác thực JWT và kiểm tra quyền `CHU_CHUOI` trước khi đọc JSON body. Khi người gọi qua hai bước này, JSON sai cú pháp ở POST/PATCH trả `400 VALIDATION` với envelope lỗi chung. Dự kiến mount router nhân viên trước `express.json()` toàn cục và dùng parser cục bộ tương tự router quản trị khuyến mãi. Giữ nguyên parser và error handler cho các module khác. Log không được chứa raw body, mật khẩu hoặc token. [Thứ tự mount hiện tại](../backend/src/app.js#L8) · [Parser khuyến mãi](../backend/src/routes/vouchers.js#L9)
+
+### 10.8. Giao thức đồng thời giữa P4 và P1
+
+P4 và P1 dùng transaction, khóa cùng dòng `nguoi_dung` bằng `SELECT ... FOR UPDATE`, kiểm tra lại dữ liệu sau khi lấy khóa và giữ khóa tới `COMMIT` hoặc `ROLLBACK`. Dự kiến dùng `READ COMMITTED` và cùng một client cho mọi truy vấn trong mỗi transaction. `trongGiaoDich` hiện dùng `BEGIN` theo mức cô lập mặc định của phiên nên cần xác nhận mức cô lập khi triển khai. [Tiện ích transaction](../backend/src/db.js#L30)
+
+Phương án triển khai cho cả hai PATCH của P4 là khóa dòng mục tiêu, đọc lại vai trò, trạng thái khóa và chi nhánh, rồi cập nhật đúng các trường được gửi và được phép. Xác định có điều chuyển thực sự từ dữ liệu vừa khóa. Với yêu cầu khóa hoặc điều chuyển thực sự, dùng câu truy vấn tiếp theo trong cùng transaction để kiểm tra ca `DANG_MO` theo `nguoi_dung_id`. Nếu có ca mở, từ chối theo nghiệp vụ.
+
+P1 cần áp dụng cùng giao thức ở `POST /api/ca-lam/mo`. Khóa dòng người dùng trước khi kiểm tra hoặc ghi ca, rồi kiểm tra lại `bi_khoa`, vai trò và chi nhánh. Luồng mở ca tại baseline dùng `req.nguoiDung` rồi INSERT trực tiếp. Index duy nhất chỉ giới hạn số ca đang mở theo người dùng hoặc chi nhánh. [Route mở ca](../backend/src/routes/caLam.js#L8) · [Luồng mở ca hiện tại](../backend/src/controllers/caLamController.js#L92) · [Index ca mở](../backend/db/schema.sql#L307)
+
+Phụ thuộc P1 chưa hoàn thành. Cần kiểm thử tích hợp chung trên PostgreSQL local sau khi cả hai bên áp dụng giao thức. Nếu mở ca commit trước và ca vẫn `DANG_MO`, yêu cầu khóa hoặc điều chuyển phải bị từ chối. Nếu khóa tài khoản commit trước, yêu cầu mở ca phải thấy trạng thái bị khóa. Nếu điều chuyển commit trước, yêu cầu mở ca không được tạo ca ở chi nhánh cũ. Cách truyền ngữ cảnh chi nhánh mà người dùng đã xác nhận, phản hồi khi ngữ cảnh đã cũ và cách Android tải lại thông tin còn chờ PM và BA/PO duyệt. Ưu tiên đang được xem xét là từ chối yêu cầu cũ thay vì tự mở ca tại chi nhánh mới. Hợp đồng `POST /api/ca-lam/mo` chưa thay đổi.
+
+### 10.9. JWT và tích hợp Android
+
+Giữ JWT hiện hành. Middleware xác minh token và đọc lại bản ghi người dùng theo `sub` trên mỗi request cần xác thực. Khi tài khoản đang bị khóa, middleware từ chối với `403 TAI_KHOAN_BI_KHOA`. Sau khi mở khóa, JWT cũ còn hiệu lực có thể được chấp nhận lại. Phạm vi này giữ nguyên secret và không bổ sung `token_version` hoặc bảng phiên. [Middleware xác thực](../backend/src/middleware/auth.js#L37)
+
+Android cần đọc `error.code` khi nhận `403`. Khi mã là `TAI_KHOAN_BI_KHOA`, xóa token cục bộ và đưa người dùng về màn hình đăng nhập. Các lỗi `403` khác giữ xử lý theo ngữ cảnh. Đây là yêu cầu tích hợp mới. Interceptor hiện hành xử lý tự đăng xuất cho `401`. [Interceptor Android](../admin-android/app/src/main/java/com/nhom36/cafeadmin/api/ApiClient.java#L65)
