@@ -5,9 +5,10 @@ const AppError = require('../utils/AppError');
 const { xacThuc, choPhep } = require('../middleware/auth');
 const c = require('../controllers/voucherController');
 const quanTri = require('../controllers/voucherAdminController');
+const { docJsonDatMon } = require('../utils/orderInput');
 
 const docJson = express.json();
-router.post('/kiem-tra', docJson, asyncHandler(c.kiemTra));
+router.post('/kiem-tra', docJsonDatMon, asyncHandler(c.kiemTra));
 
 function docJsonQuanTri(req, res, next) {
   docJson(req, res, (err) => {

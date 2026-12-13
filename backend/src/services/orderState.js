@@ -1,4 +1,5 @@
 const AppError = require('../utils/AppError');
+const { soJson } = require('./pricing');
 
 const TRANG_THAI_HOP_LE = ['CHO_PHA', 'DANG_PHA', 'HOAN_TAT', 'HUY'];
 const DA_KET_THUC = ['HOAN_TAT', 'HUY'];
@@ -11,8 +12,7 @@ const CHUYEN_HOP_LE = {
 
 function diemTuDon(don) {
   if (!don.khach_id) return 0;
-  const diem = Math.floor(Number(don.thanh_tien) / 10000);
-  return diem > 0 ? diem : 0;
+  return Number(BigInt(soJson(don.thanh_tien)) / 10000n);
 }
 
 /**
@@ -67,7 +67,10 @@ function lapKeHoachChuyenTrangThai(don, nguoiDung, trangThaiMoi, lyDoHuy) {
       throw new AppError(400, 'VALIDATION', 'Phai co ly_do_huy khi huy don');
     }
     const lyDo = lyDoHuy.trim();
-    if (lyDo.length > 255) {
+    if (lyDo.includes('\u0000')) {
+      throw new AppError(400, 'VALIDATION', 'ly_do_huy khong hop le');
+    }
+    if ([...lyDo].length > 255) {
       throw new AppError(400, 'VALIDATION', 'ly_do_huy toi da 255 ky tu');
     }
     return { trangThaiMoi, lyDoHuy: lyDo, diem: 0 };

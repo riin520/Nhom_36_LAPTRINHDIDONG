@@ -10,7 +10,7 @@ const c = require('../controllers/productController');
 const A = ['QUAN_LY', 'CHU_CHUOI'];
 const C = ['CHU_CHUOI'];
 
-// Hai route cấu hình chi nhánh được mount trước parser toàn app để chuẩn hóa lỗi body.
+// Các route ghi thực đơn xác thực trước parser cục bộ để chuẩn hóa lỗi body.
 const docJson = express.json();
 const STATUS_LOI_JSON = {
   'entity.parse.failed': 400,
@@ -40,30 +40,30 @@ branchWrites.put('/mon/:id/chi-nhanh/:cnid', xacThuc, choPhep(...C), docJsonCauH
 branchWrites.patch('/mon/:id/chi-nhanh/:cnid/het-hang', xacThuc, choPhep(...A), docJsonCauHinh, asyncHandler(c.monPatchHetHang));
 
 router.get('/nhom-mon', xacThuc, choPhep(...A), asyncHandler(c.nhomMonCrud));
-router.post('/nhom-mon', xacThuc, choPhep(...C), asyncHandler(c.nhomMonCrud));
-router.put('/nhom-mon/:id', xacThuc, choPhep(...C), asyncHandler(c.nhomMonCrud));
+router.post('/nhom-mon', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.nhomMonCrud));
+router.put('/nhom-mon/:id', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.nhomMonCrud));
 router.delete('/nhom-mon/:id', xacThuc, choPhep(...C), asyncHandler(c.nhomMonCrud));
 
 // Mon co so
 router.get('/mon', xacThuc, choPhep(...A), asyncHandler(c.monGet));
-router.post('/mon', xacThuc, choPhep(...C), asyncHandler(c.monPost));
-router.put('/mon/:id', xacThuc, choPhep(...C), asyncHandler(c.monPut));
-router.put('/mon/:id/tuy-chon', xacThuc, choPhep(...C), asyncHandler(c.monPutTuyChon));
-router.put('/mon/:id/topping', xacThuc, choPhep(...C), asyncHandler(c.monPutTopping));
+router.post('/mon', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPost));
+router.put('/mon/:id', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPut));
+router.put('/mon/:id/tuy-chon', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPutTuyChon));
+router.put('/mon/:id/topping', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPutTopping));
 router.delete('/mon/:id', xacThuc, choPhep(...C), asyncHandler(c.monDelete));
 
 // Tu chon, topping
 router.get('/nhom-tuy-chon', xacThuc, choPhep(...A), asyncHandler(c.nhomTuyChonGet));
-router.post('/nhom-tuy-chon', xacThuc, choPhep(...C), asyncHandler(c.nhomTuyChonPost));
-router.put('/nhom-tuy-chon/:id', xacThuc, choPhep(...C), asyncHandler(c.nhomTuyChonPut));
+router.post('/nhom-tuy-chon', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.nhomTuyChonPost));
+router.put('/nhom-tuy-chon/:id', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.nhomTuyChonPut));
 
 router.get('/tuy-chon', xacThuc, choPhep(...A), asyncHandler(c.tuyChonGet));
-router.post('/tuy-chon', xacThuc, choPhep(...C), asyncHandler(c.tuyChonPost));
-router.put('/tuy-chon/:id', xacThuc, choPhep(...C), asyncHandler(c.tuyChonPut));
+router.post('/tuy-chon', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.tuyChonPost));
+router.put('/tuy-chon/:id', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.tuyChonPut));
 
 router.get('/topping', xacThuc, choPhep(...A), asyncHandler(c.toppingGet));
-router.post('/topping', xacThuc, choPhep(...C), asyncHandler(c.toppingPost));
-router.put('/topping/:id', xacThuc, choPhep(...C), asyncHandler(c.toppingPut));
+router.post('/topping', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.toppingPost));
+router.put('/topping/:id', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.toppingPut));
 
 module.exports = router;
 module.exports.branchWrites = branchWrites;

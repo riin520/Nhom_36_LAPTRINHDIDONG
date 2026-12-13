@@ -1,14 +1,35 @@
 const express = require('express');
 const router = express.Router();
+const routeDatMon = express.Router();
+const routeHuyCongKhai = express.Router();
+const routeTrangThai = express.Router();
 const asyncHandler = require('../utils/asyncHandler');
+const AppError = require('../utils/AppError');
 const { xacThuc, xacThucTuyChon, choPhep } = require('../middleware/auth');
 const c = require('../controllers/orderController');
+const { docJsonDatMon } = require('../utils/orderInput');
 
-router.post('/tam-tinh', asyncHandler(c.tamTinh));
+routeDatMon.post('/tam-tinh', docJsonDatMon, asyncHandler(c.tamTinh));
+
+function kiemHeaderDatDon(req, res, next) {
+  const header = req.headers.authorization;
+  if (header !== undefined && !/^Bearer +[^,\s]+$/.test(header)) {
+    return next(new AppError(401, 'UNAUTHORIZED', 'Token khong hop le'));
+  }
+  next();
+}
+
+const chiKhach = choPhep('KHACH');
+function kiemVaiTroDatDon(req, res, next) {
+  if (req.nguoiDung) return chiKhach(req, res, next);
+  next();
+}
+
+routeDatMon.post('/', kiemHeaderDatDon, xacThucTuyChon, kiemVaiTroDatDon, docJsonDatMon, asyncHandler(c.taoDon));
 
 // Tra cuu/huy don cho khach vang lai bang UUID khong doan duoc.
 router.get('/ma-client/:maClient', asyncHandler(c.layTheoMaClient));
-router.post('/ma-client/:maClient/huy', asyncHandler(c.huyTheoMaClient));
+routeHuyCongKhai.post('/ma-client/:maClient/huy', docJsonDatMon, asyncHandler(c.huyTheoMaClient));
 
 router.get(
   '/',
@@ -17,9 +38,10 @@ router.get(
   asyncHandler(c.danhSach)
 );
 
-router.post('/', xacThucTuyChon, asyncHandler(c.taoDon));
-
 router.get('/:id', xacThuc, asyncHandler(c.layMot));
-router.patch('/:id/trang-thai', xacThuc, asyncHandler(c.doiTrangThai));
+routeTrangThai.patch('/:id/trang-thai', xacThuc, docJsonDatMon, asyncHandler(c.doiTrangThai));
 
 module.exports = router;
+module.exports.routeDatMon = routeDatMon;
+module.exports.routeHuyCongKhai = routeHuyCongKhai;
+module.exports.routeTrangThai = routeTrangThai;

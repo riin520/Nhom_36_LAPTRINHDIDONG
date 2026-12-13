@@ -26,6 +26,7 @@ const nhomMon = { id: 1, ten: 'Do uong', thu_tu: 1, dang_hien: true };
 let users;
 let prices;
 let queries;
+let rating;
 let server;
 let url;
 
@@ -103,7 +104,7 @@ async function query(sql, args = []) {
     assert.match(q, /JOIN mon_chi_nhanh mcn ON mcn.mon_id = m.id AND mcn.chi_nhanh_id = \$1 WHERE m.dang_ban = TRUE/);
     return {
       rows: items.filter((m) => m.dang_ban && prices.has(m.id + ':' + args[0]))
-        .map((m) => ({ ...m, gia: prices.get(m.id + ':' + args[0]).gia_co_ban })),
+        .map((m) => ({ ...m, gia: prices.get(m.id + ':' + args[0]).gia_co_ban, ...rating })),
     };
   }
   if (/FROM (danh_gia|mon_tuy_chon|mon_topping)\b/.test(q)) return { rows: [] };
@@ -118,7 +119,8 @@ async function query(sql, args = []) {
 
 const dbPath = require.resolve('../src/db');
 require.cache[dbPath] = {
-  id: dbPath, filename: dbPath, loaded: true, exports: { pool: { query }, truyVan: query },
+  id: dbPath, filename: dbPath, loaded: true,
+  exports: { pool: { query }, truyVan: query, trongGiaoDich: (run) => run({ query }) },
 };
 const app = require('../src/app');
 const { kyToken } = require('../src/middleware/auth');
@@ -141,6 +143,7 @@ beforeEach(() => {
     ['11:2', config(11, 2, 48000, true)],
   ]);
   queries = [];
+  rating = {};
 });
 
 after(async () => {
@@ -492,4 +495,24 @@ test('C14-31 · Mapping nội bộ lỗi transport và sanitize lỗi parser ngo
   }
   const existing = new AppError(400, 'VALIDATION', 'Loi da duoc chuan hoa');
   assert.equal(chuanHoaLoiJsonCauHinh(existing), existing);
+});
+
+test('05.01-M01 · Điểm và cả hai tên trường số lượt đánh giá dùng cùng dữ liệu', async () => {
+  rating = { diem_tb: '4.5', so_danh_gia: '2' };
+  const r = await goi('GET', '/menu?chi_nhanh_id=1', null);
+  assert.equal(r.status, 200);
+  const [item] = r.body.nhom.flatMap((group) => group.mon);
+  assert.deepEqual([item.diem_tb, item.so_danh_gia, item.so_luot_danh_gia], [4.5, 2, 2]);
+});
+
+test('05.02-M01 · JSON sai cú pháp ở danh mục hoặc bàn trả 400 trước truy vấn ghi', async () => {
+  for (const [path, method] of [['/mon', 'POST'], ['/mon/10/topping', 'PUT'], ['/ban/1', 'PATCH']]) {
+    const response = await fetch(url + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + kyToken(owner), 'Content-Type': 'application/json' },
+      body: '{',
+    });
+    kiemTraLoi({ status: response.status, body: await response.json() }, 400, 'VALIDATION');
+  }
+  assert.deepEqual(queries, []);
 });

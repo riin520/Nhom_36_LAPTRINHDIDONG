@@ -1,15 +1,37 @@
 const AppError = require('../utils/AppError');
+const { laId, docCacDong } = require('../utils/orderInput');
+
+const SO_LON_NHAT = BigInt(Number.MAX_SAFE_INTEGER);
+
+function loiSoLieu() {
+  return new AppError(500, 'INTERNAL', 'Loi he thong');
+}
+
+// Chuyen text PostgreSQL sang so nguyen chinh xac truoc khi kiem mien JSON.
+function docSoNguyen(value) {
+  if (typeof value === 'bigint' || Number.isSafeInteger(value) ||
+      (typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value))) {
+    const n = BigInt(value);
+    if (n >= 0n && n <= SO_LON_NHAT) return n;
+  }
+  throw loiSoLieu();
+}
+
+function soJson(value) {
+  return Number(docSoNguyen(value));
+}
+
+function docIdDb(value) {
+  const id = soJson(value);
+  if (id === 0) throw loiSoLieu();
+  return id;
+}
 
 /**
  * Lam tron tien giam xuong boi so 1.000d (AGENTS.md 7.2).
  */
 function lamTronNghin(soTien) {
-  return Math.floor(Number(soTien) / 1000) * 1000;
-}
-
-function soNguyenDuong(value) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  return Number(docSoNguyen(soTien) / 1000n * 1000n);
 }
 
 /**
@@ -21,11 +43,11 @@ function soNguyenDuong(value) {
  * @param {Array<number>} monIds
  */
 async function docDuLieuMon(client, chiNhanhId, monIds) {
-  const ids = [...new Set((monIds || []).map(Number).filter(Number.isInteger))];
+  const ids = [...new Set((monIds || []).filter(laId))];
   if (ids.length === 0) return [];
 
   const monR = await client.query(
-    `SELECT m.id, m.ten, m.dang_ban, mcn.gia_co_ban, mcn.het_hang
+    `SELECT m.id::text AS id, m.ten, m.dang_ban, mcn.gia_co_ban::text AS gia_co_ban, mcn.het_hang
        FROM mon m
        LEFT JOIN mon_chi_nhanh mcn
          ON mcn.mon_id = m.id AND mcn.chi_nhanh_id = $2
@@ -34,10 +56,10 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
   );
 
   const dsMon = monR.rows.map((row) => ({
-    id: Number(row.id),
+    id: docIdDb(row.id),
     ten: row.ten,
     dang_ban: row.dang_ban,
-    gia_co_ban: row.gia_co_ban === null ? null : Number(row.gia_co_ban),
+    gia_co_ban: row.gia_co_ban === null ? null : soJson(row.gia_co_ban),
     het_hang: row.het_hang,
     nhom_tuy_chon: [],
     tuy_chon: [],
@@ -46,9 +68,9 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
   const monTheoId = new Map(dsMon.map((m) => [m.id, m]));
 
   const tcR = await client.query(
-    `SELECT mtc.mon_id,
-            nt.id AS nhom_id, nt.ten AS nhom_ten, nt.bat_buoc, nt.chon_nhieu,
-            tc.id AS tc_id, tc.ten AS tc_ten, tc.phu_thu, tc.dang_dung
+    `SELECT mtc.mon_id::text AS mon_id,
+            nt.id::text AS nhom_id, nt.ten AS nhom_ten, nt.bat_buoc, nt.chon_nhieu,
+            tc.id::text AS tc_id, tc.ten AS tc_ten, tc.phu_thu::text AS phu_thu, tc.dang_dung
        FROM mon_tuy_chon mtc
        JOIN nhom_tuy_chon nt ON nt.id = mtc.nhom_tuy_chon_id
        LEFT JOIN tuy_chon tc ON tc.nhom_tuy_chon_id = nt.id
@@ -58,13 +80,14 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
   );
 
   for (const row of tcR.rows) {
-    const mon = monTheoId.get(Number(row.mon_id));
+    const mon = monTheoId.get(docIdDb(row.mon_id));
     if (!mon) continue;
 
-    let nhom = mon.nhom_tuy_chon.find((n) => n.id === Number(row.nhom_id));
+    const nhomId = docIdDb(row.nhom_id);
+    let nhom = mon.nhom_tuy_chon.find((n) => n.id === nhomId);
     if (!nhom) {
       nhom = {
-        id: Number(row.nhom_id),
+        id: nhomId,
         ten: row.nhom_ten,
         bat_buoc: row.bat_buoc,
         chon_nhieu: row.chon_nhieu,
@@ -73,17 +96,17 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
     }
     if (row.tc_id !== null) {
       mon.tuy_chon.push({
-        id: Number(row.tc_id),
-        nhom_tuy_chon_id: Number(row.nhom_id),
+        id: docIdDb(row.tc_id),
+        nhom_tuy_chon_id: nhomId,
         ten: row.tc_ten,
-        phu_thu: Number(row.phu_thu),
+        phu_thu: soJson(row.phu_thu),
         dang_dung: row.dang_dung,
       });
     }
   }
 
   const topR = await client.query(
-    `SELECT mt.mon_id, t.id, t.ten, t.gia, t.dang_dung
+    `SELECT mt.mon_id::text AS mon_id, t.id::text AS id, t.ten, t.gia::text AS gia, t.dang_dung
        FROM mon_topping mt
        JOIN topping t ON t.id = mt.topping_id
       WHERE mt.mon_id = ANY($1::bigint[])
@@ -92,12 +115,12 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
   );
 
   for (const row of topR.rows) {
-    const mon = monTheoId.get(Number(row.mon_id));
+    const mon = monTheoId.get(docIdDb(row.mon_id));
     if (!mon) continue;
     mon.topping.push({
-      id: Number(row.id),
+      id: docIdDb(row.id),
       ten: row.ten,
-      gia: Number(row.gia),
+      gia: soJson(row.gia),
       dang_dung: row.dang_dung,
     });
   }
@@ -112,39 +135,19 @@ async function docDuLieuMon(client, chiNhanhId, monIds) {
  * @returns {{ tongTienHang: number, dongMon: Array }}
  */
 function tinhTien(dsMon, items) {
-  if (!Array.isArray(items) || items.length === 0) {
-    throw new AppError(400, 'VALIDATION', 'Don hang phai co it nhat 1 mon');
-  }
-
-  const monTheoId = new Map((dsMon || []).map((m) => [Number(m.id), m]));
-  let tongTienHang = 0;
+  const cacDong = docCacDong(items);
+  const monTheoId = new Map((dsMon || []).map((m) => [docIdDb(m.id), m]));
+  let tongTienHang = 0n;
   const dongMon = [];
 
-  for (const item of items) {
-    const monId = soNguyenDuong(item.mon_id);
-    const soLuong = soNguyenDuong(item.so_luong);
-    if (!soLuong || soLuong > 99) {
-      throw new AppError(400, 'SO_LUONG_KHONG_HOP_LE', 'So luong phai la so nguyen 1..99');
-    }
-
+  for (const item of cacDong) {
+    const { mon_id: monId, so_luong: soLuong, tuy_chon_id: tcIds, topping_id: topIds } = item;
     const mon = monTheoId.get(monId);
     if (!mon || !mon.dang_ban || mon.gia_co_ban === null || mon.gia_co_ban === undefined) {
       throw new AppError(400, 'MON_KHONG_BAN_TAI_CN', 'Chi nhanh khong ban mon nay');
     }
     if (mon.het_hang) {
       throw new AppError(400, 'MON_HET_HANG', 'Mon da het hang');
-    }
-
-    const tcGoc = Array.isArray(item.tuy_chon_id) ? item.tuy_chon_id : [];
-    const topGoc = Array.isArray(item.topping_id) ? item.topping_id : [];
-    const tcIds = tcGoc.map(Number);
-    const topIds = topGoc.map(Number);
-
-    if (tcIds.some((id) => !Number.isInteger(id)) || new Set(tcIds).size !== tcIds.length) {
-      throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', 'Tuy chon khong hop le hoac bi trung');
-    }
-    if (topIds.some((id) => !Number.isInteger(id)) || new Set(topIds).size !== topIds.length) {
-      throw new AppError(400, 'TOPPING_KHONG_HOP_LE', 'Topping khong hop le hoac bi trung');
     }
 
     const tcChon = tcIds.map((id) => {
@@ -161,8 +164,8 @@ function tinhTien(dsMon, items) {
     }
     for (const nhom of mon.nhom_tuy_chon || []) {
       const soChon = demTheoNhom.get(nhom.id) || 0;
-      if (nhom.bat_buoc && soChon !== 1) {
-        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhom "${nhom.ten}" phai chon dung 1`);
+      if (nhom.bat_buoc && soChon === 0) {
+        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhom "${nhom.ten}" phai chon it nhat 1`);
       }
       if (!nhom.chon_nhieu && soChon > 1) {
         throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhom "${nhom.ten}" chi duoc chon 1`);
@@ -177,80 +180,82 @@ function tinhTien(dsMon, items) {
       return tp;
     });
 
-    const phuThu =
-      tcChon.reduce((tong, tc) => tong + Number(tc.phu_thu), 0) +
-      topChon.reduce((tong, tp) => tong + Number(tp.gia), 0);
-    const donGia = Number(mon.gia_co_ban);
-    const thanhTien = (donGia + phuThu) * soLuong;
+    const phuThu = tcChon.reduce((tong, tc) => tong + docSoNguyen(tc.phu_thu), 0n) +
+      topChon.reduce((tong, tp) => tong + docSoNguyen(tp.gia), 0n);
+    const donGia = docSoNguyen(mon.gia_co_ban);
+    const thanhTien = (donGia + phuThu) * BigInt(soLuong);
 
     tongTienHang += thanhTien;
     dongMon.push({
-      mon_id: mon.id,
+      mon_id: monId,
       ten_mon: mon.ten,
-      don_gia: donGia,
-      phu_thu: phuThu,
+      don_gia: soJson(donGia),
+      phu_thu: soJson(phuThu),
       so_luong: soLuong,
-      thanh_tien: thanhTien,
-      ghi_chu:
-        typeof item.ghi_chu === 'string' && item.ghi_chu.trim()
-          ? item.ghi_chu.trim()
-          : null,
+      thanh_tien: soJson(thanhTien),
+      ghi_chu: item.ghi_chu,
       tuy_chon: tcChon.map((tc) => ({
         id: tc.id,
         ten: tc.ten,
-        phu_thu: Number(tc.phu_thu),
+        phu_thu: soJson(tc.phu_thu),
       })),
       topping: topChon.map((tp) => ({
         id: tp.id,
         ten: tp.ten,
-        gia: Number(tp.gia),
+        gia: soJson(tp.gia),
       })),
     });
   }
 
-  return { tongTienHang, dongMon };
+  return { tongTienHang: soJson(tongTienHang), dongMon };
 }
 
 /**
  * Ham thuan: ap ma giam gia theo AGENTS.md 7.2.
  * maRow = null nghia la khong dung ma.
  */
-function tinhGiamGia(maRow, tongTienHang, chiNhanhId, bayGio = new Date()) {
-  const tong = Number(tongTienHang);
-  if (!maRow) return { tienGiam: 0, thanhTien: tong };
+function tinhGiamGia(maRow, tongTienHang, chiNhanhId, bayGio) {
+  const tong = docSoNguyen(tongTienHang);
+  if (!maRow) return { tienGiam: 0, thanhTien: soJson(tong) };
 
   if (!maRow.dang_bat) {
     throw new AppError(400, 'MA_TAT', 'Ma giam gia da tat');
   }
 
-  const now = new Date(bayGio);
-  if (now < new Date(maRow.tu_luc) || now > new Date(maRow.den_luc)) {
+  // Create dùng kết quả so TIMESTAMPTZ tại DB để giữ độ chính xác microsecond.
+  let trongHan = maRow.trong_han;
+  if (trongHan == null) {
+    const now = bayGio === undefined ? new Date() : new Date(bayGio);
+    trongHan = now >= new Date(maRow.tu_luc) && now <= new Date(maRow.den_luc);
+  }
+  if (!trongHan) {
     throw new AppError(400, 'MA_HET_HAN', 'Ma giam gia da het han');
   }
   if (maRow.chi_nhanh_id !== null && maRow.chi_nhanh_id !== undefined) {
-    if (Number(maRow.chi_nhanh_id) !== Number(chiNhanhId)) {
+    if (docIdDb(maRow.chi_nhanh_id) !== docIdDb(chiNhanhId)) {
       throw new AppError(400, 'MA_KHONG_AP_DUNG', 'Ma giam gia khong ap dung cho chi nhanh nay');
     }
   }
-  if (Number(maRow.da_dung) >= Number(maRow.so_luot_toi_da)) {
+  if (docSoNguyen(maRow.da_dung) >= docSoNguyen(maRow.so_luot_toi_da)) {
     throw new AppError(400, 'MA_HET_LUOT', 'Ma giam gia da het luot');
   }
-  if (tong < Number(maRow.don_toi_thieu)) {
+  if (tong < docSoNguyen(maRow.don_toi_thieu)) {
     throw new AppError(400, 'CHUA_DU_DIEU_KIEN', 'Don hang chua dat gia tri toi thieu');
   }
 
-  let giamTho;
+  const giaTri = docSoNguyen(maRow.gia_tri);
+  let giamTho = giaTri;
   if (maRow.loai_giam === 'PHAN_TRAM') {
-    giamTho = Math.floor((tong * Number(maRow.gia_tri)) / 100);
-    if (maRow.giam_toi_da !== null && maRow.giam_toi_da !== undefined) {
-      giamTho = Math.min(giamTho, Number(maRow.giam_toi_da));
+    giamTho = tong * giaTri / 100n;
+    if (maRow.giam_toi_da != null) {
+      const tran = docSoNguyen(maRow.giam_toi_da);
+      if (giamTho > tran) giamTho = tran;
     }
-  } else {
-    giamTho = Number(maRow.gia_tri);
   }
 
-  const tienGiam = Math.max(0, Math.min(tong, lamTronNghin(giamTho)));
-  return { tienGiam, thanhTien: tong - tienGiam };
+  const daLamTron = giamTho / 1000n * 1000n;
+  const tienGiam = daLamTron > tong ? tong : daLamTron;
+  return { tienGiam: soJson(tienGiam), thanhTien: soJson(tong - tienGiam) };
 }
 
-module.exports = { docDuLieuMon, tinhTien, tinhGiamGia, lamTronNghin };
+module.exports = { docDuLieuMon, tinhTien, tinhGiamGia, lamTronNghin, soJson, docIdDb };

@@ -2,6 +2,7 @@ const { pool } = require('../db');
 const AppError = require('../utils/AppError');
 const { tinhBaoGia } = require('../services/quoteService');
 const { tinhGiamGia } = require('../services/pricing');
+const { docGioHang, docMaGiamGia } = require('../utils/orderInput');
 
 const MA_LOI_MA_GIAM_GIA = new Set([
   'MA_KHONG_TON_TAI',
@@ -12,26 +13,14 @@ const MA_LOI_MA_GIAM_GIA = new Set([
   'MA_KHONG_AP_DUNG',
 ]);
 
-function soNguyenDuong(value) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 /**
  * POST /api/ma-giam-gia/kiem-tra (P)
  * Luon tra 200 voi hop_le; loi du lieu mon/ban van la 400.
  */
 async function kiemTra(req, res) {
-  const body = req.body || {};
-  const ma = typeof body.ma === 'string' ? body.ma.trim() : '';
-  const banId = soNguyenDuong(body.ban_id);
-  const dsMon = Array.isArray(body.mon) ? body.mon : body.items;
-
+  const { banId, dsMon } = docGioHang(req.body);
+  const ma = docMaGiamGia(req.body.ma);
   if (!ma) throw new AppError(400, 'VALIDATION', 'Thieu ma giam gia');
-  if (!banId) throw new AppError(400, 'VALIDATION', 'ban_id khong hop le');
-  if (!Array.isArray(dsMon) || dsMon.length === 0) {
-    throw new AppError(400, 'VALIDATION', 'Phai chon it nhat 1 mon');
-  }
 
   const { ban, tongTienHang } = await tinhBaoGia(pool, banId, dsMon, null);
 
