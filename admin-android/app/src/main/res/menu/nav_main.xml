@@ -2,6 +2,8 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
     <group android:id="@+id/menu_quant_ly" android:checkableBehavior="single">
+        <item android:id="@+id/nav_tong_quan"
+            android:title="@string/menu_tong_quan" android:icon="@drawable/ic_dashboard"/>
         <item android:id="@+id/nav_menu"
             android:title="@string/menu_thuc_don" android:icon="@drawable/ic_menu"/>
         <item android:id="@+id/nav_orders"

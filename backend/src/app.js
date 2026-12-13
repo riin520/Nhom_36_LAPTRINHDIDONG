@@ -15,6 +15,9 @@ app.use('/api/menu', require('./routes/menu'));
 app.use('/api/don-hang', require('./routes/orders'));
 app.use('/api/ma-giam-gia', require('./routes/vouchers'));
 app.use('/api/ca-lam', require('./routes/caLam'));
+app.use('/api/nguoi-dung', require('./routes/staff'));
+// /api/chi-nhanh phai dung truoc router boards (boards co /chi-nhanh/:id/ban).
+app.use('/api/chi-nhanh', require('./routes/branches'));
 app.use('/api', require('./routes/products'));
 app.use('/api', require('./routes/boards'));
 app.use('/api', require('./routes/guest'));

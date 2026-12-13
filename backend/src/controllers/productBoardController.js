@@ -30,6 +30,13 @@ async function docChiNhanhDoiCu(id) {
   return r.rows[0];
 }
 
+function chuyenLoiTrungTenBan(err) {
+  if (err.code === '23505' && String(err.constraint || '').includes('ten_trong')) {
+    return new AppError(409, 'BAN_DA_TON_TAI', 'Ten ban da ton tai trong chi nhanh nay');
+  }
+  return err;
+}
+
 function taBan(b) {
   return {
     id: b.id,
@@ -59,11 +66,16 @@ async function chiNhanhBan(req, res) {
   const dangDung = req.body?.dang_dung ?? true;
   kiemTraBool(dangDung, 'dang_dung');
 
-  const r = await pool.query(
-    `INSERT INTO ban (chi_nhanh_id, ten_ban, ma_qr, dang_dung)
-     VALUES ($1,$2,DEFAULT,$3) RETURNING *`,
-    [cnId, tenBan, dangDung]
-  );
+  let r;
+  try {
+    r = await pool.query(
+      `INSERT INTO ban (chi_nhanh_id, ten_ban, ma_qr, dang_dung)
+       VALUES ($1,$2,DEFAULT,$3) RETURNING *`,
+      [cnId, tenBan, dangDung]
+    );
+  } catch (err) {
+    throw chuyenLoiTrungTenBan(err);
+  }
   res.status(201).json(taBan(r.rows[0]));
 }
 
@@ -75,14 +87,19 @@ async function banPatch(req, res) {
   const ban = await docBanDoiCu(banId);
   kiemTraChiNhanh(req, ban.chi_nhanh_id);
 
-  const r = await pool.query(
-    `UPDATE ban SET ten_ban=$1, dang_dung=$2 WHERE id=$3 RETURNING *`,
-    [
-      req.body?.ten_ban !== undefined ? kiemTraTen(req.body.ten_ban, 'ten_ban') : ban.ten_ban,
-      req.body?.dang_dung !== undefined ? kiemTraBool(req.body.dang_dung, 'dang_dung') : ban.dang_dung,
+  const tenMoi = req.body?.ten_ban !== undefined ? kiemTraTen(req.body.ten_ban, 'ten_ban') : ban.ten_ban;
+  const dangDungMoi =
+    req.body?.dang_dung !== undefined ? kiemTraBool(req.body.dang_dung, 'dang_dung') : ban.dang_dung;
+  let r;
+  try {
+    r = await pool.query(`UPDATE ban SET ten_ban=$1, dang_dung=$2 WHERE id=$3 RETURNING *`, [
+      tenMoi,
+      dangDungMoi,
       banId,
-    ]
-  );
+    ]);
+  } catch (err) {
+    throw chuyenLoiTrungTenBan(err);
+  }
   res.json(taBan(r.rows[0]));
 }
 
@@ -125,4 +142,23 @@ async function banDoiQr(req, res) {
   res.json(taBan(r.rows[0]));
 }
 
-module.exports = { chiNhanhBan, banQrGet, banPatch, banDoiQr };
+/**
+ * DELETE /api/ban/:id (A) — chi xoa duoc ban chua tung co don; con lai hay tat (dang_dung=false).
+ */
+async function banXoa(req, res) {
+  const banId = soNVID(req.params.id);
+  const ban = await docBanDoiCu(banId);
+  kiemTraChiNhanh(req, ban.chi_nhanh_id);
+
+  try {
+    await pool.query('DELETE FROM ban WHERE id=$1', [banId]);
+  } catch (err) {
+    if (err.code === '23503') {
+      throw new AppError(409, 'BAN_DA_CO_DON', 'Ban da co don hang, hay tat ban thay vi xoa');
+    }
+    throw err;
+  }
+  res.status(204).end();
+}
+
+module.exports = { chiNhanhBan, banQrGet, banPatch, banDoiQr, banXoa };

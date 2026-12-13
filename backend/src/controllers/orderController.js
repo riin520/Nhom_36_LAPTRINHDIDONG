@@ -527,7 +527,9 @@ async function danhSach(req, res) {
     dsParams
   );
 
-  await ganChiTiet(dsR.rows, false);
+  // chi_tiet=1: tra day du dong mon + tuy chon/topping (man hinh pha che cua Admin); mac dinh chi mon rut gon.
+  const dayDu = q.chi_tiet === '1' || q.chi_tiet === 'true';
+  await ganChiTiet(dsR.rows, dayDu);
 
   res.json({
     don_hang: dsR.rows,

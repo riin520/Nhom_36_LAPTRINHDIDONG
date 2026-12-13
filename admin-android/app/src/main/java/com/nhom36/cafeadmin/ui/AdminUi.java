@@ -6,12 +6,27 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.appcompat.app.AlertDialog;
 
 public final class AdminUi {
     private AdminUi() {}
+
+    // Bang mau dung chung cho cac man hinh quan tri.
+    public static final int PRIMARY = Color.rgb(184, 148, 74);
+    public static final int TEXT = Color.rgb(35, 42, 52);
+    public static final int MUTED = Color.rgb(105, 113, 125);
+    public static final int OK = Color.rgb(46, 125, 50);
+    public static final int WARN = Color.rgb(180, 83, 9);
+    public static final int ERROR = Color.rgb(198, 40, 40);
+    public static final int INFO = Color.rgb(21, 101, 192);
+    public static final int BG = Color.rgb(247, 248, 250);
+    public static final int LINE = Color.rgb(230, 233, 238);
 
     public static int dp(Context c, float value) {
         return (int) (value * c.getResources().getDisplayMetrics().density + 0.5f);
@@ -74,5 +89,114 @@ public final class AdminUi {
 
     public static void center(TextView t) {
         t.setGravity(Gravity.CENTER);
+    }
+
+    // ------------------------------------------------------------------ Cac thanh phan dung chung
+
+    private static GradientDrawable nen(Context c, int mau, int vienMau, float bk) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(mau);
+        bg.setCornerRadius(dp(c, bk));
+        if (vienMau != 0) bg.setStroke(dp(c, 1), vienMau);
+        return bg;
+    }
+
+    /** Nhan trang thai dang vien nho, vi du "Dang pha". */
+    public static TextView badge(Context c, String text, int mau) {
+        TextView t = text(c, text, 12, true, mau);
+        t.setPadding(dp(c, 10), dp(c, 3), dp(c, 10), dp(c, 3));
+        t.setBackground(nen(c, (mau & 0x00FFFFFF) | 0x22000000, 0, 12));
+        return t;
+    }
+
+    public static final int NUT_CHINH = 0;
+    public static final int NUT_NGUY_HIEM = 1;
+    public static final int NUT_VIEN = 2;
+
+    /** Nut nho gon kieu: NUT_CHINH (nen vang), NUT_NGUY_HIEM (nen do), NUT_VIEN (vien xam). */
+    public static Button button(Context c, String label, int kieu) {
+        Button b = new Button(c);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
+        if (kieu == NUT_VIEN) {
+            b.setTextColor(TEXT);
+            b.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
+        } else {
+            b.setTextColor(Color.WHITE);
+            b.setBackground(nen(c, kieu == NUT_NGUY_HIEM ? ERROR : PRIMARY, 0, 10));
+        }
+        return b;
+    }
+
+    /** Hang ngang (tu xuong dong khong can). */
+    public static LinearLayout row(Context c) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        return r;
+    }
+
+    /** LayoutParams chiem phan con lai cua hang ngang. */
+    public static LinearLayout.LayoutParams chiaDeu() {
+        return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    public static LinearLayout.LayoutParams lechTrai(Context c, int dpValue) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = dp(c, dpValue);
+        return p;
+    }
+
+    public static View duong(Context c) {
+        View v = new View(c);
+        v.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 1));
+        p.topMargin = dp(c, 8);
+        p.bottomMargin = dp(c, 8);
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    /** O nhap lieu co vien bo goc. */
+    public static EditText input(Context c, String hint, int inputType) {
+        EditText e = new EditText(c);
+        e.setHint(hint);
+        e.setInputType(inputType);
+        e.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
+        e.setTextSize(15);
+        e.setTextColor(TEXT);
+        e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        e.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
+        return e;
+    }
+
+    public static void toast(Context c, String msg) {
+        if (c != null) Toast.makeText(c, msg, Toast.LENGTH_LONG).show();
+    }
+
+    /** Hoi xac nhan truoc khi lam thao tac nhay cam. */
+    public static void confirm(Context c, String title, String message, String okLabel,
+                               boolean nguyHiem, Runnable onOk) {
+        AlertDialog d = new AlertDialog.Builder(c)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(okLabel, (dlg, which) -> onOk.run())
+                .create();
+        d.show();
+        if (nguyHiem) d.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ERROR);
+    }
+
+    /** Hop thong tin chi co nut Dong. */
+    public static void info(Context c, String title, View body) {
+        new AlertDialog.Builder(c).setTitle(title).setView(body).setPositiveButton("Đóng", null).show();
     }
 }

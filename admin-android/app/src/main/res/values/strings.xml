@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Cafe Admin N36</string>
     <string name="ten_app">Cafe Admin N36</string>
+    <string name="menu_tong_quan">Tổng quan</string>
     <string name="menu_thuc_don">Thực đơn</string>
     <string name="menu_orders">Đơn hàng</string>
     <string name="menu_ban_qr">Bàn &amp; QR</string>

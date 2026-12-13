@@ -141,3 +141,7 @@ nghiệp vụ của hệ thống đã hoàn thành.
 - [Thiết kế CSDL](docs/database.md)
 - [Hướng dẫn triển khai](docs/DEPLOY.md)
 - [Kế hoạch dự án](PLAN.md)
+
+## 4. API quản trị (tuần 12)
+
+Báo cáo (tổng quan, doanh thu theo giờ VN), ca làm (mở/chốt/lịch sử), mã giảm giá (CRUD), nhân viên, chi nhánh, bàn: xem `docs/api-admin.md`. Bộ Postman chỉ đọc: `postman_admin_collection.json`.

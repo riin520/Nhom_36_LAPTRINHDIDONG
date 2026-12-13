@@ -220,8 +220,10 @@ và cần tiếp tục đối chiếu, hoàn thiện, kiểm thử:
 Việc xuất hiện trong bảng không đồng nghĩa API đã hoàn
 thiện hoặc đã được nghiệm thu.
 
-Đường dẫn, request, response và mã lỗi của từng API
-sẽ được cập nhật sau khi đối chiếu source code thực tế.
+Đường dẫn, request, response và mã lỗi của các API dành cho app Admin
+(báo cáo, ca làm, mã giảm giá, nhân viên, chi nhánh, bàn) đã được mô tả trong
+[api-admin.md](api-admin.md). Các API này mới kiểm thử trên Postgres cục bộ,
+chưa nghiệm thu trên Render.
 
 ## 5. Kiểm thử checkpoint tuần 11
 
@@ -251,6 +253,7 @@ Postman collection:
 ## 7. Tài liệu tham chiếu
 
 - [API tra cứu nhanh](../api.md)
+- [API quản trị cho app Admin](api-admin.md)
 - [Thiết kế CSDL](database.md)
 - [Phân tích Use Case](use-case.md)
 - [Phân công thành viên](../phan-cong.md)
