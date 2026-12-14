@@ -44,6 +44,18 @@ public interface ApiService {
         @Query("chi_nhanh_id") Integer chiNhanhId,
         @Query("theo") String theo);
 
+    @GET("api/bao-cao/top-mon")
+    Call<List<TopMonResponse>> topMon(
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("chi_nhanh_id") Integer chiNhanhId);
+
+    @GET("api/bao-cao/gio-cao-diem")
+    Call<List<GioCaoDiemResponse>> gioCaoDiem(
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("chi_nhanh_id") Integer chiNhanhId);
+
     @POST("api/auth/dang-nhap")
     Call<DangNhapResponse> login(@Body DangNhapRequest body);
 

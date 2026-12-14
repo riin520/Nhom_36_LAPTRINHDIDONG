@@ -59,6 +59,13 @@ public class MainActivity extends AppCompatActivity {
         androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
+        // Nút ☰ trên thanh tiêu đề để mở lại menu sau khi đã đóng.
+        androidx.appcompat.app.ActionBarDrawerToggle nutMenu =
+                new androidx.appcompat.app.ActionBarDrawerToggle(
+                        this, drawerLayout, toolbar, R.string.mo_menu, R.string.dong_menu);
+        drawerLayout.addDrawerListener(nutMenu);
+        nutMenu.syncState();
+
         // Kiểm tra phiên trước khi dựng menu: token sửa/hết hạn phải quay về đăng nhập.
         if (!TokenStore.getInstance().hasValidToken()) {
             TokenStore.getInstance().clear();
