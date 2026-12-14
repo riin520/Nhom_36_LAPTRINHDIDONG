@@ -1,16 +1,13 @@
 const { truyVan } = require('../db');
 const AppError = require('../utils/AppError');
-const { layDiemTbMon } = require('./reviewController');
+const { docIdDuong } = require('../utils/catalogInput');
 
 /**
  * GET /api/menu?chi_nhanh_id=
  * Cong khai. Chi tra mon co dong mon_chi_nhanh cua chi nhanh dang hoi.
  */
 async function layMenu(req, res) {
-  const chiNhanhId = Number(req.query.chi_nhanh_id);
-  if (!Number.isInteger(chiNhanhId) || chiNhanhId <= 0) {
-    throw new AppError(400, 'VALIDATION', 'Thieu hoac sai chi_nhanh_id');
-  }
+  const chiNhanhId = docIdDuong(req.query.chi_nhanh_id, 'chi_nhanh_id');
 
   const cnR = await truyVan(
     `SELECT id, ten, dia_chi, quan, sdt, gio_mo, gio_dong, dang_hoat_dong
@@ -42,21 +39,14 @@ async function layMenu(req, res) {
 
   const dsMon = monR.rows.map((m) => ({
     ...m,
-    diem_tb: 0,
-    so_luot_danh_gia: 0,
+    diem_tb: Number(m.diem_tb ?? 0),
+    so_danh_gia: Number(m.so_danh_gia ?? 0),
+    so_luot_danh_gia: Number(m.so_danh_gia ?? 0),
     nhom_tuy_chon: [],
     topping: [],
   }));
   const monTheoId = new Map(dsMon.map((m) => [m.id, m]));
   const monIds = [...new Set(dsMon.map((m) => m.id))];
-  const diemTheoMon = await layDiemTbMon(monIds);
-  for (const mon of dsMon) {
-    const d = diemTheoMon.get(mon.id);
-    if (d) {
-      mon.diem_tb = Number(d.diem);
-      mon.so_luot_danh_gia = Number(d.so_luot);
-    }
-  }
 
   if (monIds.length > 0) {
     const tcR = await truyVan(

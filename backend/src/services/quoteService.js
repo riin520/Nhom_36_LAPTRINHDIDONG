@@ -1,12 +1,13 @@
 const AppError = require('../utils/AppError');
 const { tinhTien } = require('./pricingService');
+const { docIdDb } = require('./pricing');
 
 /**
  * Doc ban + chi nhanh; chi nhanh luon suy tu ban_id (bo qua chi_nhanh_id client gui).
  */
 async function docBan(executor, banId) {
   const r = await executor.query(
-    `SELECT b.id, b.ten_ban, b.chi_nhanh_id, b.dang_dung,
+    `SELECT b.id::text AS id, b.ten_ban, b.chi_nhanh_id::text AS chi_nhanh_id, b.dang_dung,
             cn.ten AS chi_nhanh_ten, cn.dang_hoat_dong
        FROM ban b
        JOIN chi_nhanh cn ON cn.id = b.chi_nhanh_id
@@ -23,7 +24,7 @@ async function docBan(executor, banId) {
   if (!ban.dang_hoat_dong) {
     throw new AppError(409, 'CHI_NHANH_TAM_NGHI', 'Chi nhanh dang tam nghi');
   }
-  return ban;
+  return { ...ban, id: docIdDb(ban.id), chi_nhanh_id: docIdDb(ban.chi_nhanh_id) };
 }
 
 /**

@@ -192,3 +192,7 @@ Hoàn thiện sản phẩm, kiểm thử, báo cáo, video demo và slide.
 - Không commit APK và thư mục build.
 - Giá trị đơn hàng phải do backend tính toán.
 - Cập nhật tài liệu khi thay đổi hợp đồng API.
+
+## 9. Ứng viên Backend tuần 13 · QA local
+
+Ứng viên Round 1 giai đoạn 07 có **59 API đang mount**. Hồi quy trên Node.js 20.20.2 và 24.11.1 đều đạt **920 PASS, 0 FAIL, 200 SKIP**. Newman chạy 18 request chỉ đọc nghiệp vụ trên PostgreSQL QA cô lập. Host công bố và hướng dẫn deploy ở trên thuộc checkpoint lịch sử. Trạng thái ứng viên hiện tại và cửa sổ phát hành do PM quản lý. [Inventory](docs/week13/BACKEND-API-INVENTORY.md) · [Evidence](docs/week13/evidence/W13-FINAL-07-backend-qa.md)

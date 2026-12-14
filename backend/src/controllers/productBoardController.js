@@ -1,33 +1,21 @@
-const { pool } = require('../db');
+const { randomBytes } = require('node:crypto');
+const { pool, trongGiaoDich } = require('../db');
 const AppError = require('../utils/AppError');
-const { kiemTraChiNhanh, xacThuc } = require('../middleware/auth');
+const { kiemTraChiNhanh } = require('../middleware/auth');
+const { docNhanVienKhiGhi } = require('../services/catalogAuthorization');
+const { docBody, docIdDuong, docBool, docTen } = require('../utils/catalogInput');
 
-function soNVID(value) {
-  const n = Number(value);
-  if (!Number.isInteger(n)) throw new AppError(400, 'VALIDATION', 'So phai la so nguyen');
-  return n;
+function banGhi(result, message) {
+  if (!result.rows[0]) throw new AppError(404, 'NOT_FOUND', message);
+  return result.rows[0];
 }
 
-function kiemTraBool(value, ten) {
-  if (typeof value !== 'boolean') throw new AppError(400, 'VALIDATION', `${ten} phai la boolean`);
-  return value;
-}
-
-function kiemTraTen(value, tenGoc) {
-  if (typeof value !== 'string' || !value.trim()) throw new AppError(400, 'VALIDATION', `${tenGoc} khong hop le`);
-  return value.trim();
-}
-
-async function docBanDoiCu(id) {
-  const r = await pool.query('SELECT * FROM ban WHERE id=$1', [id]);
-  if (r.rows.length === 0) throw new AppError(404, 'NOT_FOUND', 'Ban khong ton tai');
-  return r.rows[0];
-}
-
-async function docChiNhanhDoiCu(id) {
-  const r = await pool.query('SELECT id FROM chi_nhanh WHERE id=$1', [id]);
-  if (r.rows.length === 0) throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
-  return r.rows[0];
+function kiemPhamVi(req, cnId) {
+  if (req.nguoiDung.vai_tro === 'QUAN_LY' &&
+      (!Number.isSafeInteger(req.nguoiDung.chi_nhanh_id) || req.nguoiDung.chi_nhanh_id < 1)) {
+    throw new AppError(403, 'FORBIDDEN', 'Quan ly chua duoc gan chi nhanh hop le');
+  }
+  kiemTraChiNhanh(req, cnId);
 }
 
 function taBan(b) {
@@ -41,88 +29,88 @@ function taBan(b) {
   };
 }
 
-/**
- * GET/POST /api/chi-nhanh/:id/ban (A)
- */
 async function chiNhanhBan(req, res) {
-  const cnId = soNVID(req.params.id);
-  kiemTraChiNhanh(req, cnId);
-  await docChiNhanhDoiCu(cnId);
+  const cnId = docIdDuong(req.params.id, 'id');
+  kiemPhamVi(req, cnId);
 
   if (req.method === 'GET') {
+    banGhi(await pool.query('SELECT id FROM chi_nhanh WHERE id=$1', [cnId]), 'Chi nhanh khong ton tai');
     const r = await pool.query('SELECT * FROM ban WHERE chi_nhanh_id=$1 ORDER BY id', [cnId]);
     res.json(r.rows.map(taBan));
     return;
   }
 
-  const tenBan = kiemTraTen(req.body?.ten_ban, 'ten_ban');
-  const dangDung = req.body?.dang_dung ?? true;
-  kiemTraBool(dangDung, 'dang_dung');
-
-  const r = await pool.query(
-    `INSERT INTO ban (chi_nhanh_id, ten_ban, ma_qr, dang_dung)
-     VALUES ($1,$2,DEFAULT,$3) RETURNING *`,
-    [cnId, tenBan, dangDung]
-  );
-  res.status(201).json(taBan(r.rows[0]));
-}
-
-/**
- * PATCH /api/ban/:id (A)
- */
-async function banPatch(req, res) {
-  const banId = soNVID(req.params.id);
-  const ban = await docBanDoiCu(banId);
-  kiemTraChiNhanh(req, ban.chi_nhanh_id);
-
-  const r = await pool.query(
-    `UPDATE ban SET ten_ban=$1, dang_dung=$2 WHERE id=$3 RETURNING *`,
-    [
-      req.body?.ten_ban !== undefined ? kiemTraTen(req.body.ten_ban, 'ten_ban') : ban.ten_ban,
-      req.body?.dang_dung !== undefined ? kiemTraBool(req.body.dang_dung, 'dang_dung') : ban.dang_dung,
-      banId,
-    ]
-  );
-  res.json(taBan(r.rows[0]));
-}
-
-/**
- * GET /api/ban/:maQr (P)
- * QQ said: if old QR dies after changing -> 400 BAN_KHONG_HOP_LE.
- */
-async function banQrGet(req, res) {
-  const r = await pool.query('SELECT b.*, cn.dang_hoat_dong AS chi_nhanh_dong from ban b join chi_nhanh cn on cn.id=b.chi_nhanh_id WHERE b.ma_qr=$1', [req.params.maQr]);
-  if (r.rows.length === 0) {
-    throw new AppError(400, 'BAN_KHONG_HOP_LE', 'Ban khong ton tai');
+  const body = docBody(req.body);
+  const tenBan = docTen(body.ten_ban, 'ten_ban', 30);
+  const dangDung = Object.hasOwn(body, 'dang_dung') ? docBool(body.dang_dung, 'dang_dung') : true;
+  let ban;
+  try {
+    ban = await trongGiaoDich(async (client) => {
+      kiemPhamVi(await docNhanVienKhiGhi(client, req), cnId);
+      const r = await client.query(
+        'INSERT INTO ban (chi_nhanh_id, ten_ban, ma_qr, dang_dung) VALUES ($1,$2,DEFAULT,$3) RETURNING *',
+        [cnId, tenBan, dangDung]
+      );
+      return r.rows[0];
+    });
+  } catch (err) {
+    if (err.code === '23503' && err.constraint === 'fk_ban_chi_nhanh') {
+      throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
+    }
+    throw err;
   }
-  const ban = r.rows[0];
-  const caR = await pool.query(
-    `SELECT 1 FROM ca_lam WHERE chi_nhanh_id=$1 AND trang_thai='DANG_MO' LIMIT 1`,
-    [ban.chi_nhanh_id]
-  );
-  res.json({
-    id: ban.id,
-    chi_nhanh_id: ban.chi_nhanh_id,
-    ten_ban: ban.ten_ban,
-    dang_dung: ban.dang_dung,
-    dang_hoat_dong: ban.chi_nhanh_dong,
-    co_ca_mo: caR.rows.length > 0,
+  res.status(201).json(taBan(ban));
+}
+
+async function ghiBan(req, ghi) {
+  const id = docIdDuong(req.params.id, 'id');
+  return trongGiaoDich(async (client) => {
+    const actor = await docNhanVienKhiGhi(client, req);
+    const ban = banGhi(await client.query('SELECT * FROM ban WHERE id=$1 FOR UPDATE', [id]), 'Ban khong ton tai');
+    kiemPhamVi(actor, ban.chi_nhanh_id);
+    return ghi(client, ban, id);
   });
 }
 
-/**
- * POST /api/ban/:id/doi-qr (A)
- */
-async function banDoiQr(req, res) {
-  const banId = soNVID(req.params.id);
-  const ban = await docBanDoiCu(banId);
-  kiemTraChiNhanh(req, ban.chi_nhanh_id);
+async function banPatch(req, res) {
+  const body = docBody(req.body);
+  const ten = Object.hasOwn(body, 'ten_ban') ? docTen(body.ten_ban, 'ten_ban', 30) : null;
+  const dangDung = Object.hasOwn(body, 'dang_dung') ? docBool(body.dang_dung, 'dang_dung') : null;
+  const ban = await ghiBan(req, async (client, _ban, id) => {
+    const r = await client.query(
+      'UPDATE ban SET ten_ban=COALESCE($2,ten_ban), dang_dung=COALESCE($3,dang_dung) WHERE id=$1 RETURNING *',
+      [id, ten, dangDung]
+    );
+    return r.rows[0];
+  });
+  res.json(taBan(ban));
+}
 
-  const r = await pool.query(
-    `UPDATE ban SET ma_qr = encode(gen_random_bytes(16), 'hex') WHERE id=$1 RETURNING *`,
-    [banId]
+function banQrKhongHopLe() {
+  return new AppError(400, 'BAN_KHONG_HOP_LE', 'Ban khong ton tai');
+}
+
+async function banQrGet(req, res) {
+  const maQr = req.params.maQr;
+  if (maQr.length !== 32 || /[^0-9a-f]/i.test(maQr)) throw banQrKhongHopLe();
+  const { rows: [ban] } = await pool.query(
+    'SELECT b.id, b.chi_nhanh_id, b.ten_ban, b.dang_dung, cn.dang_hoat_dong, ' +
+      "EXISTS (SELECT 1 FROM ca_lam c WHERE c.chi_nhanh_id=b.chi_nhanh_id AND c.trang_thai='DANG_MO') AS co_ca_mo " +
+      'FROM ban b JOIN chi_nhanh cn ON cn.id=b.chi_nhanh_id WHERE b.ma_qr=$1',
+    [maQr.toLowerCase()]
   );
-  res.json(taBan(r.rows[0]));
+  if (!ban) throw banQrKhongHopLe();
+  res.json(ban);
+}
+
+async function banDoiQr(req, res) {
+  const ban = await ghiBan(req, async (client, cu, id) => {
+    const moi = randomBytes(16).toString('hex');
+    if (moi === cu.ma_qr) throw new AppError(409, 'DU_LIEU_DA_TON_TAI', 'Ma QR trung, hay thu lai');
+    const r = await client.query('UPDATE ban SET ma_qr=$2 WHERE id=$1 RETURNING *', [id, moi]);
+    return r.rows[0];
+  });
+  res.json(taBan(ban));
 }
 
 module.exports = { chiNhanhBan, banQrGet, banPatch, banDoiQr };

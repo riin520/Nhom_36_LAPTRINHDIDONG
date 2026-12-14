@@ -128,7 +128,7 @@ describe('API quản trị khuyến mãi với PostgreSQL local', () => {
         await thucHien(fixture);
       } finally {
         if (cacMa.length || cacMaClient.length) {
-          await db.trongGiaoDich(async (client) => {
+          await db.donDepFixture(async (client) => {
             if (cacMaClient.length) {
               await client.query('DELETE FROM don_hang WHERE ma_client = ANY($1::uuid[])', [cacMaClient]);
             }
@@ -244,7 +244,7 @@ describe('API quản trị khuyến mãi với PostgreSQL local', () => {
   });
 
   async function doiPutChoKhoa(pid) {
-    await db.voiClient(async (client) => {
+    await db.voiQuanSat(async (client) => {
       const hetHan = performance.now() + 3000;
       while (performance.now() < hetHan) {
         const { rows: [row] } = await client.query(

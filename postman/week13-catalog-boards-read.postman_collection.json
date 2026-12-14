@@ -1,0 +1,181 @@
+{
+  "info": {
+    "name": "N36 W13 · Thực đơn, bàn và QR · Đọc local",
+    "description": "Collection chỉ GET. Dùng biến tạm cho token và QR trong phiên QA đã xác minh. Kết quả Round 1 lấy từ automated HTTP/PostgreSQL tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const url = pm.variables.replaceIn(pm.request.url.toString());",
+          "if (pm.request.method !== 'GET' || !/^http:\\/\\/127\\.0\\.0\\.1:[1-9][0-9]{0,4}\\/api\\//.test(url)) {",
+          "    pm.execution.skipRequest();",
+          "    throw new Error('Catalog QA collection only reads local endpoints');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "qa_base_url",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_branch_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_table_qr",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Public menu",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{qa_base_url}}/api/menu?chi_nhanh_id={{qa_branch_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 và response đúng dạng', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('chi_nhanh','nhom');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Món quản trị theo chi nhánh",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/mon?chi_nhanh_id={{qa_branch_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 và response đúng dạng', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Danh sách nhóm món",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/nhom-mon"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 và response đúng dạng', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "Danh sách bàn",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/chi-nhanh/{{qa_branch_id}}/ban"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 và response đúng dạng', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "QR bàn",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{qa_base_url}}/api/ban/{{qa_table_qr}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 và response đúng dạng', () => {",
+              "    pm.response.to.have.status(200);",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('id','chi_nhanh_id','ten_ban','dang_dung','dang_hoat_dong','co_ca_mo');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

@@ -1,0 +1,282 @@
+{
+  "info": {
+    "name": "N36 · Round 1 · Ghi fixture đơn hàng",
+    "description": "Mẫu QA cho request đã đăng ký tại fixture adapter. Adapter phải xác minh PostgreSQL 55432 và sở hữu fixture. `qa_registered_request_key` phải thuộc đúng request và chỉ giữ trong environment tạm. Dùng suite opt-in cho lượt chạy tự động có cleanup. Không chạy collection ghi trên app thường hoặc Render.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const target = pm.variables.replaceIn(pm.request.url.toString());",
+          "if (!/^http:\\/\\/127\\.0\\.0\\.1:[1-9][0-9]{0,4}\\/api\\/don-hang(?:\\/|\\?|$)/.test(target)) {",
+          "    pm.execution.skipRequest();",
+          "    throw new Error('Local order QA requires an IPv4 loopback target');",
+          "}",
+          "const runKey = pm.environment.get('qa_registered_request_key');",
+          "const permit = pm.environment.get('qa_fixture_write');",
+          "if (permit !== '1' || !/^[0-9a-f]{32}$/.test(runKey || '')) {",
+          "    pm.execution.skipRequest();",
+          "    throw new Error('A registered request key from the guarded fixture adapter is required');",
+          "}",
+          "pm.request.headers.upsert({ key: 'x-n36-qa', value: runKey });"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "qa_base_url",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_member_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_order_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_member_pending_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_guest_pending_uuid",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "P2 · Bắt đầu pha",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_order_id}}/trang-thai",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trang_thai\": \"DANG_PHA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('id', 'ma_don', 'trang_thai', 'tong_tien_hang', 'tien_giam', 'thanh_tien');",
+              "    pm.expect(Number.isSafeInteger(body.thanh_tien)).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P2 · Hoàn tất",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_order_id}}/trang-thai",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trang_thai\": \"HOAN_TAT\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('id', 'ma_don', 'trang_thai', 'tong_tien_hang', 'tien_giam', 'thanh_tien');",
+              "    pm.expect(Number.isSafeInteger(body.thanh_tien)).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P2 · Đơn terminal trả 409 rồi refresh",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_order_id}}/trang-thai",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trang_thai\": \"HOAN_TAT\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.error.code).to.equal('DON_DA_KET_THUC');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P3 · Thành viên hủy đơn CHO_PHA",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_member_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_member_pending_id}}/trang-thai",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trang_thai\": \"HUY\",\n  \"ly_do_huy\": \"QA fixture\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('id', 'ma_don', 'trang_thai', 'tong_tien_hang', 'tien_giam', 'thanh_tien');",
+              "    pm.expect(Number.isSafeInteger(body.thanh_tien)).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P3 · Guest hủy đơn CHO_PHA",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/ma-client/{{qa_guest_pending_uuid}}/huy",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ly_do_huy\": \"QA fixture\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('id', 'ma_don', 'trang_thai', 'tong_tien_hang', 'tien_giam', 'thanh_tien');",
+              "    pm.expect(Number.isSafeInteger(body.thanh_tien)).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "info": {
+    "name": "N36 · Round 1 · Đọc đơn hàng QA local",
+    "description": "Chỉ GET. Cung cấp base URL loopback và biến tạm trong Postman cho từng vai trò. Dùng đơn và UUID thuộc test cohort. Không lưu lại giá trị biến của phiên.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const target = pm.variables.replaceIn(pm.request.url.toString());",
+          "if (!/^http:\\/\\/127\\.0\\.0\\.1:[1-9][0-9]{0,4}\\/api\\/don-hang(?:\\/|\\?|$)/.test(target)) {",
+          "    pm.execution.skipRequest();",
+          "    throw new Error('Local order QA requires an IPv4 loopback target');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "qa_base_url",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_staff_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_member_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_branch_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_order_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_member_order_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_guest_uuid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "qa_member_uuid",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "P2 · Hàng đợi chi nhánh",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang?chi_nhanh_id={{qa_branch_id}}&trang_thai=CHO_PHA&limit=50&offset=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).to.have.all.keys('don_hang', 'tong', 'limit', 'offset');",
+              "    pm.expect(body.don_hang).to.be.an('array');",
+              "    body.don_hang.forEach(row => pm.expect(row).not.to.have.property('ma_client'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P2 · Chi tiết đơn theo ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_staff_token}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_order_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).not.to.have.property('ma_client');",
+              "    pm.expect(body.chi_tiet).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P3 · Thành viên đọc đơn của mình",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_member_token}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{qa_base_url}}/api/don-hang/{{qa_member_order_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body).not.to.have.property('ma_client');",
+              "    pm.expect(body.chi_tiet).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P3 · Guest theo dõi bằng UUID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{qa_base_url}}/api/don-hang/ma-client/{{qa_guest_uuid}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.ma_client).to.be.a('string');",
+              "    pm.expect(body.chi_tiet).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "P3 · Public lookup che đơn thành viên",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{qa_base_url}}/api/don-hang/ma-client/{{qa_member_uuid}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "pm.test('Order response contract', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.error.code).to.equal('NOT_FOUND');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

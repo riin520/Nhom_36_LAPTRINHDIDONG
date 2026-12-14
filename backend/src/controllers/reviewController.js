@@ -1,46 +1,48 @@
-const { pool } = require('../db');
+const { pool, trongGiaoDich } = require('../db');
 const AppError = require('../utils/AppError');
-const { xacThuc, choPhep } = require('../middleware/auth');
+const { docIdDuong, docSoNguyen, docChuoiNullable } = require('../utils/catalogInput');
 
-function soNhap(value, ten) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : null;
+function docKhachId(req) {
+  const id = req.nguoiDung.id;
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError(403, 'FORBIDDEN', 'Khong the xac minh pham vi truy cap');
+  }
+  return id;
 }
 
 async function docDonHoanTat(donHangId, khachId) {
   const r = await pool.query(
-    `SELECT id, trang_thai, khach_id, thanh_tien FROM don_hang WHERE id=$1`,
+    `SELECT trang_thai, khach_id::text AS khach_id FROM don_hang WHERE id=$1`,
     [donHangId]
   );
   const don = r.rows[0];
   if (!don) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
-  if (Number(don.khach_id) !== Number(khachId)) {
+  if (don.khach_id !== String(khachId)) {
     throw new AppError(403, 'FORBIDDEN', 'Khong duoc danh gia don khach khac');
   }
   if (don.trang_thai !== 'HOAN_TAT') {
     throw new AppError(400, 'DON_CHUA_HOAN_TAT', 'Danh gia chi cho don HOAN_TAT');
   }
-  return don;
 }
 
 function kiemTraNhanXet(value) {
-  if (value === undefined || value === null || value.trim() === '') return null;
-  if (typeof value !== 'string' || value.trim().length > 500) {
+  const text = docChuoiNullable(value ?? null, 'nhan_xet');
+  const nhanXet = text?.trim();
+  if (!nhanXet) return null;
+  if ([...nhanXet].length > 500) {
     throw new AppError(400, 'VALIDATION', 'nhan_xet phai chuoi <= 500 ky tu');
   }
-  return value.trim();
+  return nhanXet;
 }
 
 async function danhGia(req, res) {
   const body = req.body || {};
-  const donHangId = soNhap(body.don_hang_id, 'don_hang_id');
-  const monId = soNhap(body.mon_id, 'mon_id');
-  const soSao = Number(body.so_sao);
-  const khachId = req.nguoiDung.id;
+  const donHangId = docIdDuong(body.don_hang_id, 'don_hang_id', true);
+  const monId = docIdDuong(body.mon_id, 'mon_id', true);
+  const soSao = docSoNguyen(body.so_sao, 'so_sao');
+  const khachId = docKhachId(req);
 
-  if (!donHangId) throw new AppError(400, 'VALIDATION', 'don_hang_id khong hop le');
-  if (!monId) throw new AppError(400, 'VALIDATION', 'mon_id khong hop le');
-  if (!Number.isInteger(soSao) || soSao < 1 || soSao > 5) {
+  if (soSao < 1 || soSao > 5) {
     throw new AppError(400, 'VALIDATION', 'so_sao phai la 1..5');
   }
   const nhanXet = kiemTraNhanXet(body.nhan_xet);
@@ -55,20 +57,23 @@ async function danhGia(req, res) {
     throw new AppError(400, 'MON_KHONG_IN_DON', 'Mon khong thuoc don hang nay');
   }
 
-  const dupR = await pool.query(
-    `SELECT id FROM danh_gia WHERE don_hang_id=$1 AND mon_id=$2`,
-    [donHangId, monId]
-  );
-  if (dupR.rows.length > 0) {
-    throw new AppError(409, 'DA_DANH_GIA', 'Mon nay da danh gia');
+  try {
+    const { rows: [review] } = await pool.query(
+      `INSERT INTO danh_gia (don_hang_id, khach_id, mon_id, so_sao, nhan_xet)
+       VALUES ($1,$2,$3,$4,$5)
+       RETURNING id, so_sao, nhan_xet`,
+      [donHangId, khachId, monId, soSao, nhanXet]
+    );
+    res.status(201).json({
+      id: review.id, don_hang_id: donHangId, mon_id: monId,
+      so_sao: review.so_sao, nhan_xet: review.nhan_xet,
+    });
+  } catch (error) {
+    if (error.code === '23505' && error.constraint === 'uq_danh_gia_mot_lan') {
+      throw new AppError(409, 'DA_DANH_GIA', 'Mon nay da danh gia');
+    }
+    throw error;
   }
-
-  const r = await pool.query(
-    `INSERT INTO danh_gia (don_hang_id, khach_id, mon_id, so_sao, nhan_xet)
-     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-    [donHangId, khachId, monId, soSao, nhanXet]
-  );
-  res.status(201).json({ id: r.rows[0].id, don_hang_id: donHangId, mon_id: monId, so_sao: r.rows[0].so_sao, nhan_xet: r.rows[0].nhan_xet });
 }
 
 async function layDiemTbMon(monIds) {
@@ -94,8 +99,7 @@ async function diemTbMonFromChoices(monIds) {
 }
 
 async function layDiemTb(req, res) {
-  const id = soNhap(req.params.id, 'id');
-  if (!id) throw new AppError(400, 'VALIDATION', 'id mon khong hop le');
+  const id = docIdDuong(req.params.id, 'id mon');
   const r = await pool.query(`SELECT id FROM mon WHERE id=$1`, [id]);
   if (r.rows.length === 0) throw new AppError(404, 'NOT_FOUND', 'Mon khong ton tai');
   const map = await layDiemTbMon([id]);
@@ -108,28 +112,28 @@ async function lichSuDon(req, res) {
     `SELECT id, ma_don, trang_thai, thanh_tien, tao_luc FROM don_hang
       WHERE khach_id=$1
       ORDER BY tao_luc DESC, id DESC LIMIT 50`,
-    [req.nguoiDung.id]
+    [docKhachId(req)]
   );
   res.json({ don_hang: donR.rows });
 }
 
 async function diemCuaKhach(req, res) {
-  const r = await pool.query(
-    `SELECT id, diem_tich_luy FROM nguoi_dung WHERE id=$1`,
-    [req.nguoiDung.id]
-  );
-  const u = r.rows[0];
-  if (!u) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay tai khoan');
-  const lsR = await pool.query(
-    `SELECT id, khach_id, don_hang_id, thay_doi, ly_do, tao_luc FROM lich_su_diem
-      WHERE khach_id=$1 ORDER BY tao_luc DESC LIMIT 50`,
-    [req.nguoiDung.id]
-  );
-  res.json({
-    id: u.id,
-    diem_tich_luy: Number(u.diem_tich_luy),
-    lich_su_diem: lsR.rows,
+  const khachId = docKhachId(req);
+  const ketQua = await trongGiaoDich(async client => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    const { rows: [u] } = await client.query(
+      `SELECT id, diem_tich_luy FROM nguoi_dung WHERE id=$1`,
+      [khachId]
+    );
+    if (!u) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay tai khoan');
+    const { rows } = await client.query(
+      `SELECT id, khach_id, don_hang_id, thay_doi, ly_do, tao_luc FROM lich_su_diem
+        WHERE khach_id=$1 ORDER BY tao_luc DESC LIMIT 50`,
+      [khachId]
+    );
+    return { id: u.id, diem_tich_luy: Number(u.diem_tich_luy), lich_su_diem: rows };
   });
+  res.json(ketQua);
 }
 
 module.exports = { danhGia, layDiemTbMon, layDiemTb, lichSuDon, diemCuaKhach };
