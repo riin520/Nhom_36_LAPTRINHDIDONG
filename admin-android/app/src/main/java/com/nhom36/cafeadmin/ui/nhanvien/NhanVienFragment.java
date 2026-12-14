@@ -1,7 +1,5 @@
 package com.nhom36.cafeadmin.ui.nhanvien;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Bundle;
 import android.text.Editable;
@@ -14,34 +12,29 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.AdminModels.NhanVien;
 import com.nhom36.cafeadmin.api.ApiClient;
+import com.nhom36.cafeadmin.api.JsonBodies;
+import java.nio.charset.StandardCharsets;
 import com.nhom36.cafeadmin.ui.AdminUi;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
 import com.nhom36.cafeadmin.ui.common.BranchRepo;
 import com.nhom36.cafeadmin.ui.common.ChipBar;
-import com.nhom36.cafeadmin.ui.common.Fmt;
 import com.nhom36.cafeadmin.ui.common.FormDialog;
 import com.nhom36.cafeadmin.ui.common.Net;
 import com.nhom36.cafeadmin.ui.common.ScreenFragment;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Quan ly nhan vien (chi CHU_CHUOI): them, sua, khoa / mo khoa, dat lai mat khau.
- * Mat khau tam do server sinh ra chi hien MOT LAN sau khi dat lai.
- */
+/** Quản trị tài khoản quản lý chi nhánh. */
 public class NhanVienFragment extends ScreenFragment {
 
-    private static final String[] LOC_NHAN = {"Tất cả", "Quản lý", "Chủ chuỗi", "Đã khóa"};
+    private static final String[] LOC_NHAN = {"Tất cả", "Đang hoạt động", "Đã khóa"};
 
     public static NhanVienFragment newInstance() {
         return voiChiNhanh(new NhanVienFragment(), null);
@@ -133,6 +126,11 @@ public class NhanVienFragment extends ScreenFragment {
                 if (b != null) dsNv.addAll(b);
                 showContent();
                 ve();
+                String form = pendingForm();
+                if ("employee-create".equals(form)) hoiThem();
+                else if (form != null) for (NhanVien employee : dsNv) {
+                    if (form.equals("employee-edit:" + employee.id)) { hoiSua(employee); break; }
+                }
             }
             @Override protected void loi(ApiErrors.Err e) {
                 showError(e.message);
@@ -166,9 +164,8 @@ public class NhanVienFragment extends ScreenFragment {
         String k = tuKhoa.toLowerCase(Locale.ROOT);
         int dem = 0;
         for (NhanVien n : dsNv) {
-            if (loc == 1 && !"QUAN_LY".equals(n.vaiTro)) continue;
-            if (loc == 2 && !"CHU_CHUOI".equals(n.vaiTro)) continue;
-            if (loc == 3 && !n.biKhoa) continue;
+            if (loc == 1 && n.biKhoa) continue;
+            if (loc == 2 && !n.biKhoa) continue;
             if (!k.isEmpty()) {
                 String ten = n.hoTen == null ? "" : n.hoTen.toLowerCase(Locale.ROOT);
                 String sdt = n.sdt == null ? "" : n.sdt;
@@ -191,22 +188,12 @@ public class NhanVienFragment extends ScreenFragment {
 
         LinearLayout h = AdminUi.row(c);
         h.addView(AdminUi.text(c, n.hoTen, 17, true, AdminUi.TEXT), AdminUi.chiaDeu());
-        boolean cc = "CHU_CHUOI".equals(n.vaiTro);
-        h.addView(AdminUi.badge(c, cc ? "Chủ chuỗi" : "Quản lý", cc ? AdminUi.PRIMARY : AdminUi.INFO));
+        h.addView(AdminUi.badge(c, "Quản lý", AdminUi.INFO));
         the.addView(h);
         the.addView(AdminUi.muted(c, n.sdt + (n.email == null || n.email.isEmpty() ? "" : "  •  " + n.email)));
-        the.addView(AdminUi.muted(c, cc ? "Toàn chuỗi"
-                : (n.chiNhanhTen != null ? n.chiNhanhTen : BranchRepo.ten(n.chiNhanhId))));
-        String ca = n.soCaDaLam + " ca đã làm" + (n.caGanNhat == null ? "" : "  •  gần nhất " + Fmt.ngay(n.caGanNhat));
-        the.addView(AdminUi.muted(c, ca));
-
-        if (n.biKhoa || n.dangCoCaMo) {
-            LinearLayout nhan = AdminUi.row(c);
-            nhan.setPadding(0, AdminUi.dp(c, 6), 0, 0);
-            if (n.biKhoa) nhan.addView(AdminUi.badge(c, "Đã khóa", AdminUi.ERROR));
-            if (n.dangCoCaMo) nhan.addView(AdminUi.badge(c, "Đang có ca mở", AdminUi.OK), AdminUi.lechTrai(c, 8));
-            the.addView(nhan);
-        }
+        the.addView(AdminUi.muted(c, n.chiNhanhTen != null ? n.chiNhanhTen : BranchRepo.ten(n.chiNhanhId)));
+        if (n.soCaDaLam != null) the.addView(AdminUi.muted(c, n.soCaDaLam + " ca đã làm"));
+        if (n.biKhoa) the.addView(AdminUi.badge(c, "Đã khóa", AdminUi.ERROR));
         AdminUi.gap(c, the, 8);
 
         LinearLayout a = AdminUi.row(c);
@@ -226,12 +213,6 @@ public class NhanVienFragment extends ScreenFragment {
         });
         khoa.setEnabled(!ban);
         a.addView(khoa, AdminUi.lechTrai(c, 8));
-        Button mk = AdminUi.button(c, "Đặt lại mật khẩu", AdminUi.NUT_VIEN);
-        mk.setOnClickListener(v -> AdminUi.confirm(c, "Đặt lại mật khẩu của " + n.hoTen + "?",
-                "Hệ thống tạo mật khẩu tạm và chỉ hiện đúng một lần. Mật khẩu cũ không dùng được nữa.",
-                "Đặt lại", false, () -> datLaiMatKhau(n)));
-        mk.setEnabled(!ban);
-        a.addView(mk, AdminUi.lechTrai(c, 8));
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(a);
@@ -252,105 +233,73 @@ public class NhanVienFragment extends ScreenFragment {
             }
             @Override protected void loi(ApiErrors.Err e) {
                 dangLam.remove(Long.valueOf(n.id));
-                toast(e.message);
-                ve();
+                toast(e.http == 0 || e.http >= 500
+                        ? "Chưa xác định kết quả. Đang tải lại danh sách nhân viên." : e.message);
+                taiLai();
             }
         });
     }
 
-    private void datLaiMatKhau(final NhanVien n) {
-        dangLam.add(n.id);
-        ve();
-        run(ApiClient.service().nhanVienDatLaiMatKhau(n.id, new AdminModels.DatLaiMatKhauRequest()),
-            new Net<AdminModels.DatLaiMatKhauResponse>(this) {
-                @Override protected void ok(AdminModels.DatLaiMatKhauResponse r) {
-                    dangLam.remove(Long.valueOf(n.id));
-                    ve();
-                    hienMatKhauTam(n, r == null ? null : r.matKhauTam);
-                }
-                @Override protected void loi(ApiErrors.Err e) {
-                    dangLam.remove(Long.valueOf(n.id));
-                    toast(e.message);
-                    ve();
-                }
-            });
+    static List<AdminModels.ChiNhanh> activeBranches(List<AdminModels.ChiNhanh> scope) {
+        List<AdminModels.ChiNhanh> branches = new ArrayList<>();
+        for (AdminModels.ChiNhanh branch : scope) {
+            if (branch.dangHoatDong) branches.add(branch);
+        }
+        return branches;
     }
 
-    private void hienMatKhauTam(final NhanVien n, final String mk) {
-        Context c = requireContext();
-        LinearLayout nd = new LinearLayout(c);
-        nd.setOrientation(LinearLayout.VERTICAL);
-        nd.setPadding(AdminUi.dp(c, 20), AdminUi.dp(c, 12), AdminUi.dp(c, 20), 0);
-        nd.addView(AdminUi.muted(c, "Mật khẩu tạm của " + n.hoTen + " (SĐT " + n.sdt + "):"));
-        TextView v = AdminUi.text(c, mk == null ? "(không có)" : mk, 26, true, AdminUi.TEXT);
-        v.setTextIsSelectable(true);
-        v.setPadding(0, AdminUi.dp(c, 8), 0, AdminUi.dp(c, 8));
-        nd.addView(v);
-        nd.addView(AdminUi.text(c, "Mật khẩu chỉ hiện MỘT LẦN. Hãy gửi cho nhân viên qua kênh riêng và nhắc đổi sau khi đăng nhập.",
-                13, false, AdminUi.WARN));
-        new AlertDialog.Builder(c)
-                .setTitle("Đã đặt lại mật khẩu")
-                .setView(nd)
-                .setCancelable(false)
-                .setNeutralButton("Sao chép", null)
-                .setPositiveButton("Đã ghi lại", null)
-                .show()
-                .getButton(AlertDialog.BUTTON_NEUTRAL)
-                .setOnClickListener(x -> {
-                    ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null && mk != null) {
-                        cm.setPrimaryClip(ClipData.newPlainText("mat_khau_tam", mk));
-                        toast("Đã sao chép mật khẩu tạm");
-                    }
-                });
-    }
-
-    private static int viTriChiNhanh(List<AdminModels.ChiNhanh> cn, Integer id) {
-        for (int i = 0; i < cn.size(); i++) if (id != null && cn.get(i).id == id) return i;
-        return 0;
-    }
-
-    private static List<String> tenChiNhanh(List<AdminModels.ChiNhanh> cn) {
-        List<String> r = new ArrayList<>();
-        for (AdminModels.ChiNhanh c : cn) r.add(c.ten);
-        if (r.isEmpty()) r.add("(chưa tải được danh sách chi nhánh)");
-        return r;
+    private static FormDialog.IdChoice branchChoice(FormDialog form, List<AdminModels.ChiNhanh> branches,
+                                                     String noChangeLabel) {
+        List<String> names = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
+        names.add(noChangeLabel);
+        ids.add(null);
+        for (AdminModels.ChiNhanh branch : branches) {
+            names.add(branch.ten);
+            ids.add(branch.id);
+        }
+        return form.addIdChoice("Chi nhánh", names, ids);
     }
 
     private void hoiThem() {
+        BranchRepo.refresh(this, (branches, err) -> {
+            if (err != null) toast(err.message);
+            else moThem(activeBranches(branches));
+        });
+    }
+
+    private void moThem(List<AdminModels.ChiNhanh> cn) {
         final Context c = requireContext();
-        final List<AdminModels.ChiNhanh> cn = BranchRepo.cached();
         final FormDialog f = new FormDialog(c, "Thêm nhân viên", "Thêm");
         final EditText ten = f.addText("Họ tên", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "");
         final EditText sdt = f.addText("Số điện thoại (dùng để đăng nhập)", "", InputType.TYPE_CLASS_PHONE, "09xxxxxxxx");
-        final EditText mk = f.addText("Mật khẩu (6-72 ký tự)", "", InputType.TYPE_CLASS_TEXT, "");
+        final EditText mk = f.addText("Mật khẩu (ít nhất 6 ký tự, tối đa 72 byte)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
         final EditText email = f.addText("Email (không bắt buộc)", "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_CLASS_TEXT, "");
-        final Spinner vt = f.addChon("Vai trò", Arrays.asList("Quản lý chi nhánh", "Chủ chuỗi"), 0);
-        final Spinner chiNhanh = f.addChon("Chi nhánh (chỉ áp dụng cho Quản lý)", tenChiNhanh(cn), 0);
-        f.show(dlg -> {
+        final FormDialog.IdChoice chiNhanh = branchChoice(f, cn, "Chọn chi nhánh đang hoạt động");
+        showDraftForm("employee-create", f, dlg -> {
             String hoTen = ten.getText().toString().trim();
             String so = sdt.getText().toString().trim();
             String pass = mk.getText().toString();
             String mail = email.getText().toString().trim();
-            boolean quanLy = vt.getSelectedItemPosition() == 0;
-            if (hoTen.isEmpty()) {
-                ten.setError("Nhập họ tên");
+            if (hoTen.isEmpty() || hoTen.length() > 100) {
+                ten.setError("Nhập họ tên từ 1 đến 100 ký tự");
                 return;
             }
             if (!so.matches("0[0-9]{9,10}")) {
                 sdt.setError("Số điện thoại gồm 10-11 chữ số, bắt đầu bằng 0");
                 return;
             }
-            if (pass.length() < 6 || pass.length() > 72) {
-                mk.setError("Mật khẩu từ 6 đến 72 ký tự");
+            if (pass.length() < 6 || pass.getBytes(StandardCharsets.UTF_8).length > 72) {
+                mk.setError("Mật khẩu ít nhất 6 ký tự và tối đa 72 byte UTF-8");
                 return;
             }
-            if (!mail.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) {
+            if (!mail.isEmpty() && (mail.length() > 120 || !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches())) {
                 email.setError("Email không hợp lệ");
                 return;
             }
-            if (quanLy && cn.isEmpty()) {
-                dlg.hienLoi("Chưa tải được danh sách chi nhánh. Đóng form và thử lại.");
+            Integer selected = chiNhanh.get();
+            if (selected == null) {
+                dlg.hienLoi("Cần chọn chi nhánh đang hoạt động.");
                 return;
             }
             AdminModels.NhanVienTaoRequest rq = new AdminModels.NhanVienTaoRequest();
@@ -358,8 +307,7 @@ public class NhanVienFragment extends ScreenFragment {
             rq.sdt = so;
             rq.matKhau = pass;
             rq.email = mail.isEmpty() ? null : mail;
-            rq.vaiTro = quanLy ? "QUAN_LY" : "CHU_CHUOI";
-            rq.chiNhanhId = quanLy ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
+            rq.chiNhanhId = selected;
             dlg.setBusy(true);
             run(ApiClient.service().nhanVienCreate(rq), new Net<NhanVien>(this) {
                 @Override protected void ok(NhanVien r) {
@@ -368,55 +316,61 @@ public class NhanVienFragment extends ScreenFragment {
                     taiLaiYenLang();
                 }
                 @Override protected void loi(ApiErrors.Err e) {
-                    dlg.setBusy(false);
-                    dlg.hienLoi(e.message);
+                    dlg.mutationError(e, NhanVienFragment.this::taiLai);
                 }
             });
         });
     }
 
     private void hoiSua(final NhanVien n) {
+        BranchRepo.refresh(this, (branches, err) -> {
+            if (err != null) toast(err.message);
+            else moSua(n, branches);
+        });
+    }
+
+    private void moSua(final NhanVien n, List<AdminModels.ChiNhanh> branches) {
         final Context c = requireContext();
-        final List<AdminModels.ChiNhanh> cn = BranchRepo.cached();
         final FormDialog f = new FormDialog(c, "Sửa " + n.hoTen, "Lưu");
         final EditText ten = f.addText("Họ tên", n.hoTen, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "");
+        final EditText sdt = f.addText("Số điện thoại", n.sdt, InputType.TYPE_CLASS_PHONE, "09xxxxxxxx");
         final EditText email = f.addText("Email (để trống = xóa email)", n.email == null ? "" : n.email,
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_CLASS_TEXT, "");
-        final Spinner vt = f.addChon("Vai trò", Arrays.asList("Quản lý chi nhánh", "Chủ chuỗi"),
-                "CHU_CHUOI".equals(n.vaiTro) ? 1 : 0);
-        final Spinner chiNhanh = f.addChon("Chi nhánh (chỉ áp dụng cho Quản lý)", tenChiNhanh(cn), viTriChiNhanh(cn, n.chiNhanhId));
-        f.addGhiChu("Không đổi được vai trò/chi nhánh khi nhân viên đang có ca mở. Số điện thoại không đổi được.");
-        f.show(dlg -> {
+        List<AdminModels.ChiNhanh> destinations = activeBranches(branches);
+        destinations.removeIf(branch -> n.chiNhanhId != null && branch.id == n.chiNhanhId);
+        String current = "Giữ nguyên chi nhánh" + (n.chiNhanhId == null ? "" : " #" + n.chiNhanhId);
+        for (AdminModels.ChiNhanh branch : branches) {
+            if (n.chiNhanhId != null && branch.id == n.chiNhanhId) {
+                current = "Giữ nguyên " + branch.ten + (branch.dangHoatDong ? "" : " (tạm nghỉ)");
+                break;
+            }
+        }
+        final FormDialog.IdChoice chiNhanh = branchChoice(f, destinations, current);
+        f.addGhiChu("Chọn chi nhánh khác để điều chuyển. Cần chốt ca đang mở trước khi điều chuyển.");
+        showDraftForm("employee-edit:" + n.id, f, dlg -> {
             String hoTen = ten.getText().toString().trim();
             String mail = email.getText().toString().trim();
-            boolean quanLy = vt.getSelectedItemPosition() == 0;
-            if (hoTen.isEmpty()) {
-                ten.setError("Nhập họ tên");
+            if (hoTen.isEmpty() || hoTen.length() > 100) {
+                ten.setError("Nhập họ tên từ 1 đến 100 ký tự");
                 return;
             }
-            if (!mail.isEmpty() && !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) {
+            if (!mail.isEmpty() && (mail.length() > 120 || !android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches())) {
                 email.setError("Email không hợp lệ");
                 return;
             }
-            if (quanLy && cn.isEmpty()) {
-                dlg.hienLoi("Chưa tải được danh sách chi nhánh. Đóng form và thử lại.");
-                return;
-            }
-            AdminModels.NhanVienSuaRequest rq = new AdminModels.NhanVienSuaRequest();
-            rq.hoTen = hoTen;
-            rq.email = mail; // chuoi rong = xoa email
-            rq.vaiTro = quanLy ? "QUAN_LY" : "CHU_CHUOI";
-            rq.chiNhanhId = quanLy ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
+            String so = sdt.getText().toString().trim();
+            if (!so.matches("0[0-9]{9,10}")) { sdt.setError("Số điện thoại không hợp lệ"); return; }
             dlg.setBusy(true);
-            run(ApiClient.service().nhanVienUpdate(n.id, rq), new Net<NhanVien>(this) {
+            run(ApiClient.service().nhanVienUpdate(n.id,
+                    JsonBodies.employeeUpdate(hoTen, so, mail.isEmpty() ? null : mail, chiNhanh.get())),
+                    new Net<NhanVien>(this) {
                 @Override protected void ok(NhanVien r) {
                     dlg.dismiss();
                     toast("Đã lưu " + r.hoTen);
                     taiLaiYenLang();
                 }
                 @Override protected void loi(ApiErrors.Err e) {
-                    dlg.setBusy(false);
-                    dlg.hienLoi(e.message);
+                    dlg.mutationError(e, NhanVienFragment.this::taiLai);
                 }
             });
         });

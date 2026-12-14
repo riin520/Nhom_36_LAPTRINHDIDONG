@@ -1,12 +1,12 @@
 package com.nhom36.cafeadmin.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -20,7 +20,10 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.nhom36.cafeadmin.Log;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import retrofit2.Call;
+import com.nhom36.cafeadmin.MainActivity;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
@@ -40,12 +43,14 @@ import java.util.Set;
 
 /**
  * Man hinh Don hang (pha che): xem don theo trang thai, bat dau pha / hoan tat / huy (bat buoc ly do),
- * tu cap nhat moi 8 giay va keu "bip" khi co don CHO_PHA moi.
+ * tu cap nhat moi 3 giay va keu "bip" khi co don CHO_PHA moi.
  */
 public class OrderFragment extends ScreenFragment {
 
-    private static final long CHU_KY_POLL_MS = 8000L;
+    private static final long CHU_KY_POLL_MS = 3000L;
     private static final int LIMIT = 50;
+    private static final int SERVER_LIMIT = 200;
+    private static final long EMPTY_SCOPE_CHECK_MS = 15_000L;
     private static final String[] LOC_NHAN = {"Cần xử lý", "Hoàn tất", "Đã hủy", "Tất cả"};
     private static final String[] NGAY_NHAN = {"Hôm nay", "7 ngày", "Tất cả"};
     private static final String[] LY_DO_MAU = {
@@ -65,8 +70,19 @@ public class OrderFragment extends ScreenFragment {
     private final List<AdminModels.DonHang> dsDon = new ArrayList<>();
     private int tong;
     private final Set<Long> dangXuLy = new HashSet<>();
-    private Set<Long> choDaBiet = new HashSet<>();
-    private boolean daKhoiTaoCho;
+    private final PendingOrderAlerts alerts = new PendingOrderAlerts();
+    private final List<Call<?>> listCalls = new ArrayList<>();
+    private Call<AdminModels.DonHangList> alertCall;
+    private Call<AdminModels.DonHang> detailCall;
+    private androidx.appcompat.app.AlertDialog detailLoading;
+    private boolean listLoading;
+    private boolean hasContent;
+    private boolean readbackRequired;
+    private boolean backlogTruncated;
+    private long nextEmptyScopeCheck;
+    private ToneGenerator tone;
+    private final Runnable releaseTone = this::huyAmBao;
+    private int pageOffset;
     private int lanTai; // tang moi lan tai, bo qua ket qua cu
 
     // ---- view
@@ -74,17 +90,20 @@ public class OrderFragment extends ScreenFragment {
     private TextView tvCanhBao;
     private ChipBar locBar;
     private ChipBar ngayBar;
-    private LinearLayout ds;
-    private ScrollView cuon;
+    private RecyclerView ds;
+    private OrderAdapter adapter;
+    private TextView empty;
     private Button nutTaiThem;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
-            if (!isAdded() || getView() == null) return;
-            taiDanhSach(true, false);
-            if (loc != 0) kiemTraDonMoiRieng();
+            if (!isResumed() || !isCurrentScreen()) return;
+            if (!listLoading && alertCall == null && dangXuLy.isEmpty()) {
+                if (loc == 0 || dsDon.size() <= SERVER_LIMIT || readbackRequired) taiDanhSach(true, !hasContent);
+                else kiemTraDonMoiRieng();
+            }
             handler.postDelayed(this, CHU_KY_POLL_MS);
         }
     };
@@ -96,6 +115,9 @@ public class OrderFragment extends ScreenFragment {
             loc = saved.getInt("loc", 0);
             ngay = saved.getInt("ngay", 0);
             tuKhoa = saved.getString("tuKhoa", "");
+            if (chiNhanhId != null && saved.getInt("seenBranch", -1) == chiNhanhId) {
+                alerts.restore(saved.getLongArray("seenOrders"));
+            }
         }
     }
 
@@ -105,30 +127,38 @@ public class OrderFragment extends ScreenFragment {
         out.putInt("loc", loc);
         out.putInt("ngay", ngay);
         out.putString("tuKhoa", tuKhoa);
+        if (chiNhanhId != null) out.putInt("seenBranch", chiNhanhId);
+        out.putLongArray("seenOrders", alerts.snapshot());
     }
 
     @Override
     public void onResume() {
         super.onResume();
         handler.removeCallbacks(poll);
-        handler.postDelayed(poll, CHU_KY_POLL_MS);
+        handler.post(poll);
     }
 
     @Override
     public void onPause() {
         handler.removeCallbacks(poll);
+        huyTaiDanhSach();
+        huyChiTiet();
+        huyAmBao();
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
         handler.removeCallbacksAndMessages(null);
+        huyAmBao();
+        hasContent = false;
         tvTongKet = null;
         tvCanhBao = null;
         locBar = null;
         ngayBar = null;
         ds = null;
-        cuon = null;
+        adapter = null;
+        empty = null;
         nutTaiThem = null;
         super.onDestroyView();
     }
@@ -148,14 +178,14 @@ public class OrderFragment extends ScreenFragment {
         locBar = new ChipBar(c, LOC_NHAN, loc, i -> {
             loc = i;
             capNhatHienNgay();
-            taiDanhSach(false, false);
+            taiLai();
         });
         goc.addView(locBar.view());
         AdminUi.gap(c, goc, 6);
 
         ngayBar = new ChipBar(c, NGAY_NHAN, ngay, i -> {
             ngay = i;
-            taiDanhSach(false, false);
+            taiLai();
         });
         goc.addView(ngayBar.view());
         capNhatHienNgay();
@@ -179,12 +209,18 @@ public class OrderFragment extends ScreenFragment {
         goc.addView(tvCanhBao);
         AdminUi.gap(c, goc, 6);
 
-        cuon = new ScrollView(c);
-        ds = new LinearLayout(c);
-        ds.setOrientation(LinearLayout.VERTICAL);
-        ds.setPadding(0, 0, 0, AdminUi.dp(c, 24));
-        cuon.addView(ds);
-        goc.addView(cuon, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        empty = AdminUi.muted(c, "");
+        empty.setGravity(android.view.Gravity.CENTER);
+        goc.addView(empty);
+        ds = new RecyclerView(c);
+        ds.setLayoutManager(new LinearLayoutManager(c));
+        adapter = new OrderAdapter(this::taoThe);
+        ds.setAdapter(adapter);
+        goc.addView(ds, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        nutTaiThem = AdminUi.button(c, "Tải thêm", AdminUi.NUT_VIEN);
+        nutTaiThem.setOnClickListener(v -> taiThem());
+        nutTaiThem.setVisibility(View.GONE);
+        goc.addView(nutTaiThem);
         return goc;
     }
 
@@ -196,7 +232,35 @@ public class OrderFragment extends ScreenFragment {
 
     @Override
     protected void load() {
+        huyTaiDanhSach();
+        huyChiTiet();
+        dsDon.clear();
+        pageOffset = 0;
+        tong = 0;
+        hasContent = false;
         taiDanhSach(false, true);
+    }
+
+    private void huyTaiDanhSach() {
+        ++lanTai;
+        for (Call<?> call : listCalls) call.cancel();
+        listCalls.clear();
+        listLoading = false;
+        huyKiemTraDonMoi();
+    }
+
+    private void huyKiemTraDonMoi() {
+        if (alertCall != null) alertCall.cancel();
+        alertCall = null;
+    }
+
+    private <T> void tai(Call<T> call, Net<T> callback) {
+        listCalls.add(run(call, callback));
+    }
+
+    private void xongDanhSach() {
+        listCalls.clear();
+        listLoading = false;
     }
 
     /**
@@ -204,6 +268,8 @@ public class OrderFragment extends ScreenFragment {
      * @param lanDau   true = lan tai dau/thu lai: dong vong xoay toan man hinh khi xong
      */
     private void taiDanhSach(final boolean yenLang, final boolean lanDau) {
+        if (listLoading || alertCall != null || chiNhanhId == null || !isCurrentScreen()) return;
+        listLoading = true;
         final int lan = ++lanTai;
         final Integer cn = chiNhanhId;
         if (loc == 0) {
@@ -213,14 +279,15 @@ public class OrderFragment extends ScreenFragment {
             final boolean[] loi = {false};
             final ApiErrors.Err[] loiDau = {null};
             final List<AdminModels.DonHang> cho = new ArrayList<>();
+            final boolean[] truncated = {false};
             for (final String tt : new String[] {"CHO_PHA", "DANG_PHA"}) {
-                run(ApiClient.service().donHangs(cn, tt, null, null, 100, 0, 1),
+                tai(ApiClient.service().donHangs(cn, tt, null, null, SERVER_LIMIT, 0),
                     new Net<AdminModels.DonHangList>(this) {
                         @Override protected void ok(AdminModels.DonHangList b) {
-                            if (b != null && b.donHang != null) {
-                                gop.addAll(b.donHang);
-                                if ("CHO_PHA".equals(tt)) cho.addAll(b.donHang);
-                            }
+                            if (lan != lanTai || !nhanDanhSach(b)) return;
+                            gop.addAll(b.donHang);
+                            truncated[0] |= b.tong > b.donHang.size();
+                            if ("CHO_PHA".equals(tt)) cho.addAll(b.donHang);
                             xongMot();
                         }
                         @Override protected void loi(ApiErrors.Err e) {
@@ -231,6 +298,7 @@ public class OrderFragment extends ScreenFragment {
                         private void xongMot() {
                             if (--conLai[0] > 0) return;
                             if (lan != lanTai) return;
+                            xongDanhSach();
                             if (loi[0]) {
                                 baoLoiTai(loiDau[0], yenLang, lanDau);
                                 return;
@@ -243,10 +311,12 @@ public class OrderFragment extends ScreenFragment {
                                 }
                             });
                             dsDon.clear();
-                            dsDon.addAll(gop);
-                            tong = gop.size();
+                            Set<Long> ids = new HashSet<>();
+                            for (AdminModels.DonHang d : gop) if (ids.add(d.id)) dsDon.add(d);
+                            tong = dsDon.size();
+                            backlogTruncated = truncated[0];
                             kiemTraDonMoi(cho);
-                            tai_xong(lanDau);
+                            tai_xong();
                         }
                     });
             }
@@ -263,23 +333,66 @@ public class OrderFragment extends ScreenFragment {
             tu = Fmt.lui(6);
             den = Fmt.homNay();
         }
-        run(ApiClient.service().donHangs(cn, tt, tu, den, LIMIT, 0, 1),
+        int requestedLimit = yenLang ? Math.min(SERVER_LIMIT, Math.max(LIMIT, dsDon.size())) : LIMIT;
+        tai(ApiClient.service().donHangs(cn, tt, tu, den, requestedLimit, 0),
             new Net<AdminModels.DonHangList>(this) {
                 @Override protected void ok(AdminModels.DonHangList b) {
-                    if (lan != lanTai) return;
+                    if (lan != lanTai || !nhanDanhSach(b)) return;
+                    xongDanhSach();
                     dsDon.clear();
-                    if (b != null && b.donHang != null) dsDon.addAll(b.donHang);
-                    tong = b == null ? dsDon.size() : b.tong;
-                    tai_xong(lanDau);
+                    dsDon.addAll(b.donHang);
+                    pageOffset = dsDon.size();
+                    tong = b.tong;
+                    tai_xong();
+                    kiemTraDonMoiRieng();
                 }
                 @Override protected void loi(ApiErrors.Err e) {
                     if (lan != lanTai) return;
+                    xongDanhSach();
                     baoLoiTai(e, yenLang, lanDau);
+                    kiemTraDonMoiRieng();
                 }
             });
     }
 
+    private boolean nhanDanhSach(AdminModels.DonHangList page) {
+        if (page == null || page.donHang == null) {
+            huyTaiDanhSach();
+            hasContent = false;
+            showError("Danh sách đơn trả về không hợp lệ.");
+            return false;
+        }
+        if (!page.matchesBranch(chiNhanhId)) {
+            doiChieuLaiPhamVi();
+            return false;
+        }
+        // Một trang rỗng không mang ID chi nhánh. Làm mới ngữ cảnh định kỳ khi không có hàng.
+        if (laQuanLy() && page.donHang.isEmpty() && SystemClock.elapsedRealtime() >= nextEmptyScopeCheck) {
+            nextEmptyScopeCheck = SystemClock.elapsedRealtime() + EMPTY_SCOPE_CHECK_MS;
+            taiPhamVi();
+        }
+        return true;
+    }
+
+    private void doiChieuLaiPhamVi() {
+        huyTaiDanhSach();
+        huyChiTiet();
+        huyAmBao();
+        dsDon.clear();
+        hasContent = false;
+        showError("Phạm vi danh sách đơn không còn khớp. Đang xác minh chi nhánh.");
+        taiPhamVi();
+    }
+
+    private void taiPhamVi() {
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).taiPhamVi();
+    }
+
     private void taiThem() {
+        if (!isCurrentScreen() || listLoading || pageOffset >= tong) return;
+        huyKiemTraDonMoi();
+        listLoading = true;
+        nutTaiThem.setEnabled(false);
         final int lan = ++lanTai;
         String tt = loc == 1 ? "HOAN_TAT" : loc == 2 ? "HUY" : null;
         String tu = null;
@@ -291,15 +404,22 @@ public class OrderFragment extends ScreenFragment {
             tu = Fmt.lui(6);
             den = Fmt.homNay();
         }
-        run(ApiClient.service().donHangs(chiNhanhId, tt, tu, den, LIMIT, dsDon.size(), 1),
+        tai(ApiClient.service().donHangs(chiNhanhId, tt, tu, den, LIMIT, pageOffset),
             new Net<AdminModels.DonHangList>(this) {
                 @Override protected void ok(AdminModels.DonHangList b) {
-                    if (lan != lanTai) return;
-                    if (b != null && b.donHang != null) dsDon.addAll(b.donHang);
-                    if (b != null) tong = b.tong;
+                    if (lan != lanTai || !nhanDanhSach(b)) return;
+                    xongDanhSach();
+                    Set<Long> ids = new HashSet<>();
+                    for (AdminModels.DonHang item : dsDon) ids.add(item.id);
+                    for (AdminModels.DonHang item : b.donHang) if (ids.add(item.id)) dsDon.add(item);
+                    pageOffset += b.donHang.size();
+                    tong = b.tong;
                     veDanhSach();
                 }
                 @Override protected void loi(ApiErrors.Err e) {
+                    if (lan != lanTai) return;
+                    xongDanhSach();
+                    veDanhSach();
                     toast(e.message);
                 }
             });
@@ -307,17 +427,23 @@ public class OrderFragment extends ScreenFragment {
 
     /** Poll rieng de phat hien don moi khi dang xem tab khac "Can xu ly". */
     private void kiemTraDonMoiRieng() {
-        run(ApiClient.service().donHangs(chiNhanhId, "CHO_PHA", null, null, 100, 0, null),
+        if (!isResumed() || !isCurrentScreen() || listLoading || alertCall != null || chiNhanhId == null) return;
+        alertCall = run(ApiClient.service().donHangs(chiNhanhId, "CHO_PHA", null, null, SERVER_LIMIT, 0),
             new Net<AdminModels.DonHangList>(this) {
                 @Override protected void ok(AdminModels.DonHangList b) {
-                    if (b != null && b.donHang != null) kiemTraDonMoi(b.donHang);
+                    alertCall = null;
+                    if (nhanDanhSach(b)) kiemTraDonMoi(b.donHang);
                 }
-                @Override protected void loi(ApiErrors.Err e) { }
+                @Override protected void loi(ApiErrors.Err e) {
+                    alertCall = null;
+                    if (laQuanLy() && e.http == 403) taiPhamVi();
+                }
             });
     }
 
     private void baoLoiTai(ApiErrors.Err e, boolean yenLang, boolean lanDau) {
-        if (lanDau) {
+        if (laQuanLy() && e.http == 403) taiPhamVi();
+        if (lanDau || !hasContent) {
             showError(e.message);
             return;
         }
@@ -328,38 +454,49 @@ public class OrderFragment extends ScreenFragment {
         if (!yenLang) toast(e.message);
     }
 
-    // Ten ham co gach duoi de khong trung ten voi taiThem() / taiLai() cua lop cha.
-    private void tai_xong(boolean lanDau) {
+    private void tai_xong() {
         if (tvCanhBao != null) tvCanhBao.setVisibility(View.GONE);
-        if (lanDau) showContent();
+        hasContent = true;
+        readbackRequired = false;
+        showContent();
         veDanhSach();
+        String key = pendingForm();
+        if (key != null) for (AdminModels.DonHang item : dsDon) {
+            if (key.equals("cancel-order:" + item.id)
+                    && ("CHO_PHA".equals(item.trangThai) || "DANG_PHA".equals(item.trangThai))) {
+                hoiLyDoHuy(item);
+                break;
+            }
+        }
     }
 
     private void kiemTraDonMoi(List<AdminModels.DonHang> dsCho) {
-        Set<Long> ids = new HashSet<>();
-        int moi = 0;
-        for (AdminModels.DonHang d : dsCho) {
-            ids.add(d.id);
-            if (daKhoiTaoCho && !choDaBiet.contains(d.id)) moi++;
-        }
-        choDaBiet = ids;
-        daKhoiTaoCho = true;
+        if (!isResumed()) return;
+        List<Long> ids = new ArrayList<>();
+        for (AdminModels.DonHang d : dsCho) ids.add(d.id);
+        int moi = alerts.observe(ids);
         if (moi > 0) {
-            Log.d(tag(), "co " + moi + " don moi");
             toast("Có " + moi + " đơn mới cần pha");
             keuBip();
         }
     }
 
     private void keuBip() {
+        huyAmBao();
         try {
-            final ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80);
+            tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80);
             tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 400);
-            handler.postDelayed(new Runnable() {
-                @Override public void run() { tone.release(); }
-            }, 800L);
+            handler.postDelayed(releaseTone, 800L);
         } catch (RuntimeException e) {
-            Log.w(tag(), "khong phat duoc am bao: " + e.getMessage());
+            huyAmBao();
+        }
+    }
+
+    private void huyAmBao() {
+        handler.removeCallbacks(releaseTone);
+        if (tone != null) {
+            tone.release();
+            tone = null;
         }
     }
 
@@ -371,8 +508,8 @@ public class OrderFragment extends ScreenFragment {
         if (d.maDon != null && d.maDon.toLowerCase(Locale.ROOT).contains(k)) return true;
         if (d.tenBan != null && d.tenBan.toLowerCase(Locale.ROOT).contains(k)) return true;
         if (d.ghiChu != null && d.ghiChu.toLowerCase(Locale.ROOT).contains(k)) return true;
-        if (d.chiTiet != null) {
-            for (AdminModels.DongMon m : d.chiTiet) {
+        if (d.mon != null) {
+            for (AdminModels.MonRutGon m : d.mon) {
                 if (m.tenMon != null && m.tenMon.toLowerCase(Locale.ROOT).contains(k)) return true;
             }
         }
@@ -381,9 +518,7 @@ public class OrderFragment extends ScreenFragment {
 
     private void veDanhSach() {
         if (ds == null || !isAdded()) return;
-        Context c = requireContext();
-        int y = cuon.getScrollY();
-        ds.removeAllViews();
+
 
         List<AdminModels.DonHang> hien = new ArrayList<>();
         for (AdminModels.DonHang d : dsDon) if (khop(d, tuKhoa)) hien.add(d);
@@ -398,39 +533,20 @@ public class OrderFragment extends ScreenFragment {
             if ("HOAN_TAT".equals(d.trangThai)) doanhThu += d.thanhTien;
         }
         if (loc == 0) {
-            tvTongKet.setText(cho + " chờ pha  •  " + dang + " đang pha");
+            tvTongKet.setText(cho + " chờ pha  •  " + dang + " đang pha"
+                    + (backlogTruncated ? "\nDanh sách chỉ tải 200 đơn đầu mỗi trạng thái." : ""));
         } else if (loc == 1) {
             tvTongKet.setText(dsDon.size() + "/" + tong + " đơn hoàn tất  •  " + Fmt.tien(doanhThu));
         } else {
             tvTongKet.setText(dsDon.size() + "/" + tong + " đơn");
         }
 
-        if (hien.isEmpty()) {
-            TextView trong = AdminUi.text(c,
-                    dsDon.isEmpty()
-                        ? (loc == 0 ? "Không có đơn nào cần xử lý. 🎉" : "Không có đơn nào.")
-                        : "Không có đơn khớp \"" + tuKhoa + "\".",
-                    14, false, AdminUi.MUTED);
-            trong.setGravity(android.view.Gravity.CENTER);
-            trong.setPadding(0, AdminUi.dp(c, 40), 0, 0);
-            ds.addView(trong);
-        }
-        for (AdminModels.DonHang d : hien) ds.addView(taoThe(c, d));
-
-        if (loc != 0 && dsDon.size() < tong) {
-            nutTaiThem = AdminUi.button(c, "Tải thêm (" + (tong - dsDon.size()) + " đơn nữa)", AdminUi.NUT_VIEN);
-            nutTaiThem.setOnClickListener(v -> {
-                nutTaiThem.setEnabled(false);
-                taiThem();
-            });
-            ds.addView(nutTaiThem);
-        }
-        final int yCu = y;
-        cuon.post(new Runnable() {
-            @Override public void run() {
-                if (cuon != null) cuon.scrollTo(0, yCu);
-            }
-        });
+        empty.setVisibility(hien.isEmpty() ? View.VISIBLE : View.GONE);
+        empty.setText(dsDon.isEmpty() ? "Không có đơn nào." : "Không có đơn khớp bộ lọc.");
+        adapter.submit(hien);
+        nutTaiThem.setVisibility(loc != 0 && pageOffset < tong ? View.VISIBLE : View.GONE);
+        nutTaiThem.setText("Tải thêm (" + Math.max(0, tong - pageOffset) + " đơn)");
+        nutTaiThem.setEnabled(!listLoading);
     }
 
     private static String tenTrangThai(String tt) {
@@ -538,7 +654,7 @@ public class OrderFragment extends ScreenFragment {
         the.addView(h3);
 
         // Nut thao tac theo trang thai
-        final boolean ban = dangXuLy.contains(d.id);
+        final boolean ban = readbackRequired || dangXuLy.contains(d.id);
         if ("CHO_PHA".equals(d.trangThai) || "DANG_PHA".equals(d.trangThai)) {
             LinearLayout h4 = AdminUi.row(c);
             h4.setPadding(0, AdminUi.dp(c, 10), 0, 0);
@@ -563,8 +679,40 @@ public class OrderFragment extends ScreenFragment {
             h4.addView(chinh, AdminUi.lechTrai(c, 8));
             the.addView(h4);
         }
-        the.setOnClickListener(v -> hienChiTiet(d));
+        the.setOnClickListener(v -> taiChiTiet(d.id));
         return the;
+    }
+
+    private void huyChiTiet() {
+        if (detailCall != null) detailCall.cancel();
+        detailCall = null;
+        if (detailLoading != null) {
+            detailLoading.setOnDismissListener(null);
+            detailLoading.dismiss();
+        }
+        detailLoading = null;
+    }
+
+    private void taiChiTiet(long id) {
+        huyChiTiet();
+        detailLoading = new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setMessage("Đang tải chi tiết đơn…").setNegativeButton("Hủy", null).create();
+        detailLoading.setOnDismissListener(dialog -> {
+            if (detailCall != null) detailCall.cancel();
+            detailCall = null;
+        });
+        detailLoading.show();
+        detailCall = run(ApiClient.service().donHang(id), new Net<AdminModels.DonHang>(this) {
+            @Override protected void ok(AdminModels.DonHang body) {
+                huyChiTiet();
+                if (body != null && body.chiNhanhId == chiNhanhId) hienChiTiet(body);
+                else if (body != null) doiChieuLaiPhamVi();
+            }
+            @Override protected void loi(ApiErrors.Err e) {
+                huyChiTiet();
+                toast(e.message);
+            }
+        });
     }
 
     private void hienChiTiet(AdminModels.DonHang d) {
@@ -595,7 +743,17 @@ public class OrderFragment extends ScreenFragment {
             h.setPadding(0, AdminUi.dp(c, 4), 0, AdminUi.dp(c, 4));
             nd.addView(h);
         }
-        AdminUi.info(c, "Đơn " + d.maDon, nd);
+        if (d.chiTiet != null) for (AdminModels.DongMon m : d.chiTiet) {
+            nd.addView(AdminUi.duong(c));
+            nd.addView(AdminUi.text(c, m.soLuong + "× " + m.tenMon + " · " + Fmt.tien(m.thanhTien),
+                    15, true, AdminUi.TEXT));
+            String options = moTaTuyChon(m);
+            if (!options.isEmpty()) nd.addView(AdminUi.muted(c, options));
+            if (m.ghiChu != null && !m.ghiChu.isEmpty()) nd.addView(AdminUi.muted(c, "Ghi chú món: " + m.ghiChu));
+        }
+        ScrollView scroll = new ScrollView(c);
+        scroll.addView(nd);
+        AdminUi.info(c, "Đơn " + d.maDon, scroll);
     }
 
     // ------------------------------------------------------------------ Thao tac
@@ -605,7 +763,7 @@ public class OrderFragment extends ScreenFragment {
         final Spinner mau = f.addChon("Lý do", Arrays.asList(LY_DO_MAU), 0);
         final EditText ghiRo = f.addText("Ghi rõ (bắt buộc nếu chọn \"Khác\")", "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "VD: Khách đã về");
-        f.show(dlg -> {
+        showDraftForm("cancel-order:" + d.id, f, dlg -> {
             String ghi = ghiRo.getText().toString().trim();
             int vt = mau.getSelectedItemPosition();
             boolean khac = vt == LY_DO_MAU.length - 1;
@@ -614,31 +772,48 @@ public class OrderFragment extends ScreenFragment {
                 return;
             }
             String lyDo = khac ? ghi : (ghi.isEmpty() ? LY_DO_MAU[vt] : LY_DO_MAU[vt] + ": " + ghi);
-            if (lyDo.length() > 255) {
+            if (lyDo.indexOf(0) >= 0 || lyDo.codePointCount(0, lyDo.length()) > 255) {
                 ghiRo.setError("Lý do tối đa 255 ký tự");
                 return;
             }
-            dlg.dismiss();
-            doiTrangThai(d, "HUY", lyDo);
+            doiTrangThai(d, "HUY", lyDo, dlg);
         });
     }
 
     private void doiTrangThai(final AdminModels.DonHang d, final String trangThaiMoi, String lyDo) {
-        dangXuLy.add(d.id);
+        doiTrangThai(d, trangThaiMoi, lyDo, null);
+    }
+
+    private void doiTrangThai(AdminModels.DonHang d, String trangThaiMoi, String lyDo, @Nullable FormDialog form) {
+        if (!isCurrentScreen() || !hasContent || readbackRequired || d.chiNhanhId != chiNhanhId
+                || !dangXuLy.add(d.id)) return;
+        if (form != null) form.setBusy(true);
+        huyTaiDanhSach();
         veDanhSach();
         run(ApiClient.service().donHangDoiTrangThai(d.id, new AdminModels.TrangThaiRequest(trangThaiMoi, lyDo)),
             new Net<AdminModels.DonHang>(this) {
                 @Override protected void ok(AdminModels.DonHang b) {
                     dangXuLy.remove(d.id);
+                    if (form != null) form.dismiss();
                     toast("Đơn " + d.maDon + " → " + tenTrangThai(trangThaiMoi));
-                    taiDanhSach(true, false);
+                    docLaiSauKhiGhi();
                 }
                 @Override protected void loi(ApiErrors.Err e) {
                     dangXuLy.remove(d.id);
-                    toast(e.message);
-                    // Co the don da doi trang thai o may khac: tai lai de thay dung.
-                    taiDanhSach(true, false);
+                    if (form != null) form.dismiss();
+                    toast(e.http == 0 || e.http >= 500
+                            ? "Chưa xác định kết quả. Đang đọc lại đơn trước khi cho phép thao tác."
+                            : e.message);
+                    if (laQuanLy() && e.http == 403) taiPhamVi();
+                    docLaiSauKhiGhi();
                 }
             });
+    }
+
+    private void docLaiSauKhiGhi() {
+        readbackRequired = true;
+        huyTaiDanhSach();
+        veDanhSach();
+        if (isResumed()) taiDanhSach(true, false);
     }
 }

@@ -2,6 +2,8 @@ package com.nhom36.cafeadmin;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
@@ -16,25 +18,23 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.ApiClient;
-import com.nhom36.cafeadmin.api.HealthResponse;
 import com.nhom36.cafeadmin.ui.BanQrFragment;
 import com.nhom36.cafeadmin.ui.ChiNhanhFragment;
 import com.nhom36.cafeadmin.ui.MenuFragment;
 import com.nhom36.cafeadmin.ui.OrderFragment;
 import com.nhom36.cafeadmin.ui.ShiftFragment;
-import com.nhom36.cafeadmin.ui.TongQuanFragment;
 import com.nhom36.cafeadmin.ui.baocao.BaoCaoFragment;
 import com.nhom36.cafeadmin.ui.common.BranchRepo;
 import com.nhom36.cafeadmin.ui.khuyenmai.KhuyenMaiFragment;
 import com.nhom36.cafeadmin.ui.nhanvien.NhanVienFragment;
 import com.google.android.material.navigation.NavigationView;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.LongConsumer;
 import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
 
 /**
- * Khung dieu huong: NavigationView + menu theo vai tro. Man hinh mac dinh la Tong quan.
+ * Khung dieu huong: NavigationView + menu theo vai tro. Man hinh mac dinh la Don hang.
  * Thanh tieu de hien ten man hinh, tieu de phu la chi nhanh dang thao tac.
  */
 public class MainActivity extends AppCompatActivity {
@@ -43,7 +43,13 @@ public class MainActivity extends AppCompatActivity {
 
     private DrawerLayout drawerLayout;
     private NavigationView navView;
-    private int navHienTai = R.id.nav_tong_quan;
+    private int navHienTai = R.id.nav_orders;
+    private long generation;
+    private boolean branchReady;
+    private boolean hasScreen;
+    private Call<?> branchRequest;
+    private final Handler authHandler = new Handler(Looper.getMainLooper());
+    private final Runnable expiryCheck = this::scheduleExpiry;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -65,31 +71,70 @@ public class MainActivity extends AppCompatActivity {
         nutMenu.syncState();
 
         // Kiem tra phien truoc khi dung menu: token sai/het han phai quay ve dang nhap.
-        if (!TokenStore.getInstance().hasValidToken()) {
+        if (!phienHopLe()) {
             TokenStore.getInstance().clear();
             startLogin();
             return;
         }
 
-        setupAuth();
+        generation = TokenStore.getInstance().session().generation;
+        ApiClient.setOnUnauthorized(onUnauthorized);
         setupMenu();
         setupNav();
         capNhatHeader();
-        Log.d("MainActivity", "open app: role=" + TokenStore.getInstance().getVaiTro());
 
-        // Lay danh sach chi nhanh de hien ten o tieu de phu va trong hop chon chi nhanh.
-        BranchRepo.refresh((list, err) -> runOnUiThread(() -> {
-            if (!isFinishing() && !isDestroyed()) capNhatTieuDe();
-        }));
-
-        if (savedInstanceState == null) {
-            moManHinh(R.id.nav_tong_quan);
-            drawerLayout.openDrawer(GravityCompat.START);
-        } else {
-            navHienTai = savedInstanceState.getInt(KEY_NAV, R.id.nav_tong_quan);
-            navView.setCheckedItem(navHienTai);
-            capNhatTieuDe();
+        if (savedInstanceState != null) {
+            navHienTai = savedInstanceState.getInt(KEY_NAV, R.id.nav_orders);
+            if (navHienTai == R.id.nav_tong_quan) navHienTai = R.id.nav_orders;
+            hasScreen = getSupportFragmentManager().findFragmentById(R.id.fragment_container) != null;
         }
+        navView.setCheckedItem(navHienTai);
+        capNhatTieuDe();
+        taiPhamVi();
+    }
+
+    private boolean phienHopLe() {
+        TokenStore store = TokenStore.getInstance();
+        return store.hasValidToken() && TokenStore.isAdminRole(store.getVaiTro());
+    }
+
+    private boolean manHinhConHieuLuc() {
+        return !isFinishing() && !isDestroyed() && TokenStore.getInstance().isCurrent(generation);
+    }
+
+    public void taiPhamVi() {
+        if (!manHinhConHieuLuc() || branchRequest != null) return;
+        branchRequest = BranchRepo.refresh((list, err) -> {
+            branchRequest = null;
+            if (!manHinhConHieuLuc() || getSupportFragmentManager().isStateSaved()) return;
+            if (err != null) {
+                if (!hasScreen) new AlertDialog.Builder(this).setMessage(err.message)
+                        .setPositiveButton("Thử lại", (dlg, which) -> taiPhamVi())
+                        .setNegativeButton(R.string.huy, null).show();
+                return;
+            }
+            Integer before = chanhId();
+            if (laChuChuoi()) {
+                if (before != null && list.stream().noneMatch(branch -> branch.id == before)) {
+                    TokenStore.getInstance().saveSelectedChiNhanh(null);
+                }
+            } else {
+                TokenStore.getInstance().updateManagerBranch(generation, list.size() == 1 ? list.get(0).id : null);
+            }
+            branchReady = true;
+            capNhatTieuDe();
+            if (!hasScreen || !Objects.equals(before, chanhId())) {
+                if (canChiNhanh(navHienTai) && chanhId() == null) {
+                    if (laChuChuoi()) hienChonChiNhanh(list, () -> moManHinh(navHienTai));
+                    else {
+                        Fragment current = getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+                        if (current != null) getSupportFragmentManager().beginTransaction().remove(current).commit();
+                        hasScreen = false;
+                        Toast.makeText(this, "Chưa xác định được chi nhánh được phân công.", Toast.LENGTH_LONG).show();
+                    }
+                } else moManHinh(navHienTai);
+            }
+        });
     }
 
     @Override
@@ -102,18 +147,46 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         // Token co the het han trong luc app o background.
-        if (!TokenStore.getInstance().hasValidToken() && !isFinishing()) {
-            TokenStore.getInstance().clear();
-            startLogin();
-        }
+        scheduleExpiry();
+        if (!branchReady && manHinhConHieuLuc()) taiPhamVi();
     }
 
-    private void setupAuth() {
-        // Callback 401 den tu OkHttp thread, phai chuyen ve UI thread truoc khi dieu huong.
-        ApiClient.setOnUnauthorized(() -> runOnUiThread(() -> {
-            if (!isFinishing() && !isDestroyed()) startLogin();
-        }));
+    private void scheduleExpiry() {
+        authHandler.removeCallbacks(expiryCheck);
+        if (isFinishing() || isDestroyed()) return;
+        TokenStore store = TokenStore.getInstance();
+        if (!store.isCurrent(generation) || !phienHopLe()) {
+            if (store.isCurrent(generation)) store.clear();
+            startLogin();
+            return;
+        }
+        Long expires = TokenStore.getExp(store.getToken());
+        long wait = expires == null ? 1 : Math.max(1,
+                Math.min(43_200, expires - System.currentTimeMillis() / 1000L));
+        authHandler.postDelayed(expiryCheck, wait * 1000L);
     }
+
+    @Override protected void onPause() {
+        authHandler.removeCallbacks(expiryCheck);
+        super.onPause();
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (manHinhConHieuLuc() && phienHopLe()) taiPhamVi();
+    }
+
+    @Override protected void onDestroy() {
+        if (branchRequest != null) branchRequest.cancel();
+        ApiClient.clearOnUnauthorized(onUnauthorized);
+        super.onDestroy();
+    }
+
+    private final LongConsumer onUnauthorized = ended -> runOnUiThread(() -> {
+        if (!isFinishing() && !isDestroyed() && ended == generation + 1
+                && TokenStore.getInstance().isCurrent(ended)) startLogin();
+    });
+
 
     private void capNhatHeader() {
         View header = navView.getHeaderView(0);
@@ -136,7 +209,7 @@ public class MainActivity extends AppCompatActivity {
         // Khuyen mai chi chu chuoi tao/sua; nhan vien & chon chi nhanh chi chu chuoi.
         m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi);
         m.findItem(R.id.nav_staff).setVisible(isChuChuoi);
-        m.findItem(R.id.nav_branches).setVisible(isChuChuoi);
+        m.findItem(R.id.nav_tong_quan).setVisible(false);
         m.findItem(R.id.nav_select_branch).setVisible(isChuChuoi);
     }
 
@@ -154,6 +227,11 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
             drawerLayout.closeDrawer(GravityCompat.START);
+            if (canChiNhanh(id) && (!branchReady || (!laChuChuoi() && chanhId() == null))) {
+                navHienTai = id;
+                taiPhamVi();
+                return false;
+            }
             // Cac man hinh theo chi nhanh: chu chuoi chua chon chi nhanh thi hoi truoc.
             if (laChuChuoi() && chanhId() == null && canChiNhanh(id)) {
                 final int dich = id;
@@ -163,16 +241,7 @@ public class MainActivity extends AppCompatActivity {
             return moManHinh(id);
         });
 
-        ApiClient.service().health().enqueue(new Callback<HealthResponse>() {
-            @Override public void onResponse(@NonNull Call<HealthResponse> c, @NonNull Response<HealthResponse> r) {
-                if (r.isSuccessful() && r.body() != null) {
-                    Log.d("MainActivity", "health ok: " + r.body().status + "/db=" + r.body().db);
-                }
-            }
-            @Override public void onFailure(@NonNull Call<HealthResponse> c, @NonNull Throwable t) {
-                Toast.makeText(MainActivity.this, getString(R.string.tip), Toast.LENGTH_LONG).show();
-            }
-        });
+
     }
 
     private static boolean canChiNhanh(int id) {
@@ -189,8 +258,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean moManHinh(int id) {
         Integer cn = chanhId();
         Fragment f;
-        if (id == R.id.nav_tong_quan) f = TongQuanFragment.newInstance(cn);
-        else if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
+        if (!manHinhConHieuLuc() || getSupportFragmentManager().isStateSaved()
+                || (canChiNhanh(id) && cn == null)) return false;
+        if (!laChuChuoi() && (id == R.id.nav_staff || id == R.id.nav_vouchers)) return false;
+        if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
         else if (id == R.id.nav_orders) f = OrderFragment.newInstance(cn);
         else if (id == R.id.nav_ban_qr) f = BanQrFragment.newInstance(cn);
         else if (id == R.id.nav_shift) f = ShiftFragment.newInstance(cn);
@@ -202,6 +273,7 @@ public class MainActivity extends AppCompatActivity {
         navHienTai = id;
         navView.setCheckedItem(id);
         showFragment(f);
+        hasScreen = true;
         capNhatTieuDe();
         return true;
     }
@@ -259,13 +331,13 @@ public class MainActivity extends AppCompatActivity {
         androidx.fragment.app.FragmentTransaction tx = fm.beginTransaction();
         for (Fragment frag : fm.getFragments()) tx.remove(frag);
         tx.add(R.id.fragment_container, f);
-        tx.commitAllowingStateLoss();
+        tx.commit();
     }
 
-    /** Hop chon chi nhanh (chu chuoi). Lay danh sach that tu server, neu loi dung danh sach san trong arrays.xml. */
+    /** Hop chon chi nhanh (chu chuoi). Lay danh sach that tu server, dung scope tu server. */
     private void chonChiNhanhDialog(final Runnable sauKhiChon) {
         BranchRepo.ensure((list, err) -> runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (!manHinhConHieuLuc()) return;
             hienChonChiNhanh(list, sauKhiChon);
         }));
     }
@@ -281,8 +353,8 @@ public class MainActivity extends AppCompatActivity {
                 ids[i] = list.get(i).id;
             }
         } else {
-            ten = getResources().getStringArray(R.array.branch_names);
-            ids = getResources().getIntArray(R.array.branch_ids);
+            Toast.makeText(this, "Không tải được chi nhánh. Vui lòng thử lại.", Toast.LENGTH_SHORT).show();
+            return;
         }
         Integer dangChon = TokenStore.getInstance().getSelectedChiNhanh();
         int vitri = -1;
@@ -290,8 +362,8 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.menu_chon_chi_nhanh)
                 .setSingleChoiceItems(ten, vitri, (dlg, which) -> {
+                    if (!manHinhConHieuLuc() || getSupportFragmentManager().isStateSaved()) return;
                     TokenStore.getInstance().saveSelectedChiNhanh(ids[which]);
-                    Log.d("MainActivity", "chon chi nhanh=" + ids[which]);
                     dlg.dismiss();
                     capNhatTieuDe();
                     if (sauKhiChon != null) sauKhiChon.run();

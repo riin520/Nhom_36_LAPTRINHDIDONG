@@ -33,12 +33,6 @@ public class TongQuanFragment extends ScreenFragment {
         super.onDestroyView();
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        // Quay lai man hinh (vi du sau khi xu ly don) thi cap nhat am tham.
-        if (khung != null && khung.getChildCount() > 0) taiYenLang();
-    }
 
     @Override
     protected View buildContent(Context c) {
@@ -52,30 +46,7 @@ public class TongQuanFragment extends ScreenFragment {
 
     @Override
     protected void load() {
-        if (!laChuChuoi() && chiNhanhId == null) {
-            showError("Tài khoản chưa thuộc chi nhánh nào.");
-            return;
-        }
-        run(ApiClient.service().tongQuan(caChuoi ? null : chiNhanhId), new Net<TongQuan>(this) {
-            @Override protected void ok(TongQuan t) {
-                showContent();
-                ve(t);
-            }
-            @Override protected void loi(ApiErrors.Err e) {
-                showError(e.message);
-            }
-        });
-    }
-
-    private void taiYenLang() {
-        run(ApiClient.service().tongQuan(caChuoi ? null : chiNhanhId), new Net<TongQuan>(this) {
-            @Override protected void ok(TongQuan t) {
-                ve(t);
-            }
-            @Override protected void loi(ApiErrors.Err e) {
-                // giu so cu, khong lam phien
-            }
-        });
+        showError("Tổng quan chưa có dữ liệu từ máy chủ.");
     }
 
     private static String chenh(long nay, long qua) {
@@ -156,7 +127,7 @@ public class TongQuanFragment extends ScreenFragment {
 
         AdminUi.gap(c, khung, 10);
         Button lamMoi = AdminUi.button(c, "Làm mới", AdminUi.NUT_VIEN);
-        lamMoi.setOnClickListener(v -> taiYenLang());
+        lamMoi.setOnClickListener(v -> load());
         khung.addView(lamMoi);
     }
 }

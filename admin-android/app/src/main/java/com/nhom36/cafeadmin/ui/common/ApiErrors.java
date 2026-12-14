@@ -89,6 +89,7 @@ public final class ApiErrors {
                 return serverMsg.isEmpty() ? "Dữ liệu chưa hợp lệ." : "Dữ liệu chưa hợp lệ: " + serverMsg;
             // ca lam
             case "DA_CO_CA_MO": return "Đang có ca chưa chốt (của chi nhánh hoặc của bạn).";
+            case "CHI_NHANH_DA_THAY_DOI": return "Chi nhánh đã thay đổi. Hãy tải lại và xác nhận chi nhánh.";
             case "CA_DA_DONG": return "Ca này đã được chốt rồi.";
             case "CHUA_MO_CA": return "Chi nhánh chưa mở ca.";
             case "CON_DON_CHUA_KET_THUC":

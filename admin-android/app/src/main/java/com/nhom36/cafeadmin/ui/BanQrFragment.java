@@ -3,6 +3,11 @@ package com.nhom36.cafeadmin.ui;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
+import java.io.OutputStream;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.text.Editable;
@@ -39,7 +44,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Man hinh Ban & ma QR: them / doi ten / bat-tat / xoa ban, xem - luu - doi ma QR de in dan len ban.
+ * Man hinh Ban & ma QR: them / doi ten / bat-tat ban, xem - luu - doi ma QR de in dan len ban.
  * Luu y: "dang_dung" cua ban nghia la BAN DANG BAT (khach quet QR duoc), khong phai "co khach ngoi".
  */
 public class BanQrFragment extends ScreenFragment {
@@ -58,10 +63,28 @@ public class BanQrFragment extends ScreenFragment {
 
     private TextView tvTongKet;
     private LinearLayout ds;
+    private QrExport export;
+
+    public static final class QrExport extends ViewModel {
+        private Bitmap image;
+    }
+
+    private final ActivityResultLauncher<String> saveQr = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("image/png"), uri -> {
+                Bitmap image = export.image;
+                export.image = null;
+                if (uri == null || image == null) return;
+                try (OutputStream out = requireContext().getContentResolver().openOutputStream(uri)) {
+                    if (out == null || !image.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        toast("Không lưu được ảnh QR.");
+                    } else toast("Đã lưu ảnh QR.");
+                } catch (java.io.IOException error) { toast("Không lưu được ảnh QR."); }
+            });
 
     @Override
     public void onCreate(@Nullable Bundle saved) {
         super.onCreate(saved);
+        export = new ViewModelProvider(this).get(QrExport.class);
         if (saved != null) {
             loc = saved.getInt("loc", 0);
             tuKhoa = saved.getString("tuKhoa", "");
@@ -160,6 +183,7 @@ public class BanQrFragment extends ScreenFragment {
                 if (b != null) dsBan.addAll(b);
                 showContent();
                 veDanhSach();
+                phucHoiFormBan();
             }
             @Override protected void loi(ApiErrors.Err e) {
                 showError(e.message);
@@ -240,7 +264,7 @@ public class BanQrFragment extends ScreenFragment {
         LinearLayout a = AdminUi.row(c);
         Button xem = AdminUi.button(c, "Xem QR", AdminUi.NUT_CHINH);
         xem.setOnClickListener(v -> hienQr(b));
-        xem.setEnabled(!ban && !ma.isEmpty());
+        xem.setEnabled(!ban && ma.matches("[0-9a-f]{32}"));
         a.addView(xem);
         Button sua = AdminUi.button(c, "Đổi tên", AdminUi.NUT_VIEN);
         sua.setOnClickListener(v -> hoiDoiTen(b));
@@ -260,12 +284,6 @@ public class BanQrFragment extends ScreenFragment {
                 "Đổi mã", true, () -> doiQrBan(b)));
         doiQr.setEnabled(!ban);
         h2.addView(doiQr);
-        Button xoa = AdminUi.button(c, "Xóa", AdminUi.NUT_NGUY_HIEM);
-        xoa.setOnClickListener(v -> AdminUi.confirm(c, "Xóa " + ten(b) + "?",
-                "Bàn đã từng có đơn hàng thì không xóa được (hãy tắt bàn).",
-                "Xóa", true, () -> xoaBan(b)));
-        xoa.setEnabled(!ban);
-        h2.addView(xoa, AdminUi.lechTrai(c, 8));
         the.addView(h2);
         return the;
     }
@@ -278,7 +296,7 @@ public class BanQrFragment extends ScreenFragment {
         try {
             bmp = QrImage.tao(b.maQr, ten(b), CANH_QR_PX);
         } catch (Exception e) {
-            toast("Không tạo được mã QR: " + e.getMessage());
+            toast("Không tạo được mã QR của bàn.");
             return;
         }
         LinearLayout nd = new LinearLayout(c);
@@ -314,7 +332,13 @@ public class BanQrFragment extends ScreenFragment {
     }
 
     private void luuMotQr(BanResponse b, Bitmap bmp) {
-        boolean ok = QrImage.luuVaoThuVien(requireContext(), bmp, "QR_" + QrImage.tenFile(ten(b)) + "_" + b.id);
+        String name = "QR_" + QrImage.tenFile(ten(b)) + "_" + b.id;
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            export.image = bmp;
+            saveQr.launch(name + ".png");
+            return;
+        }
+        boolean ok = QrImage.luuVaoThuVien(requireContext(), bmp, name);
         toast(ok ? "Đã lưu ảnh vào Thư viện (Pictures/CafeAdmin)"
                  : "Máy Android cũ không lưu tự động được. Hãy chụp màn hình mã QR.");
     }
@@ -339,7 +363,6 @@ public class BanQrFragment extends ScreenFragment {
                     if (QrImage.luuVaoThuVien(app, bmp, "QR_" + QrImage.tenFile(ten(b)) + "_" + b.id)) ok++;
                     bmp.recycle();
                 } catch (Exception e) {
-                    Log.w("BanQr", "khong luu duoc QR ban " + b.id + ": " + e.getMessage());
                 }
             }
             final int xong = ok;
@@ -371,11 +394,20 @@ public class BanQrFragment extends ScreenFragment {
         return max + 1;
     }
 
+    private void phucHoiFormBan() {
+        String key = pendingForm();
+        if ("table-create".equals(key)) hoiThemBan();
+        else if ("table-bulk".equals(key)) hoiThemNhieu();
+        else if (key != null) for (BanResponse board : dsBan) {
+            if (key.equals("table-edit:" + board.id)) { hoiDoiTen(board); break; }
+        }
+    }
+
     private void hoiThemBan() {
         final FormDialog f = new FormDialog(requireContext(), "Thêm bàn", "Thêm");
         final EditText o = f.addText("Tên bàn", String.format(Locale.US, "Bàn %02d", soBanTiepTheo()),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "VD: Bàn 05");
-        f.show(dlg -> {
+        showDraftForm("table-create", f, dlg -> {
             String ten = o.getText().toString().trim();
             if (ten.isEmpty()) {
                 o.setError("Nhập tên bàn");
@@ -394,8 +426,7 @@ public class BanQrFragment extends ScreenFragment {
                         taiLaiYenLang();
                     }
                     @Override protected void loi(ApiErrors.Err e) {
-                        dlg.setBusy(false);
-                        dlg.hienLoi(e.message);
+                        dlg.mutationError(e, BanQrFragment.this::taiLai);
                     }
                 });
         });
@@ -407,7 +438,7 @@ public class BanQrFragment extends ScreenFragment {
         final EditText bd = f.addSo("Bắt đầu từ số", String.valueOf(soBanTiepTheo()), "");
         final EditText sl = f.addSo("Số lượng bàn (tối đa 50)", "5", "");
         f.addGhiChu("Tên bàn sẽ là: tiền tố + số 2 chữ số, ví dụ \"Bàn 08\", \"Bàn 09\".");
-        f.show(dlg -> {
+        showDraftForm("table-bulk", f, dlg -> {
             String tt = tienTo.getText().toString();
             int dau;
             int soLuong;
@@ -442,9 +473,13 @@ public class BanQrFragment extends ScreenFragment {
                     taoTuan(dlg, tienTo, dau, tong, daTao + 1);
                 }
                 @Override protected void loi(ApiErrors.Err e) {
-                    dlg.setBusy(false);
-                    dlg.hienLoi("Đã tạo " + daTao + "/" + tong + " bàn. Dừng ở \"" + ten + "\": " + e.message);
-                    taiLaiYenLang();
+                    if (e.http == 0 || e.http >= 500) {
+                        dlg.mutationError(e, BanQrFragment.this::taiLai);
+                    } else {
+                        dlg.setBusy(false);
+                        dlg.hienLoi("Đã tạo " + daTao + "/" + tong + " bàn. Dừng ở \"" + ten + "\": " + e.message);
+                        taiLaiYenLang();
+                    }
                 }
             });
     }
@@ -452,7 +487,7 @@ public class BanQrFragment extends ScreenFragment {
     private void hoiDoiTen(final BanResponse b) {
         final FormDialog f = new FormDialog(requireContext(), "Đổi tên bàn", "Lưu");
         final EditText o = f.addText("Tên bàn", ten(b), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "");
-        f.show(dlg -> {
+        showDraftForm("table-edit:" + b.id, f, dlg -> {
             String tenMoi = o.getText().toString().trim();
             if (tenMoi.isEmpty() || tenMoi.length() > 30) {
                 o.setError("Tên bàn từ 1 đến 30 ký tự");
@@ -466,8 +501,7 @@ public class BanQrFragment extends ScreenFragment {
                         taiLaiYenLang();
                     }
                     @Override protected void loi(ApiErrors.Err e) {
-                        dlg.setBusy(false);
-                        dlg.hienLoi(e.message);
+                        dlg.mutationError(e, BanQrFragment.this::taiLai);
                     }
                 });
         });
@@ -477,16 +511,14 @@ public class BanQrFragment extends ScreenFragment {
         final boolean batMoi = !bat(b);
         Runnable lam = () -> capNhatBan(b, new AdminModels.BanRequest(null, batMoi),
                 batMoi ? "Đã bật " + ten(b) : "Đã tắt " + ten(b));
-        if (batMoi) {
-            lam.run();
-        } else {
-            AdminUi.confirm(requireContext(), "Tắt " + ten(b) + "?",
-                    "Khách quét QR của bàn này sẽ không đặt món được cho đến khi bật lại.", "Tắt bàn", false, lam);
-        }
+        AdminUi.confirm(requireContext(), (batMoi ? "Bật " : "Tắt ") + ten(b) + "?",
+                batMoi ? "Khách có thể dùng QR của bàn này khi chi nhánh mở ca."
+                        : "Khách quét QR của bàn này sẽ không đặt món được cho đến khi bật lại.",
+                batMoi ? "Bật bàn" : "Tắt bàn", false, lam);
     }
 
     private void capNhatBan(final BanResponse b, AdminModels.BanRequest req, final String thanhCong) {
-        dangLam.add(b.id);
+        if (!isCurrentScreen() || !dangLam.add(b.id)) return;
         veDanhSach();
         run(ApiClient.service().banUpdate(b.id, req), new Net<BanResponse>(this) {
             @Override protected void ok(BanResponse r) {
@@ -496,14 +528,15 @@ public class BanQrFragment extends ScreenFragment {
             }
             @Override protected void loi(ApiErrors.Err e) {
                 dangLam.remove(b.id);
-                toast(e.message);
-                veDanhSach();
+                toast(e.http == 0 || e.http >= 500
+                        ? "Chưa xác định kết quả. Đang tải lại danh sách bàn." : e.message);
+                taiLai();
             }
         });
     }
 
     private void doiQrBan(final BanResponse b) {
-        dangLam.add(b.id);
+        if (!isCurrentScreen() || !dangLam.add(b.id)) return;
         veDanhSach();
         run(ApiClient.service().banDoiQr(b.id), new Net<BanResponse>(this) {
             @Override protected void ok(BanResponse r) {
@@ -515,26 +548,11 @@ public class BanQrFragment extends ScreenFragment {
             }
             @Override protected void loi(ApiErrors.Err e) {
                 dangLam.remove(b.id);
-                toast(e.message);
-                veDanhSach();
+                toast(e.http == 0 || e.http >= 500
+                        ? "Chưa xác định kết quả. Đang tải lại danh sách bàn." : e.message);
+                taiLai();
             }
         });
     }
 
-    private void xoaBan(final BanResponse b) {
-        dangLam.add(b.id);
-        veDanhSach();
-        run(ApiClient.service().banDelete(b.id), new Net<Void>(this) {
-            @Override protected void ok(Void v) {
-                dangLam.remove(b.id);
-                toast("Đã xóa " + ten(b));
-                taiLaiYenLang();
-            }
-            @Override protected void loi(ApiErrors.Err e) {
-                dangLam.remove(b.id);
-                toast(e.message);
-                veDanhSach();
-            }
-        });
-    }
 }

@@ -14,14 +14,15 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.textfield.TextInputLayout;
 import com.nhom36.cafeadmin.api.ApiClient;
-import com.nhom36.cafeadmin.api.ApiService;
+import com.nhom36.cafeadmin.ui.common.ApiErrors;
 import com.nhom36.cafeadmin.api.DangNhapRequest;
 import com.nhom36.cafeadmin.api.DangNhapResponse;
 import retrofit2.Call;
 import retrofit2.Callback;
-import retrofit2.HttpException;
 import retrofit2.Response;
 
 public class LoginActivity extends AppCompatActivity {
@@ -36,13 +37,25 @@ public class LoginActivity extends AppCompatActivity {
     private ProgressBar progress;
     private TextView tvError;
     private boolean dangGoi;
+    private Call<DangNhapResponse> loginCall;
+    private Draft draft;
+
+    public static final class Draft extends ViewModel {
+        private String password = "";
+    }
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
         setTitle(R.string.app_name);
-        App.getInstance().setContext(this);
+        App.getInstance().setContext(getApplicationContext());
+        TokenStore store = TokenStore.getInstance();
+        if (store.hasValidToken() && TokenStore.isAdminRole(store.getVaiTro())) {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+            return;
+        }
 
         tillSdt = findViewById(R.id.till_sdt);
         tillSdt.setErrorEnabled(true);
@@ -50,6 +63,8 @@ public class LoginActivity extends AppCompatActivity {
         tillMatKhau.setErrorEnabled(true);
         edSdt = findViewById(R.id.ed_sdt);
         edMatKhau = findViewById(R.id.ed_mat_khau);
+        draft = new ViewModelProvider(this).get(Draft.class);
+        edMatKhau.setText(draft.password);
         btnLogin = findViewById(R.id.btn_login);
         progress = findViewById(R.id.progress);
         tvError = findViewById(R.id.tv_error);
@@ -73,6 +88,7 @@ public class LoginActivity extends AppCompatActivity {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
+                draft.password = s == null ? "" : s.toString();
                 if (s == null || s.toString().length() < 6) tillMatKhau.setError(getString(R.string.loi_mat_khau));
                 else tillMatKhau.setError(null);
             }
@@ -82,6 +98,7 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void onDangNhapClick() {
+        if (dangGoi) return;
         String sdt = edSdt.getText() == null ? "" : edSdt.getText().toString().trim();
         String matKhau = edMatKhau.getText() == null ? "" : edMatKhau.getText().toString();
         tillSdt.setError(null);
@@ -101,42 +118,59 @@ public class LoginActivity extends AppCompatActivity {
 
         dangGoi = true;
         setUiDangDangNhap();
-        ApiClient.service().login(new DangNhapRequest(sdt, matKhau)).enqueue(new Callback<DangNhapResponse>() {
+        long generation = TokenStore.getInstance().session().generation;
+        loginCall = ApiClient.service().login(new DangNhapRequest(sdt, matKhau));
+        loginCall.enqueue(new Callback<DangNhapResponse>() {
             @Override
             public void onResponse(@NonNull Call<DangNhapResponse> call, @NonNull Response<DangNhapResponse> response) {
-                if (!isFinishing() && !isDestroyed()) {
+                if (call == loginCall && !call.isCanceled() && !isFinishing() && !isDestroyed()
+                        && TokenStore.getInstance().isCurrent(generation)) {
+                    loginCall = null;
                     dangGoi = false;
                     setUiDangDung();
                     if (response.isSuccessful() && response.body() != null && response.body().token != null) {
                         DangNhapResponse body = response.body();
-                        TokenStore.getInstance().saveToken(body.token, body.vai_tro, body.chi_nhanh_id, body.ho_ten);
-                        Log.d("LoginActivity", "dang-nhap thành công: role=" + body.vai_tro);
-                        if (!"QUAN_LY".equals(body.vai_tro) && !"CHU_CHUOI".equals(body.vai_tro)) {
+                        if (!TokenStore.isAdminRole(body.vai_tro)) {
                             String msg = getString(R.string.loi_truy_cap_admin);
-                            // Tài khoản khách không được giữ token trong app quản trị.
-                            TokenStore.getInstance().clear();
                             setError(msg);
                             Toast.makeText(LoginActivity.this, msg, Toast.LENGTH_LONG).show();
                             return;
                         }
+                        Long exp = TokenStore.getExp(body.token);
+                        if (exp == null || exp <= System.currentTimeMillis() / 1000L) {
+                            setError(getString(R.string.loi_du_lieu_tra_ve));
+                            return;
+                        }
+                        draft.password = "";
+                        edMatKhau.setText("");
+                        TokenStore.getInstance().saveToken(body.token, body.vai_tro, body.chi_nhanh_id, body.ho_ten);
                         startActivity(new Intent(LoginActivity.this, MainActivity.class));
                         Toast.makeText(LoginActivity.this, R.string.dang_nhap_thanh_cong, Toast.LENGTH_SHORT).show();
                         finish();
                         return;
                     }
-                    setError(describeDangNhapError(response.code(), response.body(), null));
+                    setError(response.isSuccessful() ? getString(R.string.loi_du_lieu_tra_ve)
+                            : response.code() == 401 ? getString(R.string.loi_sai_thong_tin)
+                            : ApiErrors.tuPhanHoi(response).message);
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<DangNhapResponse> call, @NonNull Throwable t) {
-                if (!isFinishing() && !isDestroyed()) {
+                if (call == loginCall && !call.isCanceled() && !isFinishing() && !isDestroyed()
+                        && TokenStore.getInstance().isCurrent(generation)) {
+                    loginCall = null;
                     dangGoi = false;
                     setUiDangDung();
-                    setError(describeDangNhapError(-1, null, t));
+                    setError(describeThrowable(t));
                 }
             }
         });
+    }
+
+    @Override protected void onDestroy() {
+        if (loginCall != null) loginCall.cancel();
+        super.onDestroy();
     }
 
     private void setUiDangDung() {
@@ -156,17 +190,6 @@ public class LoginActivity extends AppCompatActivity {
         } else {
             tvError.setVisibility(View.GONE);
         }
-    }
-
-    private String describeDangNhapError(int status, DangNhapResponse body, Throwable error) {
-        if (error instanceof HttpException) status = ((HttpException) error).code();
-        if (status == 401) return getString(R.string.loi_sai_thong_tin);
-        if (status == 403) return getString(R.string.loi_truy_cap_admin);
-        if (status == 400) return getString(R.string.loi_du_lieu_khong_hop_le);
-        if (status == 404) return getString(R.string.loi_khong_ton_tai);
-        if (status >= 500) return getString(R.string.loi_server_erreur);
-        if (status == -1 && error != null) return describeThrowable(error);
-        return getString(R.string.loi_http) + " " + status;
     }
 
     private String describeThrowable(Throwable t) {

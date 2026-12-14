@@ -2,7 +2,7 @@ package com.nhom36.cafeadmin.ui.common;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -44,17 +44,19 @@ public final class Fmt {
     /** "1.250.000" / "1250000" / " 1 250 000 " -> 1250000; rong -> null; sai -> null. */
     public static Long docTien(CharSequence s) {
         if (s == null) return null;
-        String digits = s.toString().replaceAll("[^0-9]", "");
-        if (digits.isEmpty() || digits.length() > 15) return null;
+        String input = s.toString().trim();
+        if (!input.matches("[0-9]+|[0-9]{1,3}(?:\\.[0-9]{3})+|[0-9]{1,3}(?: [0-9]{3})+")) return null;
+        String digits = input.replace(".", "").replace(" ", "");
         try {
-            return Long.valueOf(digits);
+            long value = Long.parseLong(digits);
+            return value <= 9_007_199_254_740_991L ? value : null;
         } catch (NumberFormatException e) {
             return null;
         }
     }
 
     private static final String[] KIEU_ISO = {
-        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX"
     };
 
     /** Doc chuoi thoi gian ISO UTC cua server; null neu rong/sai. */
@@ -64,13 +66,24 @@ public final class Fmt {
             SimpleDateFormat f = new SimpleDateFormat(kieu, Locale.US);
             f.setTimeZone(TimeZone.getTimeZone("UTC"));
             f.setLenient(false);
-            try {
-                return f.parse(iso);
-            } catch (ParseException ignored) {
-                // thu kieu tiep theo
-            }
+            ParsePosition pos = new ParsePosition(0);
+            Date result = f.parse(iso, pos);
+            if (result != null && pos.getIndex() == iso.length()) return result;
         }
         return null;
+    }
+
+    public static String ngayVN(String iso) {
+        Date d = docIso(iso);
+        return d == null ? null : dinhDang(d, "yyyy-MM-dd");
+    }
+
+    public static String mocNgayVN(String ymd, boolean cuoiNgay) {
+        return ymd + (cuoiNgay ? "T23:59:59.999+07:00" : "T00:00:00.000+07:00");
+    }
+
+    public static String tienHoacTrong(Long value) {
+        return value == null ? "—" : tien(value);
     }
 
     private static String dinhDang(Date d, String kieu) {

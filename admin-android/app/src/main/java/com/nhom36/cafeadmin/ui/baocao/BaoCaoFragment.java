@@ -24,7 +24,9 @@ import com.github.mikephil.charting.data.BarEntry;
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter;
 import com.github.mikephil.charting.formatter.ValueFormatter;
 
-import com.nhom36.cafeadmin.Log;
+import com.nhom36.cafeadmin.ui.common.ApiErrors;
+import com.nhom36.cafeadmin.ui.common.BranchRepo;
+import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.TokenStore;
 import com.nhom36.cafeadmin.api.ApiClient;
@@ -61,7 +63,9 @@ public class BaoCaoFragment extends BaseFragment {
     // Bộ lọc báo cáo
     private int soNgay = 14;
     private String kieu = "ngay";
-    private int viTriPhamVi = -1; // -1: chưa khởi tạo
+    private Integer chiNhanhBaoCao;
+    private boolean scopeReady;
+    private boolean scopeLoading;
     private boolean laChuChuoi;
 
     // Ngày được chọn trên lịch
@@ -128,7 +132,7 @@ public class BaoCaoFragment extends BaseFragment {
         if (savedInstanceState != null) {
             soNgay = savedInstanceState.getInt(KHOA_SO_NGAY, 14);
             kieu = savedInstanceState.getString(KHOA_KIEU, "ngay");
-            viTriPhamVi = savedInstanceState.getInt(KHOA_PHAM_VI, -1);
+            if (savedInstanceState.containsKey(KHOA_PHAM_VI)) chiNhanhBaoCao = savedInstanceState.getInt(KHOA_PHAM_VI);
             ngayChon = savedInstanceState.getString(KHOA_NGAY_CHON);
         }
 
@@ -143,7 +147,7 @@ public class BaoCaoFragment extends BaseFragment {
 
         outState.putInt(KHOA_SO_NGAY, soNgay);
         outState.putString(KHOA_KIEU, kieu);
-        outState.putInt(KHOA_PHAM_VI, viTriPhamVi);
+        if (chiNhanhBaoCao != null) outState.putInt(KHOA_PHAM_VI, chiNhanhBaoCao);
         outState.putString(KHOA_NGAY_CHON, ngayChon);
     }
 
@@ -167,11 +171,7 @@ public class BaoCaoFragment extends BaseFragment {
                 TokenStore.getInstance().getVaiTro()
         );
 
-        if (viTriPhamVi < 0) {
-            viTriPhamVi = laChuChuoi
-                    ? viTriCuaChiNhanh(TokenStore.getInstance().getSelectedChiNhanh())
-                    : 0;
-        }
+        if (savedInstanceState == null && laChuChuoi) chiNhanhBaoCao = TokenStore.getInstance().getSelectedChiNhanh();
 
         // Trạng thái
         dangTai = root.findViewById(R.id.pb_bao_cao);
@@ -229,18 +229,20 @@ public class BaoCaoFragment extends BaseFragment {
                 root.findViewById(R.id.rb_chi_nhanh)
         );
 
-        caiDatPhamVi();
-
         capNhatBoLocNgay();
-
-        // Tải báo cáo
-        goiDuLieu();
 
         return root;
     }
 
+    @Override public void onViewCreated(@NonNull View view, @Nullable Bundle saved) {
+        super.onViewCreated(view, saved);
+        caiDatPhamVi();
+    }
+
     @Override
     public void onDestroyView() {
+        scopeReady = false;
+        scopeLoading = false;
         huyCacLoiGoi();
 
         dangTai = null;
@@ -472,9 +474,7 @@ public class BaoCaoFragment extends BaseFragment {
                     id == R.id.rb_chi_nhanh ? "chi_nhanh" :
                     "ngay";
 
-            spPhamVi.setEnabled(
-                    !"chi_nhanh".equals(kieu)
-            );
+            spPhamVi.setEnabled(true);
 
             capNhatBoLocNgay();
             goiDuLieu();
@@ -482,100 +482,45 @@ public class BaoCaoFragment extends BaseFragment {
     }
 
     private void caiDatPhamVi() {
-
+        if (scopeLoading) return;
         if (!laChuChuoi) {
             spPhamVi.setVisibility(View.GONE);
+            scopeReady = true;
+            goiDuLieu();
             return;
         }
-
-        List<String> ten = new ArrayList<>();
-        ten.add("Toàn chuỗi");
-
-        for (String t : getResources().getStringArray(R.array.branch_names)) {
-            ten.add(t);
-        }
-
-        viTriPhamVi = Math.max(
-                0,
-                Math.min(viTriPhamVi, ten.size() - 1)
-        );
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                requireContext(),
-                android.R.layout.simple_spinner_item,
-                ten
-        );
-
-        adapter.setDropDownViewResource(
-                android.R.layout.simple_spinner_dropdown_item
-        );
-
-        spPhamVi.setAdapter(adapter);
-        spPhamVi.setSelection(viTriPhamVi);
-
-        spPhamVi.setEnabled(
-                !"chi_nhanh".equals(kieu)
-        );
-
-        spPhamVi.setOnItemSelectedListener(
-                new AdapterView.OnItemSelectedListener() {
-
-                    @Override
-                    public void onItemSelected(
-                            AdapterView<?> parent,
-                            View view,
-                            int position,
-                            long id
-                    ) {
-                        if (position == viTriPhamVi) return;
-
-                        viTriPhamVi = position;
+        scopeLoading = true;
+        BranchRepo.ensure(this, (list, error) -> {
+            scopeLoading = false;
+            if (error != null) { baoLoi(error.message); return; }
+            List<String> names = new ArrayList<>();
+            names.add("Toàn chuỗi");
+            int selected = 0;
+            for (int i = 0; i < list.size(); i++) {
+                AdminModels.ChiNhanh branch = list.get(i);
+                names.add(branch.ten);
+                if (chiNhanhBaoCao != null && branch.id == chiNhanhBaoCao) selected = i + 1;
+            }
+            if (selected == 0) chiNhanhBaoCao = null;
+            ArrayAdapter<String> choices = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, names);
+            choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spPhamVi.setOnItemSelectedListener(null);
+            spPhamVi.setAdapter(choices);
+            spPhamVi.setSelection(selected);
+            spPhamVi.setEnabled(true);
+            spPhamVi.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    Integer next = position == 0 ? null : list.get(position - 1).id;
+                    if (!java.util.Objects.equals(next, chiNhanhBaoCao)) {
+                        chiNhanhBaoCao = next;
                         goiDuLieu();
                     }
-
-                    @Override
-                    public void onNothingSelected(AdapterView<?> parent) {
-                    }
                 }
-        );
-    }
-
-    private int viTriCuaChiNhanh(Integer chiNhanhId) {
-
-        if (chiNhanhId == null) return 0;
-
-        int[] ids = getResources().getIntArray(
-                R.array.branch_ids
-        );
-
-        for (int i = 0; i < ids.length; i++) {
-            if (ids[i] == chiNhanhId) {
-                return i + 1;
-            }
-        }
-
-        return 0;
-    }
-
-    private Integer chiNhanhDangChon() {
-
-        if (!laChuChuoi ||
-                viTriPhamVi == 0 ||
-                "chi_nhanh".equals(kieu)) {
-            return null;
-        }
-
-        int[] ids = getResources().getIntArray(
-                R.array.branch_ids
-        );
-
-        int index = viTriPhamVi - 1;
-
-        if (index < 0 || index >= ids.length) {
-            return null;
-        }
-
-        return ids[index];
+                @Override public void onNothingSelected(AdapterView<?> parent) { }
+            });
+            scopeReady = true;
+            goiDuLieu();
+        });
     }
 
     // =========================
@@ -584,7 +529,8 @@ public class BaoCaoFragment extends BaseFragment {
 
     @Override
     protected void goiDuLieu() {
-
+        if (getView() == null) return;
+        if (!scopeReady) { caiDatPhamVi(); return; }
         huyCacLoiGoi();
 
         int phien = phienHienTai;
@@ -617,7 +563,7 @@ public class BaoCaoFragment extends BaseFragment {
 
         kieuDaTai = kieu;
 
-        Integer chiNhanhId = chiNhanhDangChon();
+        Integer chiNhanhId = laChuChuoi ? chiNhanhBaoCao : null;
 
         if ("ngay".equals(kieuDaTai)) {
 
@@ -630,8 +576,8 @@ public class BaoCaoFragment extends BaseFragment {
             tvKhoangNgay.setText(
                     "Từ " + ngayThang(tuNgay) +
                             " đến " + ngayThang(denNgay) +
-                            ("chi_nhanh".equals(kieuDaTai)
-                                    ? " · so sánh toàn chuỗi"
+                            ("chi_nhanh".equals(kieuDaTai) && chiNhanhId == null
+                                    ? " · toàn chuỗi"
                                     : "")
             );
         }
@@ -644,12 +590,6 @@ public class BaoCaoFragment extends BaseFragment {
                 null
         );
 
-        Log.d(
-                TAG,
-                "Tai bao cao " + tuNgay +
-                        " -> " + denNgay +
-                        ", theo=" + kieuDaTai
-        );
 
         // API 1: Doanh thu
         goiApi(
@@ -693,6 +633,7 @@ public class BaoCaoFragment extends BaseFragment {
     ) {
 
         cacLoiGoi.add(loiGoi);
+        long generation = TokenStore.getInstance().session().generation;
 
         loiGoi.enqueue(new Callback<T>() {
 
@@ -702,14 +643,15 @@ public class BaoCaoFragment extends BaseFragment {
                     @NonNull Response<T> response
             ) {
 
-                if (phien != phienHienTai || !isAdded()) {
+                if (phien != phienHienTai || !isAdded() || getView() == null || call.isCanceled()
+                        || !TokenStore.getInstance().isCurrent(generation)) {
                     return;
                 }
 
                 T duLieu = response.body();
 
                 if (!response.isSuccessful() || duLieu == null) {
-                    baoLoi(moTaLoiHttp(response.code()));
+                    baoLoi(response.isSuccessful() ? getString(R.string.loi_du_lieu_tra_ve) : ApiErrors.tuPhanHoi(response).message);
                     return;
                 }
 
@@ -732,11 +674,10 @@ public class BaoCaoFragment extends BaseFragment {
                     @NonNull Throwable t
             ) {
 
-                if (phien != phienHienTai || !isAdded()) {
+                if (phien != phienHienTai || !isAdded() || getView() == null || call.isCanceled()
+                        || !TokenStore.getInstance().isCurrent(generation)) {
                     return;
                 }
-
-                Log.e(TAG, "Loi tai bao cao: " + t);
 
                 baoLoi(
                         getString(

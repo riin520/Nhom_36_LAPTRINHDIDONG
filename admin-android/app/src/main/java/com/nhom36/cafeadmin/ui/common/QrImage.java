@@ -37,6 +37,7 @@ public final class QrImage {
      * @param canhPx    canh cua o vuong chua ma QR, tinh bang pixel
      */
     public static Bitmap tao(String noiDung, String tieuDe, int canhPx) throws WriterException {
+        if (noiDung == null || !noiDung.matches("[0-9a-f]{32}")) throw new WriterException("Mã QR bàn không hợp lệ");
         Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
         hints.put(EncodeHintType.MARGIN, 1);
         hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);

@@ -14,6 +14,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 import com.nhom36.cafeadmin.Log;
 import com.nhom36.cafeadmin.TokenStore;
 import com.nhom36.cafeadmin.ui.AdminUi;
@@ -40,6 +42,17 @@ public abstract class ScreenFragment extends Fragment {
     private LinearLayout hopLoi;
     private TextView chuLoi;
     private final List<Call<?>> dangChay = new ArrayList<>();
+    private Draft draft;
+    private FormDialog openForm;
+    private String formKey;
+    private boolean branchScoped;
+    private long sessionGeneration;
+
+    public static final class Draft extends ViewModel {
+        private String key;
+        private List<String> values;
+        private boolean busy;
+    }
 
     protected static <F extends ScreenFragment> F voiChiNhanh(F f, Integer chiNhanhId) {
         Bundle b = new Bundle();
@@ -51,13 +64,17 @@ public abstract class ScreenFragment extends Fragment {
     @Override
     public void onCreate(@Nullable Bundle saved) {
         super.onCreate(saved);
+        draft = new ViewModelProvider(this).get(Draft.class);
+        sessionGeneration = TokenStore.getInstance().session().generation;
         Bundle args = getArguments();
+        branchScoped = args != null && args.containsKey(ARG_CHI_NHANH);
         if (args != null) {
             int id = args.getInt(ARG_CHI_NHANH, -1);
             if (id > 0) chiNhanhId = id;
         }
         if (chiNhanhId == null) chiNhanhId = TokenStore.getInstance().getChiNhanhId();
-        if (chiNhanhId == null) chiNhanhId = TokenStore.getInstance().getSelectedChiNhanh();
+        if (chiNhanhId == null && laChuChuoi()) chiNhanhId = TokenStore.getInstance().getSelectedChiNhanh();
+        if (laQuanLy()) chiNhanhId = TokenStore.getInstance().getChiNhanhId();
     }
 
     @Nullable
@@ -106,6 +123,16 @@ public abstract class ScreenFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (openForm != null) {
+            if (getActivity() != null && getActivity().isChangingConfigurations()) {
+                draft.key = formKey;
+                draft.values = openForm.capture();
+                draft.busy = openForm.isBusy();
+            } else draft.key = null;
+            openForm.onDismiss(null);
+            openForm.dismiss();
+            openForm = null;
+        }
         huyTatCa();
         host = null;
         noiDung = null;
@@ -113,6 +140,27 @@ public abstract class ScreenFragment extends Fragment {
         hopLoi = null;
         chuLoi = null;
         super.onDestroyView();
+    }
+
+    protected final String pendingForm() { return draft.key; }
+
+    protected final void showDraftForm(String key, FormDialog form, FormDialog.OnSubmit submit) {
+        if (openForm != null) return;
+        boolean restoring = key.equals(draft.key) && draft.values != null;
+        boolean previousRequest = restoring && draft.busy;
+        if (restoring) form.restore(draft.values);
+        draft.key = null;
+        draft.values = null;
+        draft.busy = false;
+        openForm = form;
+        formKey = key;
+        form.show(dlg -> {
+            if (isCurrentScreen()) submit.onSubmit(dlg);
+        });
+        form.onDismiss(() -> {
+            if (openForm == form) openForm = null;
+        });
+        if (previousRequest) form.requireReadback();
     }
 
     /** Dung giao dien noi dung (chay mot lan moi lan tao view). */
@@ -153,10 +201,28 @@ public abstract class ScreenFragment extends Fragment {
         hopLoi.setVisibility(View.VISIBLE);
     }
 
+    protected final boolean isCurrentScreen() {
+        return isAdded() && getView() != null && TokenStore.getInstance().isCurrent(sessionGeneration)
+                && (!branchScoped || Net.isForBranch(chiNhanhId));
+    }
+
     /** Goi request, tu dong huy khi man hinh bi huy; tra ve call de co the huy som. */
     protected final <T> Call<T> run(Call<T> call, Net<T> cb) {
+        if (!isCurrentScreen()) {
+            call.cancel();
+            return call;
+        }
         dangChay.add(call);
-        call.enqueue(cb);
+        call.enqueue(new retrofit2.Callback<T>() {
+            @Override public void onResponse(Call<T> c, retrofit2.Response<T> response) {
+                dangChay.remove(c);
+                cb.onResponse(c, response);
+            }
+            @Override public void onFailure(Call<T> c, Throwable failure) {
+                dangChay.remove(c);
+                cb.onFailure(c, failure);
+            }
+        });
         return call;
     }
 

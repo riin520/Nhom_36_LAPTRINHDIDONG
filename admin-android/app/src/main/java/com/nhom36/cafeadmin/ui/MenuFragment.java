@@ -35,10 +35,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.json.JSONObject;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
+import com.nhom36.cafeadmin.api.JsonBodies;
+import com.nhom36.cafeadmin.ui.common.ApiErrors;
+import com.nhom36.cafeadmin.ui.common.Fmt;
+import com.nhom36.cafeadmin.ui.common.Net;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import java.util.HashSet;
+import java.util.Set;
+import okhttp3.RequestBody;
 
 /**
  * Quan ly nhom mon, mon, nhom tuy chon, tuy chon, topping va gan cho mon.
@@ -49,6 +57,7 @@ public class MenuFragment extends BaseFragment {
 
     private MenuManageViewModel vm;
     private boolean isChuChuoi;
+    private long sessionGeneration;
 
     private View layoutLoading;
     private View layoutError;
@@ -72,6 +81,8 @@ public class MenuFragment extends BaseFragment {
     private SimpleManageAdapter<MenuModels.ToppingItem> toppingAdapter;
 
     private AlertDialog activeDialog;
+    private final Set<Call<?>> calls = new HashSet<>();
+    private Call<?> assignmentRead;
 
     public static MenuFragment newInstance(Integer chiNhanhId) {
         MenuFragment f = new MenuFragment();
@@ -96,6 +107,7 @@ public class MenuFragment extends BaseFragment {
             vm.chiNhanhId = TokenStore.getInstance().getSelectedChiNhanh();
         }
         isChuChuoi = "CHU_CHUOI".equals(TokenStore.getInstance().getVaiTro());
+        sessionGeneration = TokenStore.getInstance().session().generation;
     }
 
     @Nullable
@@ -105,20 +117,23 @@ public class MenuFragment extends BaseFragment {
         bindViews(root);
         setupAdapters();
         setupTabs();
-
-        if (vm.nhomMonList.isEmpty() && vm.monList.isEmpty()) {
-            goiDuLieu();
-        } else {
-            setTrangThai(TrangThai.THANH_CONG, "", null);
-            capNhatDanhSach();
-            khoiPhucDialogNeuCo();
-        }
+        root.findViewById(R.id.btn_them_nhom_tc).setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btn_them_tc).setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         return root;
+    }
+
+    @Override public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        goiDuLieu();
     }
 
     @Override
     public void onDestroyView() {
+        for (Call<?> call : calls) call.cancel();
+        calls.clear();
+        assignmentRead = null;
         if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.setOnDismissListener(null);
             activeDialog.dismiss();
             activeDialog = null;
         }
@@ -157,9 +172,10 @@ public class MenuFragment extends BaseFragment {
             @Override public void onSua(MenuModels.MonItem item) { moFormMon(item); }
             @Override public void onXoa(MenuModels.MonItem item) { xacNhanXoaMon(item); }
             @Override public void onHetHang(MenuModels.MonItem item) { doiHetHang(item); }
+            @Override public void onGia(MenuModels.MonItem item) { moFormGia(item); }
         });
 
-        nhomMonAdapter = new SimpleManageAdapter<>(isChuChuoi,
+        nhomMonAdapter = new SimpleManageAdapter<>(isChuChuoi, isChuChuoi,
                 new SimpleManageAdapter.Binder<MenuModels.NhomMonItem>() {
                     @Override public String getTitle(MenuModels.NhomMonItem item) { return item.ten; }
                     @Override public String getSubtitle(MenuModels.NhomMonItem item) {
@@ -171,7 +187,7 @@ public class MenuFragment extends BaseFragment {
                     @Override public void onXoa(MenuModels.NhomMonItem item) { xacNhanXoaNhomMon(item); }
                 });
 
-        nhomTuyChonAdapter = new SimpleManageAdapter<>(false,
+        nhomTuyChonAdapter = new SimpleManageAdapter<>(isChuChuoi, false,
                 new SimpleManageAdapter.Binder<MenuModels.NhomTuyChonItem>() {
                     @Override public String getTitle(MenuModels.NhomTuyChonItem item) { return item.ten; }
                     @Override public String getSubtitle(MenuModels.NhomTuyChonItem item) {
@@ -185,7 +201,7 @@ public class MenuFragment extends BaseFragment {
                     @Override public void onXoa(MenuModels.NhomTuyChonItem item) {}
                 });
 
-        tuyChonAdapter = new SimpleManageAdapter<>(false,
+        tuyChonAdapter = new SimpleManageAdapter<>(isChuChuoi, false,
                 new SimpleManageAdapter.Binder<MenuModels.TuyChonItem>() {
                     @Override public String getTitle(MenuModels.TuyChonItem item) { return item.ten; }
                     @Override public String getSubtitle(MenuModels.TuyChonItem item) {
@@ -200,7 +216,7 @@ public class MenuFragment extends BaseFragment {
                     @Override public void onXoa(MenuModels.TuyChonItem item) {}
                 });
 
-        toppingAdapter = new SimpleManageAdapter<>(false,
+        toppingAdapter = new SimpleManageAdapter<>(isChuChuoi, false,
                 new SimpleManageAdapter.Binder<MenuModels.ToppingItem>() {
                     @Override public String getTitle(MenuModels.ToppingItem item) { return item.ten; }
                     @Override public String getSubtitle(MenuModels.ToppingItem item) {
@@ -244,7 +260,7 @@ public class MenuFragment extends BaseFragment {
         }
 
         boolean isTuyChonTab = vm.activeTab == MenuManageViewModel.TAB_TUY_CHON;
-        btnThem.setVisibility(isTuyChonTab ? View.GONE : View.VISIBLE);
+        btnThem.setVisibility(isChuChuoi && !isTuyChonTab ? View.VISIBLE : View.GONE);
         rvMain.setVisibility(isTuyChonTab ? View.GONE : View.VISIBLE);
         layoutTuyChon.setVisibility(isTuyChonTab ? View.VISIBLE : View.GONE);
     }
@@ -291,11 +307,11 @@ public class MenuFragment extends BaseFragment {
             }
         };
 
-        ApiClient.service().nhomMonList().enqueue(new SimpleListCb<>(vm.nhomMonList, firstError, checkDone));
-        ApiClient.service().monList(vm.chiNhanhId).enqueue(new SimpleListCb<>(vm.monList, firstError, checkDone));
-        ApiClient.service().nhomTuyChonList().enqueue(new SimpleListCb<>(vm.nhomTuyChonList, firstError, checkDone));
-        ApiClient.service().tuyChonList().enqueue(new SimpleListCb<>(vm.tuyChonList, firstError, checkDone));
-        ApiClient.service().toppingList().enqueue(new SimpleListCb<>(vm.toppingList, firstError, checkDone));
+        send(ApiClient.service().nhomMonList(), new SimpleListCb<>(vm.nhomMonList, firstError, checkDone));
+        send(ApiClient.service().monList(vm.chiNhanhId), new SimpleListCb<>(vm.monList, firstError, checkDone));
+        send(ApiClient.service().nhomTuyChonList(), new SimpleListCb<>(vm.nhomTuyChonList, firstError, checkDone));
+        send(ApiClient.service().tuyChonList(), new SimpleListCb<>(vm.tuyChonList, firstError, checkDone));
+        send(ApiClient.service().toppingList(), new SimpleListCb<>(vm.toppingList, firstError, checkDone));
     }
 
     private class SimpleListCb<T> implements Callback<List<T>> {
@@ -323,7 +339,7 @@ public class MenuFragment extends BaseFragment {
         @Override
         public void onFailure(@NonNull Call<List<T>> call, @NonNull Throwable t) {
             if (firstError[0] == null) {
-                firstError[0] = t.getMessage() == null ? "Lỗi kết nối mạng" : t.getMessage();
+                firstError[0] = ApiErrors.tuNgoaiLe(t).message;
             }
             done.run();
         }
@@ -348,12 +364,14 @@ public class MenuFragment extends BaseFragment {
         switch (vm.activeForm) {
             case NHOM_MON: hienDialogNhomMon(); break;
             case MON: hienDialogMon(); break;
+            case GIA: hienDialogGia(); break;
             case NHOM_TUY_CHON: hienDialogNhomTuyChon(); break;
             case TUY_CHON: hienDialogTuyChon(); break;
             case TOPPING: hienDialogTopping(); break;
             case GAN_MON: hienDialogGanMon(); break;
             default: break;
         }
+        if (activeDialog != null && vm.formNeedsReadback) blockFormForReadback(activeDialog);
     }
 
     // ==================== FORM NHOM MON ====================
@@ -397,8 +415,8 @@ public class MenuFragment extends BaseFragment {
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String ten = etTen.getText().toString().trim();
-            if (ten.isEmpty()) {
-                etTen.setError("Tên nhóm món không được để trống");
+            if (ten.isEmpty() || ten.length() > 60) {
+                etTen.setError("Tên nhóm món phải có từ 1 đến 60 ký tự");
                 return;
             }
             Integer thuTu = parseIntField(etThuTu, "Thứ tự phải là số nguyên", 0);
@@ -408,7 +426,7 @@ public class MenuFragment extends BaseFragment {
             Call<MenuModels.NhomMonItem> call = isEdit
                     ? ApiClient.service().nhomMonUpdate(vm.editingId, req)
                     : ApiClient.service().nhomMonCreate(req);
-            call.enqueue(new CrudCallback<>("Lưu nhóm món thành công", dlg));
+            guiForm(call, "Lưu nhóm món thành công", dlg);
         });
     }
 
@@ -428,7 +446,6 @@ public class MenuFragment extends BaseFragment {
             vm.moTa = item.moTa == null ? "" : item.moTa;
             vm.anhUrl = item.anhUrl == null ? "" : item.anhUrl;
             vm.dangBan = item.dangBan;
-            vm.giaCoBan = item.giaCoBan == null ? "" : String.valueOf(item.giaCoBan);
         } else {
             vm.nhomMonId = vm.nhomMonList.get(0).id;
         }
@@ -441,7 +458,6 @@ public class MenuFragment extends BaseFragment {
         EditText etTen = v.findViewById(R.id.et_ten);
         EditText etMoTa = v.findViewById(R.id.et_mo_ta);
         EditText etAnhUrl = v.findViewById(R.id.et_anh_url);
-        EditText etGiaCoBan = v.findViewById(R.id.et_gia_co_ban);
         CheckBox cbDangBan = v.findViewById(R.id.cb_dang_ban);
 
         List<String> nhomLabels = new ArrayList<>();
@@ -465,13 +481,11 @@ public class MenuFragment extends BaseFragment {
         etTen.setText(vm.ten);
         etMoTa.setText(vm.moTa);
         etAnhUrl.setText(vm.anhUrl);
-        etGiaCoBan.setText(vm.giaCoBan);
         cbDangBan.setChecked(vm.dangBan);
 
         bindText(etTen, s -> vm.ten = s);
         bindText(etMoTa, s -> vm.moTa = s);
         bindText(etAnhUrl, s -> vm.anhUrl = s);
-        bindText(etGiaCoBan, s -> vm.giaCoBan = s);
         cbDangBan.setOnCheckedChangeListener((b, checked) -> vm.dangBan = checked);
 
         boolean isEdit = vm.editingId != null;
@@ -487,8 +501,8 @@ public class MenuFragment extends BaseFragment {
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String ten = etTen.getText().toString().trim();
-            if (ten.isEmpty()) {
-                etTen.setError("Tên món không được để trống");
+            if (ten.isEmpty() || ten.length() > 120) {
+                etTen.setError("Tên món phải có từ 1 đến 120 ký tự");
                 return;
             }
             String anh = etAnhUrl.getText().toString().trim();
@@ -496,21 +510,6 @@ public class MenuFragment extends BaseFragment {
                 etAnhUrl.setError("Ảnh URL phải bắt đầu bằng http:// hoặc https://");
                 return;
             }
-            String giaStr = etGiaCoBan.getText().toString().trim();
-            Long giaCoBan = null;
-            if (!giaStr.isEmpty()) {
-                try {
-                    giaCoBan = Long.parseLong(giaStr);
-                    if (giaCoBan < 0 || giaCoBan > 10000000L) {
-                        etGiaCoBan.setError("Giá phải từ 0 đến 10.000.000");
-                        return;
-                    }
-                } catch (NumberFormatException e) {
-                    etGiaCoBan.setError("Giá phải là số nguyên");
-                    return;
-                }
-            }
-
             int pos = spNhom.getSelectedItemPosition();
             if (pos < 0 || pos >= vm.nhomMonList.size()) {
                 thongBao("Vui lòng chọn nhóm món");
@@ -520,91 +519,66 @@ public class MenuFragment extends BaseFragment {
             String moTa = etMoTa.getText().toString().trim();
             String anhGui = anh.isEmpty() ? null : anh;
 
-            MenuModels.MonRequest req = new MenuModels.MonRequest(
-                    nhomId, ten, moTa, anhGui, cbDangBan.isChecked(), giaCoBan);
-            final Long giaChiNhanh = giaCoBan;
-
+            JsonObject body = new Gson().toJsonTree(new MenuModels.MonRequest(
+                    nhomId, ten, moTa.isEmpty() ? null : moTa, anhGui, cbDangBan.isChecked())).getAsJsonObject();
+            body.addProperty("mo_ta", moTa.isEmpty() ? null : moTa);
+            body.addProperty("anh_url", anhGui);
+            RequestBody request = JsonBodies.encode(body);
             Call<MenuModels.MonItem> call = isEdit
-                    ? ApiClient.service().monUpdate(vm.editingId, req)
-                    : ApiClient.service().monCreate(req);
-
-            call.enqueue(new Callback<MenuModels.MonItem>() {
-                @Override
-                public void onResponse(@NonNull Call<MenuModels.MonItem> c, @NonNull Response<MenuModels.MonItem> res) {
-                    if (!isAdded()) return;
-                    if (res.isSuccessful() && res.body() != null) {
-                        int savedId = res.body().id;
-                        Integer cn = vm.chiNhanhId;
-                        // Giu nguyen trang thai het hang hien tai, khong tu bat lai "con hang".
-                        boolean hetHangHienTai = false;
-                        for (MenuModels.MonItem mi : vm.monList) {
-                            if (mi.id == savedId && Boolean.TRUE.equals(mi.hetHang)) hetHangHienTai = true;
-                        }
-                        if (giaChiNhanh != null && cn == null) {
-                            thongBao("Đã lưu món. Chưa chọn chi nhánh nên chưa lưu giá của chi nhánh.");
-                            hoanTatLuuMon(dlg);
-                        } else if (giaChiNhanh != null) {
-                            ApiClient.service().monUpdateChiNhanh(savedId, cn,
-                                    new MenuModels.MonChiNhanhRequest(giaChiNhanh, hetHangHienTai))
-                                    .enqueue(new Callback<Object>() {
-                                        @Override public void onResponse(@NonNull Call<Object> c2, @NonNull Response<Object> r2) {
-                                            hoanTatLuuMon(dlg);
-                                        }
-                                        @Override public void onFailure(@NonNull Call<Object> c2, @NonNull Throwable t2) {
-                                            hoanTatLuuMon(dlg);
-                                        }
-                                    });
-                        } else {
-                            hoanTatLuuMon(dlg);
-                        }
-                    } else {
-                        thongBao(docLoiHttp(res));
-                    }
-                }
-
-                @Override
-                public void onFailure(@NonNull Call<MenuModels.MonItem> c, @NonNull Throwable t) {
-                    if (isAdded()) thongBao(t.getMessage() == null ? "Lỗi mạng" : t.getMessage());
-                }
-            });
+                    ? ApiClient.service().monUpdate(vm.editingId, request)
+                    : ApiClient.service().monCreate(request);
+            guiForm(call, "Đã lưu món gốc. Thiết lập giá ở mục Giá chi nhánh.", dlg);
         });
     }
 
-    /** Bao het hang / co hang lai cho mon tai chi nhanh dang chon (giu nguyen gia chi nhanh). */
-    private void doiHetHang(final MenuModels.MonItem item) {
-        if (vm.chiNhanhId == null) {
-            thongBao("Hãy chọn chi nhánh (menu Chi nhánh) trước.");
-            return;
-        }
-        if (item.giaCoBan == null) {
-            thongBao("Món chưa có giá ở chi nhánh này. Hãy bấm Sửa và nhập giá trước.");
-            return;
-        }
-        final boolean hetMoi = !Boolean.TRUE.equals(item.hetHang);
-        ApiClient.service().monUpdateChiNhanh(item.id, vm.chiNhanhId,
-                new MenuModels.MonChiNhanhRequest(item.giaCoBan, hetMoi))
-                .enqueue(new Callback<Object>() {
-                    @Override public void onResponse(@NonNull Call<Object> c, @NonNull Response<Object> r) {
-                        if (!isAdded()) return;
-                        if (r.isSuccessful()) {
-                            thongBao(hetMoi ? "Đã báo hết: " + item.ten : "Đã có hàng lại: " + item.ten);
-                            goiDuLieu();
-                        } else {
-                            thongBao(docLoiHttp(r));
-                        }
-                    }
-                    @Override public void onFailure(@NonNull Call<Object> c, @NonNull Throwable t) {
-                        if (isAdded()) thongBao(t.getMessage() == null ? "Lỗi mạng" : t.getMessage());
-                    }
-                });
+    private void moFormGia(MenuModels.MonItem item) {
+        if (!isChuChuoi || vm.chiNhanhId == null) return;
+        vm.resetForm();
+        vm.activeForm = MenuManageViewModel.FormType.GIA;
+        vm.editingId = item.id;
+        vm.ten = item.ten;
+        vm.giaCoBan = item.giaCoBan == null ? "" : Long.toString(item.giaCoBan);
+        hienDialogGia();
     }
 
-    private void hoanTatLuuMon(AlertDialog dlg) {
-        if (!isAdded()) return;
-        vm.resetForm();
-        dlg.dismiss();
-        thongBao("Lưu món thành công");
-        goiDuLieu();
+    private void hienDialogGia() {
+        EditText input = new EditText(requireContext());
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Giá từ 0 đến 10.000.000 đồng");
+        input.setText(vm.giaCoBan);
+        bindText(input, value -> vm.giaCoBan = value);
+        AlertDialog dlg = new AlertDialog.Builder(requireContext())
+                .setTitle("Giá chi nhánh · " + vm.ten)
+                .setView(input)
+                .setPositiveButton("Lưu", null)
+                .setNegativeButton(R.string.huy, (d, which) -> vm.resetForm()).create();
+        dlg.setOnCancelListener(d -> vm.resetForm());
+        activeDialog = dlg;
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            Long price = parseRangeLong(input, 0, 10_000_000, "Giá phải từ 0 đến 10.000.000 đồng");
+            if (price == null || vm.editingId == null || vm.chiNhanhId == null) return;
+            guiForm(ApiClient.service().monUpdateChiNhanh(vm.editingId, vm.chiNhanhId,
+                    new MenuModels.MonChiNhanhRequest(price)), "Đã lưu giá chi nhánh", dlg);
+        });
+    }
+
+    private void doiHetHang(MenuModels.MonItem item) {
+        if (vm.chiNhanhId == null || item.giaCoBan == null) return;
+        boolean next = !Boolean.TRUE.equals(item.hetHang);
+        setTrangThai(TrangThai.DANG_TAI, "Đang cập nhật tình trạng món...", null);
+        send(ApiClient.service().monHetHang(item.id, vm.chiNhanhId, new MenuModels.HetHangRequest(next)),
+                new Callback<MenuModels.MonChiNhanhItem>() {
+                    @Override public void onResponse(Call<MenuModels.MonChiNhanhItem> call,
+                                                     Response<MenuModels.MonChiNhanhItem> response) {
+                        if (!response.isSuccessful()) thongBao(docLoiHttp(response));
+                        goiDuLieu();
+                    }
+                    @Override public void onFailure(Call<MenuModels.MonChiNhanhItem> call, Throwable error) {
+                        thongBao("Chưa xác định kết quả. Đang tải lại trạng thái món.");
+                        goiDuLieu();
+                    }
+                });
     }
 
     // ==================== FORM NHOM TUY CHON ====================
@@ -652,8 +626,8 @@ public class MenuFragment extends BaseFragment {
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String ten = etTen.getText().toString().trim();
-            if (ten.isEmpty()) {
-                etTen.setError("Tên nhóm tuỳ chọn không được để trống");
+            if (ten.isEmpty() || ten.length() > 50) {
+                etTen.setError("Tên nhóm tuỳ chọn phải có từ 1 đến 50 ký tự");
                 return;
             }
             Integer thuTu = parseIntField(etThuTu, "Thứ tự phải là số nguyên", 0);
@@ -664,7 +638,7 @@ public class MenuFragment extends BaseFragment {
             Call<MenuModels.NhomTuyChonItem> call = isEdit
                     ? ApiClient.service().nhomTuyChonUpdate(vm.editingId, req)
                     : ApiClient.service().nhomTuyChonCreate(req);
-            call.enqueue(new CrudCallback<>("Lưu nhóm tuỳ chọn thành công", dlg));
+            guiForm(call, "Lưu nhóm tuỳ chọn thành công", dlg);
         });
     }
 
@@ -739,8 +713,8 @@ public class MenuFragment extends BaseFragment {
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String ten = etTen.getText().toString().trim();
-            if (ten.isEmpty()) {
-                etTen.setError("Tên tuỳ chọn không được để trống");
+            if (ten.isEmpty() || ten.length() > 50) {
+                etTen.setError("Tên tuỳ chọn phải có từ 1 đến 50 ký tự");
                 return;
             }
             Long phuThu = parseRangeLong(etPhuThu, 0, 1000000L, "Phụ thu phải từ 0 đến 1.000.000");
@@ -755,7 +729,7 @@ public class MenuFragment extends BaseFragment {
             Call<MenuModels.TuyChonItem> call = isEdit
                     ? ApiClient.service().tuyChonUpdate(vm.editingId, req)
                     : ApiClient.service().tuyChonCreate(req);
-            call.enqueue(new CrudCallback<>("Lưu tuỳ chọn thành công", dlg));
+            guiForm(call, "Lưu tuỳ chọn thành công", dlg);
         });
     }
 
@@ -800,8 +774,8 @@ public class MenuFragment extends BaseFragment {
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
             String ten = etTen.getText().toString().trim();
-            if (ten.isEmpty()) {
-                etTen.setError("Tên topping không được để trống");
+            if (ten.isEmpty() || ten.length() > 60) {
+                etTen.setError("Tên topping phải có từ 1 đến 60 ký tự");
                 return;
             }
             Long gia = parseRangeLong(etGia, 0, 1000000L, "Giá topping phải từ 0 đến 1.000.000");
@@ -811,51 +785,45 @@ public class MenuFragment extends BaseFragment {
             Call<MenuModels.ToppingItem> call = isEdit
                     ? ApiClient.service().toppingUpdate(vm.editingId, req)
                     : ApiClient.service().toppingCreate(req);
-            call.enqueue(new CrudCallback<>("Lưu topping thành công", dlg));
+            guiForm(call, "Lưu topping thành công", dlg);
         });
     }
 
     // ==================== GAN TUY CHON & TOPPING CHO MON ====================
 
     private void moFormGanMon(MenuModels.MonItem mon) {
-        if (vm.chiNhanhId == null) {
-            thongBao("Hãy chọn chi nhánh (menu Chi nhánh) trước khi gán tùy chọn/topping.");
-            return;
-        }
-        vm.resetForm();
-        vm.activeForm = MenuManageViewModel.FormType.GAN_MON;
-        vm.editingId = mon.id;
-        vm.ganMonTen = mon.ten;
-
-        Integer cn = vm.chiNhanhId;
-        ApiClient.service().menu(cn).enqueue(new Callback<MenuResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<MenuResponse> call, @NonNull Response<MenuResponse> res) {
-                if (!isAdded()) return;
-                if (res.isSuccessful() && res.body() != null) {
-                    for (MenuResponse.NhomMon nm : res.body().nhom) {
-                        for (MenuResponse.NhomMon.Mon m : nm.mon) {
-                            if (m.id == mon.id) {
-                                if (m.nhomTuyChon != null) {
-                                    for (MenuResponse.NhomTuyChon ntc : m.nhomTuyChon) {
-                                        vm.selectedNhomTuyChonIds.add(ntc.id);
-                                    }
-                                }
-                                if (m.topping != null) {
-                                    for (MenuResponse.Topping t : m.topping) {
-                                        vm.selectedToppingIds.add(t.id);
-                                    }
-                                }
-                            }
+        if (!isChuChuoi || vm.chiNhanhId == null || assignmentRead != null) return;
+        Call<MenuResponse> lookup = ApiClient.service().menu(vm.chiNhanhId);
+        assignmentRead = lookup;
+        send(lookup, new Callback<MenuResponse>() {
+            @Override public void onResponse(Call<MenuResponse> call, Response<MenuResponse> response) {
+                assignmentRead = null;
+                if (!response.isSuccessful() || response.body() == null || response.body().nhom == null) {
+                    thongBao(response.isSuccessful() ? "Thực đơn trả về không hợp lệ." : docLoiHttp(response));
+                    return;
+                }
+                vm.resetForm();
+                vm.activeForm = MenuManageViewModel.FormType.GAN_MON;
+                vm.editingId = mon.id;
+                vm.ganMonTen = mon.ten;
+                for (MenuResponse.NhomMon group : response.body().nhom) {
+                    if (group.mon == null) continue;
+                    for (MenuResponse.NhomMon.Mon item : group.mon) {
+                        if (item.id != mon.id) continue;
+                        vm.assignmentVisibleInMenu = true;
+                        if (item.nhomTuyChon != null) for (MenuResponse.NhomTuyChon option : item.nhomTuyChon) {
+                            vm.selectedNhomTuyChonIds.add(option.id);
+                        }
+                        if (item.topping != null) for (MenuResponse.Topping topping : item.topping) {
+                            vm.selectedToppingIds.add(topping.id);
                         }
                     }
                 }
                 hienDialogGanMon();
             }
-
-            @Override
-            public void onFailure(@NonNull Call<MenuResponse> call, @NonNull Throwable t) {
-                if (isAdded()) hienDialogGanMon();
+            @Override public void onFailure(Call<MenuResponse> call, Throwable error) {
+                assignmentRead = null;
+                thongBao(ApiErrors.tuNgoaiLe(error).message);
             }
         });
     }
@@ -866,7 +834,16 @@ public class MenuFragment extends BaseFragment {
         LinearLayout llNhom = v.findViewById(R.id.ll_nhom_tuy_chon);
         LinearLayout llTopping = v.findViewById(R.id.ll_topping);
 
-        tvMonTen.setText("Món: " + vm.ganMonTen);
+        tvMonTen.setText("Món: " + vm.ganMonTen + (vm.assignmentVisibleInMenu
+                ? "\nDấu chọn chỉ gợi ý theo thực đơn công khai. Có thể còn liên kết ẩn hoặc ngừng dùng."
+                : "\nKhông đọc được liên kết của món từ thực đơn công khai. Các ô chưa chọn không thể hiện dữ liệu đã lưu."));
+
+        CheckBox replaceOptions = new CheckBox(requireContext());
+        replaceOptions.setText("Tôi muốn thay toàn bộ liên kết nhóm tùy chọn");
+        llNhom.addView(replaceOptions);
+        CheckBox replaceToppings = new CheckBox(requireContext());
+        replaceToppings.setText("Tôi muốn thay toàn bộ liên kết topping");
+        llTopping.addView(replaceToppings);
 
         for (MenuModels.NhomTuyChonItem n : vm.nhomTuyChonList) {
             CheckBox cb = new CheckBox(requireContext());
@@ -881,7 +858,7 @@ public class MenuFragment extends BaseFragment {
 
         for (MenuModels.ToppingItem t : vm.toppingList) {
             CheckBox cb = new CheckBox(requireContext());
-            cb.setText(t.ten + " (+" + t.gia + "đ)");
+            cb.setText(t.ten + " (+" + t.gia + "đ)" + (t.dangDung ? "" : " · Ngừng dùng"));
             cb.setChecked(vm.selectedToppingIds.contains(t.id));
             cb.setOnCheckedChangeListener((btn, checked) -> {
                 if (checked) vm.selectedToppingIds.add(t.id);
@@ -893,7 +870,8 @@ public class MenuFragment extends BaseFragment {
         AlertDialog dlg = new AlertDialog.Builder(requireContext())
                 .setTitle("Gán tuỳ chọn & topping")
                 .setView(v)
-                .setPositiveButton("Lưu", null)
+                .setPositiveButton("Lưu tùy chọn", null)
+                .setNeutralButton("Lưu topping", null)
                 .setNegativeButton(R.string.huy, (d, w) -> vm.resetForm())
                 .create();
         dlg.setOnCancelListener(d -> vm.resetForm());
@@ -901,46 +879,33 @@ public class MenuFragment extends BaseFragment {
         dlg.show();
 
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
-            int monId = vm.editingId == null ? 0 : vm.editingId;
-            List<Integer> tcIds = new ArrayList<>(vm.selectedNhomTuyChonIds);
-            List<Integer> topIds = new ArrayList<>(vm.selectedToppingIds);
-
-            ApiClient.service().monGanTuyChon(monId, new MenuModels.GanTuyChonRequest(tcIds))
-                    .enqueue(new Callback<MenuModels.GanResponse>() {
-                        @Override
-                        public void onResponse(@NonNull Call<MenuModels.GanResponse> c1, @NonNull Response<MenuModels.GanResponse> r1) {
-                            if (!isAdded()) return;
-                            if (!r1.isSuccessful()) {
-                                thongBao(docLoiHttp(r1));
-                                return;
-                            }
-                            ApiClient.service().monGanTopping(monId, new MenuModels.GanToppingRequest(topIds))
-                                    .enqueue(new Callback<MenuModels.GanResponse>() {
-                                        @Override
-                                        public void onResponse(@NonNull Call<MenuModels.GanResponse> c2, @NonNull Response<MenuModels.GanResponse> r2) {
-                                            if (!isAdded()) return;
-                                            if (r2.isSuccessful()) {
-                                                vm.resetForm();
-                                                dlg.dismiss();
-                                                thongBao("Đã gán tuỳ chọn và topping cho món");
-                                            } else {
-                                                thongBao(docLoiHttp(r2));
-                                            }
-                                        }
-
-                                        @Override
-                                        public void onFailure(@NonNull Call<MenuModels.GanResponse> c2, @NonNull Throwable t2) {
-                                            if (isAdded()) thongBao(t2.getMessage() == null ? "Lỗi mạng" : t2.getMessage());
-                                        }
-                                    });
-                        }
-
-                        @Override
-                        public void onFailure(@NonNull Call<MenuModels.GanResponse> c1, @NonNull Throwable t1) {
-                            if (isAdded()) thongBao(t1.getMessage() == null ? "Lỗi mạng" : t1.getMessage());
-                        }
-                    });
+            if (vm.editingId == null || !confirmReplacement(replaceOptions)) return;
+            AdminUi.confirm(requireContext(), "Thay toàn bộ tùy chọn?",
+                    replacementMessage(vm.selectedNhomTuyChonIds.size()), "Lưu tùy chọn", false,
+                    () -> guiForm(ApiClient.service().monGanTuyChon(vm.editingId,
+                            new MenuModels.GanTuyChonRequest(new ArrayList<>(vm.selectedNhomTuyChonIds))),
+                            "Đã lưu nhóm tùy chọn", dlg));
         });
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(btn -> {
+            if (vm.editingId == null || !confirmReplacement(replaceToppings)) return;
+            AdminUi.confirm(requireContext(), "Thay toàn bộ topping?",
+                    replacementMessage(vm.selectedToppingIds.size()), "Lưu topping", false,
+                    () -> guiForm(ApiClient.service().monGanTopping(vm.editingId,
+                            new MenuModels.GanToppingRequest(new ArrayList<>(vm.selectedToppingIds))),
+                            "Đã lưu topping", dlg));
+        });
+    }
+
+    private boolean confirmReplacement(CheckBox consent) {
+        if (consent.isChecked()) return true;
+        thongBao("Hãy chọn xác nhận thay toàn bộ trước khi lưu.");
+        return false;
+    }
+
+    private String replacementMessage(int count) {
+        String replacement = count == 0 ? "Danh sách thay thế đang rỗng."
+                : "Chỉ " + count + " liên kết đã chọn sẽ được giữ.";
+        return replacement + " Thao tác sẽ xóa mọi liên kết không chọn, kể cả liên kết ẩn hoặc ngừng dùng.";
     }
 
     // ==================== XOA CO XAC NHAN & XU LY 409 ====================
@@ -949,8 +914,7 @@ public class MenuFragment extends BaseFragment {
         new AlertDialog.Builder(requireContext())
                 .setTitle("Xác nhận xoá món")
                 .setMessage("Bạn có chắc muốn xoá \"" + item.ten + "\"?")
-                .setPositiveButton("Xoá", (d, w) -> ApiClient.service().monDelete(item.id)
-                        .enqueue(new DeleteCallback("Đã xoá món \"" + item.ten + "\"")))
+                .setPositiveButton("Xoá", (d, w) -> send(ApiClient.service().monDelete(item.id), new DeleteCallback("Đã xoá món \"" + item.ten + "\"")))
                 .setNegativeButton(R.string.huy, null)
                 .show();
     }
@@ -959,8 +923,7 @@ public class MenuFragment extends BaseFragment {
         new AlertDialog.Builder(requireContext())
                 .setTitle("Xác nhận xoá nhóm món")
                 .setMessage("Bạn có chắc muốn xoá nhóm \"" + item.ten + "\"?")
-                .setPositiveButton("Xoá", (d, w) -> ApiClient.service().nhomMonDelete(item.id)
-                        .enqueue(new DeleteCallback("Đã xoá nhóm \"" + item.ten + "\"")))
+                .setPositiveButton("Xoá", (d, w) -> send(ApiClient.service().nhomMonDelete(item.id), new DeleteCallback("Đã xoá nhóm \"" + item.ten + "\"")))
                 .setNegativeButton(R.string.huy, null)
                 .show();
     }
@@ -987,8 +950,39 @@ public class MenuFragment extends BaseFragment {
 
         @Override
         public void onFailure(@NonNull Call<MenuModels.DeleteResponse> call, @NonNull Throwable t) {
-            if (isAdded()) thongBao(t.getMessage() == null ? "Lỗi mạng" : t.getMessage());
+            if (isAdded()) thongBao(ApiErrors.tuNgoaiLe(t).message);
         }
+    }
+
+    private <T> void send(Call<T> call, Callback<T> callback) {
+        View view = getView();
+        if (!isAdded() || view == null || !TokenStore.getInstance().isCurrent(sessionGeneration)
+                || !Net.isForBranch(vm.chiNhanhId)) return;
+        calls.add(call);
+        call.enqueue(new Callback<T>() {
+            @Override public void onResponse(Call<T> c, Response<T> response) {
+                calls.remove(c);
+                if (current(c)) callback.onResponse(c, response);
+            }
+            @Override public void onFailure(Call<T> c, Throwable failure) {
+                calls.remove(c);
+                if (current(c)) callback.onFailure(c, failure);
+            }
+            private boolean current(Call<T> c) {
+                return !c.isCanceled() && isAdded() && view != null && view == getView()
+                        && TokenStore.getInstance().isCurrent(sessionGeneration) && Net.isForBranch(vm.chiNhanhId);
+            }
+        });
+    }
+
+    private <T> void guiForm(Call<T> call, String message, AlertDialog dlg) {
+        if (vm.formNeedsReadback || !dlg.isShowing() || !Net.isForBranch(vm.chiNhanhId)) return;
+        vm.formNeedsReadback = true;
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dlg.setCancelable(false);
+        dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+        if (dlg.getButton(AlertDialog.BUTTON_NEUTRAL) != null) dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        send(call, new CrudCallback<>(message, dlg));
     }
 
     private class CrudCallback<T> implements Callback<T> {
@@ -1002,7 +996,15 @@ public class MenuFragment extends BaseFragment {
 
         @Override
         public void onResponse(@NonNull Call<T> call, @NonNull Response<T> res) {
-            if (!isAdded()) return;
+            if (res.code() >= 500) {
+                blockFormForReadback(dlg);
+                return;
+            }
+            vm.formNeedsReadback = false;
+            dlg.setCancelable(true);
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+            if (dlg.getButton(AlertDialog.BUTTON_NEUTRAL) != null) dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
             if (res.isSuccessful()) {
                 vm.resetForm();
                 dlg.dismiss();
@@ -1015,8 +1017,23 @@ public class MenuFragment extends BaseFragment {
 
         @Override
         public void onFailure(@NonNull Call<T> call, @NonNull Throwable t) {
-            if (isAdded()) thongBao(t.getMessage() == null ? "Lỗi mạng" : t.getMessage());
+            blockFormForReadback(dlg);
         }
+    }
+
+    private void blockFormForReadback(AlertDialog dlg) {
+        dlg.setCancelable(true);
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+        Button otherSave = dlg.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (otherSave != null) otherSave.setEnabled(false);
+        dlg.setOnDismissListener(d -> {
+            if (getView() != null && isAdded()) {
+                vm.resetForm();
+                goiDuLieu();
+            }
+        });
+        thongBao("Yêu cầu trước có thể đã đến máy chủ. Đóng biểu mẫu để tải lại trước khi thao tác.");
     }
 
     // ==================== HELPERS ====================
@@ -1071,19 +1088,7 @@ public class MenuFragment extends BaseFragment {
     }
 
     private String docLoiHttp(Response<?> res) {
-        try {
-            if (res.errorBody() != null) {
-                String raw = res.errorBody().string();
-                JSONObject obj = new JSONObject(raw);
-                JSONObject err = obj.optJSONObject("error");
-                if (err != null && !err.optString("message").isEmpty()) {
-                    return err.optString("message");
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "docLoiHttp error: " + e.getMessage());
-        }
-        return "Lỗi máy chủ (HTTP " + res.code() + ")";
+        return ApiErrors.tuPhanHoi(res).message;
     }
 
     private void thongBao(String msg) {

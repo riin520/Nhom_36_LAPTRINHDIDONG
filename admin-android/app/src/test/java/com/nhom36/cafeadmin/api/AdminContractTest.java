@@ -1,0 +1,197 @@
+package com.nhom36.cafeadmin.api;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.nhom36.cafeadmin.ui.common.ApiErrors;
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.util.Arrays;
+import java.util.HashSet;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.ResponseBody;
+import okio.Buffer;
+import org.junit.Test;
+import retrofit2.Retrofit;
+import retrofit2.converter.gson.GsonConverterFactory;
+
+import static org.junit.Assert.*;
+
+public class AdminContractTest {
+    private static final MediaType JSON = MediaType.get("application/json");
+    private Request request;
+    private final Gson gson = new Gson();
+
+    private ApiService server(int status, String body) {
+        OkHttpClient mock = new OkHttpClient.Builder().addInterceptor(chain -> {
+            request = chain.request();
+            return new okhttp3.Response.Builder()
+                    .request(request).protocol(Protocol.HTTP_1_1).code(status).message("Local fixture")
+                    .body(ResponseBody.create(body, JSON)).build();
+        }).build();
+        return new Retrofit.Builder().baseUrl("https://example.invalid/").client(mock)
+                .addConverterFactory(GsonConverterFactory.create(gson)).build().create(ApiService.class);
+    }
+
+    private JsonObject body() throws IOException {
+        Buffer buffer = new Buffer();
+        request.body().writeTo(buffer);
+        return JsonParser.parseString(buffer.readUtf8()).getAsJsonObject();
+    }
+
+    @Test public void stockUsesPatchWithoutPrice() throws IOException {
+        MenuModels.MonChiNhanhItem item = server(200,
+                "{\"mon_id\":12,\"chi_nhanh_id\":3,\"gia_co_ban\":25000,\"het_hang\":true}")
+                .monHetHang(12, 3, new MenuModels.HetHangRequest(true)).execute().body();
+        assertNotNull(item);
+        assertEquals(25000, item.giaCoBan);
+        assertEquals("PATCH", request.method());
+        assertEquals("/api/mon/12/chi-nhanh/3/het-hang", request.url().encodedPath());
+        assertEquals("{\"het_hang\":true}", body().toString());
+    }
+
+    @Test public void priceOmissionKeepsStockAndOriginalDishHasNoPrice() throws IOException {
+        server(200, "{}").monUpdateChiNhanh(12, 3, new MenuModels.MonChiNhanhRequest(0)).execute();
+        assertEquals("PUT", request.method());
+        assertEquals("{\"gia_co_ban\":0}", body().toString());
+        JsonObject saved = gson.toJsonTree(new MenuModels.MonRequest(3, "Trà", null, null, true)).getAsJsonObject();
+        assertFalse(saved.has("gia_co_ban"));
+        assertFalse(saved.has("chi_nhanh_id"));
+    }
+
+    @Test public void orderPageIsSummaryAndDetailUsesItsOwnRoute() throws IOException {
+        AdminModels.DonHangList page = server(200,
+                "{\"tong\":2,\"limit\":1,\"offset\":0,\"don_hang\":[{\"id\":9007199254740991,\"mon\":[{\"ten_mon\":\"Trà\"}]}]}")
+                .donHangs(3, "CHO_PHA", null, null, 1, 0).execute().body();
+        assertEquals(2, page.tong);
+        assertEquals(9007199254740991L, page.donHang.get(0).id);
+        assertEquals("Trà", page.donHang.get(0).mon.get(0).tenMon);
+        assertNull(page.donHang.get(0).chiTiet);
+        assertNull(request.url().queryParameter("chi_tiet"));
+        assertEquals("0", request.url().queryParameter("offset"));
+        AdminModels.DonHang detail = server(200,
+                "{\"id\":42,\"chi_tiet\":[{\"ten_mon\":\"Trà\",\"topping\":[{\"ten\":\"Thạch\",\"gia\":2000}]}]}")
+                .donHang(42).execute().body();
+        assertEquals("/api/don-hang/42", request.url().encodedPath());
+        assertEquals(2000, detail.chiTiet.get(0).topping.get(0).gia);
+    }
+
+    @Test public void ordersFromANewManagerBranchCannotPopulateTheOldScope() throws IOException {
+        AdminModels.DonHangList page = server(200,
+                "{\"tong\":1,\"don_hang\":[{\"id\":73,\"chi_nhanh_id\":2}]}")
+                .donHangs(1, "CHO_PHA", null, null, 200, 0).execute().body();
+        assertEquals("1", request.url().queryParameter("chi_nhanh_id"));
+        assertFalse(page.matchesBranch(1));
+        assertTrue(page.matchesBranch(2));
+
+        AdminModels.DonHangList mixed = gson.fromJson(
+                "{\"don_hang\":[{\"chi_nhanh_id\":1},{\"chi_nhanh_id\":2}]}",
+                AdminModels.DonHangList.class);
+        assertFalse(mixed.matchesBranch(1));
+        assertFalse(mixed.matchesBranch(2));
+    }
+
+    @Test public void employeePatchOnlySendsBranchForAnExplicitTransfer() throws IOException {
+        server(200, "{}").nhanVienUpdate(3,
+                JsonBodies.employeeUpdate("Test", "0901112233", null, null)).execute();
+        assertFalse(body().has("chi_nhanh_id"));
+        assertTrue(body().get("email").isJsonNull());
+
+        server(200, "{}").nhanVienUpdate(3,
+                JsonBodies.employeeUpdate("Test", "0901112233", null, 2)).execute();
+        assertEquals(2, body().get("chi_nhanh_id").getAsInt());
+    }
+
+    @Test public void shiftOpenAndCloseAndHistoryMatchBackend() throws IOException {
+        AdminModels.CaLam open = server(201, "{\"id\":9,\"tien_mat_ky_vong\":0,\"tien_ck_thuc_te\":null}")
+                .caMo(new AdminModels.MoCaRequest(3, 0, "Mở ca")).execute().body();
+        assertEquals("{\"chi_nhanh_id\":3,\"tien_dau_ca\":0,\"ghi_chu\":\"Mở ca\"}", body().toString());
+        assertEquals(Long.valueOf(0), open.tienMatKyVong);
+        assertNull(open.tienCkThucTe);
+        assertNull(open.soDonHoanTat);
+        server(200, "{}").caChot(9, new AdminModels.ChotCaRequest(40L, 0L, null)).execute();
+        assertEquals("{\"tien_mat_thuc_te\":40,\"tien_ck_thuc_te\":0}", body().toString());
+        server(200, "[]").caLichSu(3, "2026-12-01", null, "DA_DONG").execute();
+        assertEquals("/api/ca-lam", request.url().encodedPath());
+        assertNull(request.url().queryParameter("limit"));
+        assertNull(request.url().queryParameter("offset"));
+    }
+
+    @Test public void voucherCaseAndTwoExplicitNullsArePreserved() throws IOException {
+        AdminModels.MaGiamGiaRequest input = new AdminModels.MaGiamGiaRequest();
+        input.ma = "GiamX";
+        input.loaiGiam = "SO_TIEN";
+        input.giaTri = 1;
+        input.tuLuc = "2026-12-14T00:00:00.000+07:00";
+        input.denLuc = "2026-12-14T23:59:59.999+07:00";
+        input.soLuotToiDa = 2;
+        AdminModels.MaGiamGia created = server(201,
+                "{\"ma\":\"GiamX\",\"tu_luc\":\"2026-12-13T17:00:00.000Z\"}")
+                .maGiamGiaCreate(input).execute().body();
+        assertEquals("GiamX", body().get("ma").getAsString());
+        assertEquals("2026-12-13T17:00:00.000Z", created.tuLuc);
+        server(200, "{}").maGiamGiaUpdate(3, JsonBodies.voucherUpdate(input)).execute();
+        JsonObject changed = body();
+        assertEquals("PUT", request.method());
+        assertEquals("/api/ma-giam-gia/3", request.url().encodedPath());
+        assertEquals(new HashSet<>(Arrays.asList("loai_giam", "gia_tri", "don_toi_thieu", "giam_toi_da",
+                "tu_luc", "den_luc", "so_luot_toi_da", "chi_nhanh_id")), changed.keySet());
+        assertTrue(changed.get("giam_toi_da").isJsonNull());
+        assertTrue(changed.get("chi_nhanh_id").isJsonNull());
+        assertEquals(input.tuLuc, changed.get("tu_luc").getAsString());
+    }
+
+    @Test public void staffBodyLeavesRoleToBackendAndClearsEmail() throws IOException {
+        AdminModels.NhanVienTaoRequest input = new AdminModels.NhanVienTaoRequest();
+        input.hoTen = "Quản lý thử nghiệm";
+        input.chiNhanhId = 3;
+        AdminModels.NhanVien row = server(201, "{\"vai_tro\":\"QUAN_LY\",\"so_ca_da_lam\":2}")
+                .nhanVienCreate(input).execute().body();
+        assertFalse(body().has("vai_tro"));
+        assertEquals(Integer.valueOf(2), row.soCaDaLam);
+        JsonObject patch = new JsonObject();
+        patch.addProperty("email", (String) null);
+        server(200, "{}").nhanVienUpdate(3, JsonBodies.encode(patch)).execute();
+        assertEquals("PATCH", request.method());
+        assertEquals("{\"email\":null}", body().toString());
+    }
+
+    @Test public void reportFiltersAndCalendarKeysStayOnContract() throws IOException {
+        DoanhThuResponse row = server(200, "[{\"tuan\":\"2026-12-14\",\"doanh_thu\":32000}]")
+                .doanhThu("2026-12-14", "2026-12-20", 3, "tuan").execute().body().get(0);
+        assertEquals("2026-12-14", row.tuan);
+        assertEquals(32000, row.doanhThu);
+        assertEquals("3", request.url().queryParameter("chi_nhanh_id"));
+        assertEquals("tuan", request.url().queryParameter("theo"));
+        assertEquals("/api/bao-cao/doanh-thu", request.url().encodedPath());
+    }
+
+    @Test public void statusAndNetworkErrorsStayDistinct() throws IOException {
+        String[] codes = {"VALIDATION", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "CON_DON_CHUA_KET_THUC"};
+        int[] statuses = {400,401,403,404,409};
+        for (int i = 0; i < codes.length; i++) {
+            ApiErrors.Err err = ApiErrors.tuPhanHoi(server(statuses[i],
+                    "{\"error\":{\"code\":\"" + codes[i] + "\"},\"ma_don\":[\"TEST-01\"]}").caHienTai(3).execute());
+            assertEquals(statuses[i], err.http);
+            assertEquals(codes[i], err.code);
+            assertFalse(err.message.isEmpty());
+            if (statuses[i] == 409) assertTrue(err.message.contains("TEST-01"));
+        }
+        assertTrue(ApiErrors.tuNgoaiLe(new SocketTimeoutException()).laLoiMang());
+    }
+
+    @Test public void onlyLocked403InvalidatesSessionAndPeekPreservesBody() throws IOException {
+        for (String code : new String[]{"FORBIDDEN", "TAI_KHOAN_BI_KHOA"}) {
+            String json = "{\"error\":{\"code\":\"" + code + "\"}}";
+            try (okhttp3.Response response = new okhttp3.Response.Builder()
+                    .request(new Request.Builder().url("https://example.invalid/").build())
+                    .protocol(Protocol.HTTP_1_1).code(403).message("Mock").body(ResponseBody.create(json, JSON)).build()) {
+                assertEquals("TAI_KHOAN_BI_KHOA".equals(code), ApiClient.isLocked(response));
+                assertEquals(json, response.body().string());
+            }
+        }
+    }
+}
