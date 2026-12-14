@@ -27,11 +27,13 @@ public class SimpleManageAdapter<T> extends RecyclerView.Adapter<SimpleManageAda
     }
 
     private final List<T> items = new ArrayList<>();
+    private final boolean showEdit;
     private final boolean showDelete;
     private final Binder<T> binder;
     private final Listener<T> listener;
 
-    public SimpleManageAdapter(boolean showDelete, Binder<T> binder, Listener<T> listener) {
+    public SimpleManageAdapter(boolean showEdit, boolean showDelete, Binder<T> binder, Listener<T> listener) {
+        this.showEdit = showEdit;
         this.showDelete = showDelete;
         this.binder = binder;
         this.listener = listener;
@@ -55,6 +57,7 @@ public class SimpleManageAdapter<T> extends RecyclerView.Adapter<SimpleManageAda
         T item = items.get(position);
         h.tvTen.setText(binder.getTitle(item));
         h.tvPhu.setText(binder.getSubtitle(item));
+        h.btnSua.setVisibility(showEdit ? View.VISIBLE : View.GONE);
         h.btnSua.setOnClickListener(v -> listener.onSua(item));
         h.btnXoa.setVisibility(showDelete ? View.VISIBLE : View.GONE);
         h.btnXoa.setOnClickListener(v -> listener.onXoa(item));

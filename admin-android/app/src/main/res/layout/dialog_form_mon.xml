@@ -45,13 +45,7 @@
             android:hint="Ảnh URL (http:// hoặc https://)"
             android:inputType="textUri" />
 
-        <EditText
-            android:id="@+id/et_gia_co_ban"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="Giá tại chi nhánh đang chọn (VNĐ, tuỳ chọn)"
-            android:inputType="number" />
+
 
         <CheckBox
             android:id="@+id/cb_dang_ban"

@@ -11,6 +11,17 @@ public class TokenStore {
     private static final String PREF_NAME = "n36_cafe_admin";
     private static TokenStore instance;
     private final SharedPreferences pref;
+    private long generation;
+
+    public static final class Session {
+        public final long generation;
+        public final String token;
+
+        private Session(long generation, String token) {
+            this.generation = generation;
+            this.token = token;
+        }
+    }
 
     private TokenStore(SharedPreferences pref) { this.pref = pref; }
 
@@ -21,8 +32,9 @@ public class TokenStore {
         return instance;
     }
 
-    public void saveToken(String token, String vaiTro, Integer chiNhanhId, String hoTen) {
-        SharedPreferences.Editor e = pref.edit();
+    public synchronized void saveToken(String token, String vaiTro, Integer chiNhanhId, String hoTen) {
+        generation++;
+        SharedPreferences.Editor e = pref.edit().clear();
         e.putString("token", token);
         e.putString("vai_tro", vaiTro);
         e.putInt("chi_nhanh_id", chiNhanhId == null ? -1 : chiNhanhId);
@@ -34,7 +46,29 @@ public class TokenStore {
         pref.edit().putInt("selected_chi_nhanh_id", id == null ? -1 : id).apply();
     }
 
-    public void clear() { pref.edit().clear().apply(); }
+    public synchronized void clear() {
+        generation++;
+        pref.edit().clear().apply();
+    }
+
+    public synchronized Session session() { return new Session(generation, getToken()); }
+    public synchronized boolean isCurrent(long expected) { return generation == expected; }
+
+    public synchronized long invalidate(long expected) {
+        if (generation != expected) return -1;
+        clear();
+        return generation;
+    }
+
+    public synchronized void updateManagerBranch(long expected, Integer id) {
+        if (generation == expected && "QUAN_LY".equals(getVaiTro())) {
+            pref.edit().putInt("chi_nhanh_id", id == null ? -1 : id).apply();
+        }
+    }
+
+    public static boolean isAdminRole(String role) {
+        return "CHU_CHUOI".equals(role) || "QUAN_LY".equals(role);
+    }
     public String getToken() { return pref.getString("token", ""); }
     public String getVaiTro() { return pref.getString("vai_tro", ""); }
     public Integer getChiNhanhId() {
@@ -46,6 +80,17 @@ public class TokenStore {
         return v > 0 ? v : null;
     }
     public String getHoTen() { return pref.getString("ho_ten", ""); }
+
+    public Long getUserId() {
+        try {
+            String data = getToken().split("\\.")[1];
+            String decoded = new String(Base64.decode(data, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING),
+                    StandardCharsets.UTF_8);
+            return com.google.gson.JsonParser.parseString(decoded).getAsJsonObject().get("sub").getAsLong();
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
 
     public static Long getExp(String token) {
         if (token == null || token.isEmpty()) return null;
@@ -67,6 +112,6 @@ public class TokenStore {
 
     public boolean hasValidToken() {
         Long exp = getExp(getToken());
-        return exp != null && exp > 0 && System.currentTimeMillis() < exp * 1000L;
+        return exp != null && exp > 0 && System.currentTimeMillis() / 1000L < exp;
     }
 }

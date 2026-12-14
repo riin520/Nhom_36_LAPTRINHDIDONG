@@ -3,7 +3,6 @@
 
     <application
         android:allowBackup="false"
-        android:debuggable="false"
         tools:ignore="AllowBackup">
         <activity android:name=".MainActivity"
             android:exported="true">

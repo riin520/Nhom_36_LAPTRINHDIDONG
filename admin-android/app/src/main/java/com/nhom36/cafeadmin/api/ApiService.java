@@ -4,45 +4,121 @@ import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
+import retrofit2.http.PATCH;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 import java.util.List;
+import okhttp3.RequestBody;
 
 public interface ApiService {
     @GET("health")
     Call<HealthResponse> health();
 
+    // ---- Don hang
     @GET("api/don-hang")
-    Call<java.util.List<DonHangResponse>> donHangs(
+    Call<AdminModels.DonHangList> donHangs(
         @Query("chi_nhanh_id") Integer chiNhanhId,
         @Query("trang_thai") String trangThai,
-        @Query("limit") Integer limit);
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("limit") Integer limit,
+        @Query("offset") Integer offset);
+
+    @GET("api/don-hang/{id}")
+    Call<AdminModels.DonHang> donHang(@Path("id") long id);
+
+    @PATCH("api/don-hang/{id}/trang-thai")
+    Call<AdminModels.DonHang> donHangDoiTrangThai(
+        @Path("id") long id, @Body AdminModels.TrangThaiRequest body);
 
     @GET("api/menu")
     Call<MenuResponse> menu(@Query("chi_nhanh_id") Integer chiNhanhId);
 
+    // ---- Chi nhanh
+    @GET("api/chi-nhanh")
+    Call<List<AdminModels.ChiNhanh>> chiNhanhList();
+
+    // ---- Ban & QR
     @GET("api/chi-nhanh/{id}/ban")
     Call<List<BanResponse>> banList(@Path("id") int chiNhanhId);
 
-    @GET("api/ca-lam")
-    Call<List<CaLamResponse>> shiftList(
-        @Query("chi_nhanh_id") Integer chiNhanhId,
-        @Query("trang_thai") String trangThai);
+    @POST("api/chi-nhanh/{id}/ban")
+    Call<BanResponse> banCreate(@Path("id") int chiNhanhId, @Body AdminModels.BanRequest body);
+
+    @PATCH("api/ban/{id}")
+    Call<BanResponse> banUpdate(@Path("id") int id, @Body AdminModels.BanRequest body);
+
+    @POST("api/ban/{id}/doi-qr")
+    Call<BanResponse> banDoiQr(@Path("id") int id);
+
+    // ---- Ca lam
+    @GET("api/ca-lam/hien-tai")
+    Call<AdminModels.CaLam> caHienTai(@Query("chi_nhanh_id") Integer chiNhanhId);
 
     @POST("api/ca-lam/mo")
-    Call<CaLamResponse> shiftMo(@Query("chi_nhanh_id") int chiNhanhId, @Body long tienDauCa);
+    Call<AdminModels.CaLam> caMo(@Body AdminModels.MoCaRequest body);
 
-    @PUT("api/ca-lam/chot")
-    Call<CaLamResponse> shiftChot(@Query("chi_nhanh_id") int chiNhanhId, @Body long tienMatThucTe, @Body long tienChuyenKhoanThucTe);
+    @PATCH("api/ca-lam/{id}/chot")
+    Call<AdminModels.CaLam> caChot(@Path("id") long id, @Body AdminModels.ChotCaRequest body);
 
+    @GET("api/ca-lam")
+    Call<List<AdminModels.CaLam>> caLichSu(
+        @Query("chi_nhanh_id") Integer chiNhanhId,
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("trang_thai") String trangThai);
+
+    // ---- Ma giam gia
+    @GET("api/ma-giam-gia")
+    Call<List<AdminModels.MaGiamGia>> maGiamGiaList();
+
+    @POST("api/ma-giam-gia")
+    Call<AdminModels.MaGiamGia> maGiamGiaCreate(@Body AdminModels.MaGiamGiaRequest body);
+
+    @PUT("api/ma-giam-gia/{id}")
+    Call<AdminModels.MaGiamGia> maGiamGiaUpdate(
+        @Path("id") long id, @Body RequestBody body);
+
+    @PATCH("api/ma-giam-gia/{id}/bat-tat")
+    Call<AdminModels.MaGiamGia> maGiamGiaBatTat(
+        @Path("id") long id, @Body AdminModels.BatTatRequest body);
+
+    // ---- Nhan vien (CHU_CHUOI)
+    @GET("api/nguoi-dung")
+    Call<List<AdminModels.NhanVien>> nhanVienList();
+
+    @POST("api/nguoi-dung")
+    Call<AdminModels.NhanVien> nhanVienCreate(@Body AdminModels.NhanVienTaoRequest body);
+
+    @PATCH("api/nguoi-dung/{id}")
+    Call<AdminModels.NhanVien> nhanVienUpdate(
+        @Path("id") long id, @Body RequestBody body);
+
+    @PATCH("api/nguoi-dung/{id}/khoa")
+    Call<AdminModels.NhanVien> nhanVienKhoa(
+        @Path("id") long id, @Body AdminModels.KhoaRequest body);
+
+    // ---- Bao cao
     @GET("api/bao-cao/doanh-thu")
     Call<List<DoanhThuResponse>> doanhThu(
         @Query("tu") String tu,
         @Query("den") String den,
         @Query("chi_nhanh_id") Integer chiNhanhId,
         @Query("theo") String theo);
+
+    @GET("api/bao-cao/top-mon")
+    Call<List<TopMonResponse>> topMon(
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("chi_nhanh_id") Integer chiNhanhId);
+
+    @GET("api/bao-cao/gio-cao-diem")
+    Call<List<GioCaoDiemResponse>> gioCaoDiem(
+        @Query("tu") String tu,
+        @Query("den") String den,
+        @Query("chi_nhanh_id") Integer chiNhanhId);
 
     @POST("api/auth/dang-nhap")
     Call<DangNhapResponse> login(@Body DangNhapRequest body);
@@ -63,19 +139,23 @@ public interface ApiService {
     Call<List<MenuModels.MonItem>> monList(@Query("chi_nhanh_id") Integer chiNhanhId);
 
     @POST("api/mon")
-    Call<MenuModels.MonItem> monCreate(@Body MenuModels.MonRequest body);
+    Call<MenuModels.MonItem> monCreate(@Body RequestBody body);
 
     @PUT("api/mon/{id}")
-    Call<MenuModels.MonItem> monUpdate(@Path("id") int id, @Body MenuModels.MonRequest body);
+    Call<MenuModels.MonItem> monUpdate(@Path("id") int id, @Body RequestBody body);
 
     @DELETE("api/mon/{id}")
     Call<MenuModels.DeleteResponse> monDelete(@Path("id") int id);
 
     @PUT("api/mon/{id}/chi-nhanh/{cnid}")
-    Call<Object> monUpdateChiNhanh(
+    Call<MenuModels.MonChiNhanhItem> monUpdateChiNhanh(
         @Path("id") int id,
         @Path("cnid") int chiNhanhId,
         @Body MenuModels.MonChiNhanhRequest body);
+
+    @PATCH("api/mon/{id}/chi-nhanh/{cnid}/het-hang")
+    Call<MenuModels.MonChiNhanhItem> monHetHang(
+        @Path("id") int id, @Path("cnid") int chiNhanhId, @Body MenuModels.HetHangRequest body);
 
     @PUT("api/mon/{id}/tuy-chon")
     Call<MenuModels.GanResponse> monGanTuyChon(@Path("id") int id, @Body MenuModels.GanTuyChonRequest body);

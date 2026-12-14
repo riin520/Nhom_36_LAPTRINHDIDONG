@@ -1,5 +1,5 @@
 plugins {
-    id 'com.android.application' version '8.1.0'
+    id 'com.android.application' version '9.3.3'
 }
 
 def localProps = new Properties()
@@ -16,7 +16,7 @@ def readReleaseProp = { String envKey, String propKey, String defaultVal = '' ->
     return defaultVal
 }
 
-def releaseBaseUrl = readReleaseProp('RENDER_BASE_URL', 'release.baseUrl', 'https://coffee-pos-system.onrender.com/')
+def releaseBaseUrl = readReleaseProp('RENDER_BASE_URL', 'release.baseUrl', 'https://nhom-36-laptrinhdidong-backend-api.onrender.com/')
 if (!releaseBaseUrl.endsWith('/')) releaseBaseUrl += '/'
 
 def debugBaseUrl = readReleaseProp('DEBUG_BASE_URL', 'debug.baseUrl', 'http://10.0.2.2:3000/')
@@ -79,6 +79,7 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // AndroidX skeleton
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.core:core:1.12.0'

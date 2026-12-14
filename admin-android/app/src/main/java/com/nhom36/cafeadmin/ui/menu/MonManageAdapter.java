@@ -20,6 +20,8 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         void onGan(MenuModels.MonItem item);
         void onSua(MenuModels.MonItem item);
         void onXoa(MenuModels.MonItem item);
+        void onHetHang(MenuModels.MonItem item);
+        void onGia(MenuModels.MonItem item);
     }
 
     private final List<MenuModels.MonItem> items = new ArrayList<>();
@@ -53,7 +55,14 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
     public void onBindViewHolder(@NonNull MonVH h, int position) {
         MenuModels.MonItem item = items.get(position);
         h.tvTen.setText(item.ten);
-        if (item.dangBan) {
+        boolean het = Boolean.TRUE.equals(item.hetHang);
+        if (item.dangBan && item.giaCoBan == null) {
+            h.tvTrangThai.setText("Chưa cấu hình");
+            h.tvTrangThai.setTextColor(0xFFB45309);
+        } else if (item.dangBan && het) {
+            h.tvTrangThai.setText("Hết hàng");
+            h.tvTrangThai.setTextColor(0xFFB45309);
+        } else if (item.dangBan) {
             h.tvTrangThai.setText("Đang bán");
             h.tvTrangThai.setTextColor(0xFF2E7D32);
         } else {
@@ -61,10 +70,17 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
             h.tvTrangThai.setTextColor(0xFFC62828);
         }
         String nhom = nhomNames.get(item.nhomMonId);
-        String gia = item.giaCoBan != null ? (" · " + item.giaCoBan + "đ") : "";
+        String gia = item.giaCoBan != null ? (" · " + com.nhom36.cafeadmin.ui.common.Fmt.tien(item.giaCoBan)) : "";
         h.tvPhu.setText("Nhóm: " + (nhom == null ? ("#" + item.nhomMonId) : nhom) + gia);
         h.tvAnhUrl.setText(item.anhUrl == null || item.anhUrl.isEmpty() ? "(Chưa có ảnh URL)" : item.anhUrl);
 
+        h.btnHetHang.setEnabled(item.giaCoBan != null);
+        h.btnGia.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        h.btnGia.setOnClickListener(v -> listener.onGia(item));
+        h.btnGan.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        h.btnSua.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        h.btnHetHang.setText(het ? "Có hàng lại" : "Báo hết");
+        h.btnHetHang.setOnClickListener(v -> listener.onHetHang(item));
         h.btnGan.setOnClickListener(v -> listener.onGan(item));
         h.btnSua.setOnClickListener(v -> listener.onSua(item));
         h.btnXoa.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
@@ -81,9 +97,11 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         final TextView tvTrangThai;
         final TextView tvPhu;
         final TextView tvAnhUrl;
+        final Button btnHetHang;
         final Button btnGan;
         final Button btnSua;
         final Button btnXoa;
+        final Button btnGia;
 
         MonVH(@NonNull View itemView) {
             super(itemView);
@@ -91,9 +109,11 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
             tvTrangThai = itemView.findViewById(R.id.tv_trang_thai);
             tvPhu = itemView.findViewById(R.id.tv_phu);
             tvAnhUrl = itemView.findViewById(R.id.tv_anh_url);
+            btnHetHang = itemView.findViewById(R.id.btn_het_hang);
             btnGan = itemView.findViewById(R.id.btn_gan);
             btnSua = itemView.findViewById(R.id.btn_sua);
             btnXoa = itemView.findViewById(R.id.btn_xoa);
+            btnGia = itemView.findViewById(R.id.btn_gia);
         }
     }
 }

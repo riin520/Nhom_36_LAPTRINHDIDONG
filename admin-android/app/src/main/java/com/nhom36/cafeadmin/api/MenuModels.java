@@ -48,26 +48,32 @@ public final class MenuModels {
         @SerializedName("mo_ta") public String moTa;
         @SerializedName("anh_url") public String anhUrl;
         @SerializedName("dang_ban") public boolean dangBan;
-        @SerializedName("gia_co_ban") public Long giaCoBan;
 
-        public MonRequest(int nhomMonId, String ten, String moTa, String anhUrl, boolean dangBan, Long giaCoBan) {
+        public MonRequest(int nhomMonId, String ten, String moTa, String anhUrl, boolean dangBan) {
             this.nhomMonId = nhomMonId;
             this.ten = ten;
             this.moTa = moTa;
             this.anhUrl = anhUrl;
             this.dangBan = dangBan;
-            this.giaCoBan = giaCoBan;
         }
     }
 
     public static class MonChiNhanhRequest {
         @SerializedName("gia_co_ban") public long giaCoBan;
-        @SerializedName("het_hang") public boolean hetHang;
+        public MonChiNhanhRequest(long giaCoBan) { this.giaCoBan = giaCoBan; }
+    }
 
-        public MonChiNhanhRequest(long giaCoBan, boolean hetHang) {
-            this.giaCoBan = giaCoBan;
-            this.hetHang = hetHang;
-        }
+    public static class MonChiNhanhItem {
+        @SerializedName("mon_id") public int monId;
+        @SerializedName("chi_nhanh_id") public int chiNhanhId;
+        @SerializedName("gia_co_ban") public long giaCoBan;
+        @SerializedName("het_hang") public boolean hetHang;
+    }
+
+    public static class HetHangRequest {
+        @SerializedName("het_hang") public final boolean hetHang;
+
+        public HetHangRequest(boolean hetHang) { this.hetHang = hetHang; }
     }
 
     public static class GanTuyChonRequest {

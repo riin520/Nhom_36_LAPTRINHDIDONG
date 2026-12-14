@@ -21,6 +21,7 @@ public class MenuManageViewModel extends ViewModel {
         NONE,
         NHOM_MON,
         MON,
+        GIA,
         NHOM_TUY_CHON,
         TUY_CHON,
         TOPPING,
@@ -38,6 +39,7 @@ public class MenuManageViewModel extends ViewModel {
 
     public FormType activeForm = FormType.NONE;
     public Integer editingId = null;
+    public boolean formNeedsReadback;
 
     // Form fields (shared across dialogs, preserved on rotation)
     public String ten = "";
@@ -62,12 +64,14 @@ public class MenuManageViewModel extends ViewModel {
 
     // Gan tuy chon & topping cho mon
     public String ganMonTen = "";
+    public boolean assignmentVisibleInMenu;
     public final Set<Integer> selectedNhomTuyChonIds = new HashSet<>();
     public final Set<Integer> selectedToppingIds = new HashSet<>();
 
     public void resetForm() {
         activeForm = FormType.NONE;
         editingId = null;
+        formNeedsReadback = false;
         ten = "";
         moTa = "";
         anhUrl = "";
@@ -84,6 +88,7 @@ public class MenuManageViewModel extends ViewModel {
         dangDung = true;
         gia = "";
         ganMonTen = "";
+        assignmentVisibleInMenu = false;
         selectedNhomTuyChonIds.clear();
         selectedToppingIds.clear();
     }
