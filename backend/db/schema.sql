@@ -366,7 +366,7 @@ CREATE TABLE don_hang (
     id             BIGSERIAL    PRIMARY KEY,
     ma_don         VARCHAR(20)  NOT NULL
                    DEFAULT ('HD' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD')
-                            || lpad(nextval('seq_ma_don')::text, 4, '0')),
+                            || replace(format('%4s', nextval('seq_ma_don')), ' ', '0')),
     ma_client      UUID,                               -- idempotency key, chống tạo đơn trùng khi mất mạng
     chi_nhanh_id   BIGINT       NOT NULL,
     ban_id         BIGINT       NOT NULL,
