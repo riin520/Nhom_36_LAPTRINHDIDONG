@@ -1,0 +1,100 @@
+tbl,conname,contype,convalidated,definition
+chi_nhanh,ck_chi_nhanh_gio,c,t,CHECK ((gio_dong > gio_mo))
+chi_nhanh,ck_chi_nhanh_sdt,c,t,"CHECK (((sdt IS NULL) OR ((sdt)::text ~ '^0[0-9]{9,10}$'::text)))"
+chi_nhanh,chi_nhanh_pkey,p,t,PRIMARY KEY (id)
+chi_nhanh,uq_chi_nhanh_ten,u,t,UNIQUE (ten)
+nguoi_dung,ck_nguoi_dung_diem,c,t,CHECK ((diem_tich_luy >= 0))
+nguoi_dung,ck_nguoi_dung_khong_gan_chi_nhanh,c,t,"CHECK ((((vai_tro)::text <> ALL ((ARRAY['CHU_CHUOI'::character varying, 'KHACH'::character varying])::text[])) OR (chi_nhanh_id IS NULL)))"
+nguoi_dung,ck_nguoi_dung_quan_ly_co_chi_nhanh,c,t,CHECK ((((vai_tro)::text <> 'QUAN_LY'::text) OR (chi_nhanh_id IS NOT NULL)))
+nguoi_dung,ck_nguoi_dung_sdt,c,t,"CHECK (((sdt)::text ~ '^0[0-9]{9,10}$'::text))"
+nguoi_dung,ck_nguoi_dung_vai_tro,c,t,"CHECK (((vai_tro)::text = ANY ((ARRAY['CHU_CHUOI'::character varying, 'QUAN_LY'::character varying, 'KHACH'::character varying])::text[])))"
+nguoi_dung,fk_nguoi_dung_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE RESTRICT
+nguoi_dung,nguoi_dung_pkey,p,t,PRIMARY KEY (id)
+nguoi_dung,uq_nguoi_dung_email,u,t,UNIQUE (email)
+nguoi_dung,uq_nguoi_dung_sdt,u,t,UNIQUE (sdt)
+nhom_mon,nhom_mon_pkey,p,t,PRIMARY KEY (id)
+nhom_mon,uq_nhom_mon_ten,u,t,UNIQUE (ten)
+mon,ck_mon_anh_url,c,t,CHECK (((anh_url IS NULL) OR (anh_url ~* '^https?://'::text)))
+mon,fk_mon_nhom_mon,f,t,FOREIGN KEY (nhom_mon_id) REFERENCES nhom_mon(id) ON DELETE RESTRICT
+mon,mon_pkey,p,t,PRIMARY KEY (id)
+mon,uq_mon_ten_trong_nhom,u,t,"UNIQUE (nhom_mon_id, ten)"
+mon_chi_nhanh,ck_mcn_gia,c,t,CHECK (((gia_co_ban >= 0) AND (gia_co_ban <= 10000000)))
+mon_chi_nhanh,fk_mcn_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE CASCADE
+mon_chi_nhanh,fk_mcn_mon,f,t,FOREIGN KEY (mon_id) REFERENCES mon(id) ON DELETE CASCADE
+mon_chi_nhanh,pk_mon_chi_nhanh,p,t,"PRIMARY KEY (mon_id, chi_nhanh_id)"
+nhom_tuy_chon,nhom_tuy_chon_pkey,p,t,PRIMARY KEY (id)
+nhom_tuy_chon,uq_nhom_tuy_chon_ten,u,t,UNIQUE (ten)
+tuy_chon,ck_tuy_chon_phu_thu,c,t,CHECK (((phu_thu >= 0) AND (phu_thu <= 1000000)))
+tuy_chon,fk_tuy_chon_nhom,f,t,FOREIGN KEY (nhom_tuy_chon_id) REFERENCES nhom_tuy_chon(id) ON DELETE CASCADE
+tuy_chon,tuy_chon_pkey,p,t,PRIMARY KEY (id)
+tuy_chon,uq_tuy_chon_ten_trong_nhom,u,t,"UNIQUE (nhom_tuy_chon_id, ten)"
+mon_tuy_chon,fk_mtc_mon,f,t,FOREIGN KEY (mon_id) REFERENCES mon(id) ON DELETE CASCADE
+mon_tuy_chon,fk_mtc_nhom,f,t,FOREIGN KEY (nhom_tuy_chon_id) REFERENCES nhom_tuy_chon(id) ON DELETE CASCADE
+mon_tuy_chon,pk_mon_tuy_chon,p,t,"PRIMARY KEY (mon_id, nhom_tuy_chon_id)"
+topping,ck_topping_gia,c,t,CHECK (((gia >= 0) AND (gia <= 1000000)))
+topping,topping_pkey,p,t,PRIMARY KEY (id)
+topping,uq_topping_ten,u,t,UNIQUE (ten)
+mon_topping,fk_mt_mon,f,t,FOREIGN KEY (mon_id) REFERENCES mon(id) ON DELETE CASCADE
+mon_topping,fk_mt_topping,f,t,FOREIGN KEY (topping_id) REFERENCES topping(id) ON DELETE CASCADE
+mon_topping,pk_mon_topping,p,t,"PRIMARY KEY (mon_id, topping_id)"
+ban,ck_ban_ma_qr,c,t,CHECK ((char_length((ma_qr)::text) >= 16))
+ban,fk_ban_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE RESTRICT
+ban,ban_pkey,p,t,PRIMARY KEY (id)
+ban,uq_ban_ma_qr,u,t,UNIQUE (ma_qr)
+ban,uq_ban_ten_trong_chi_nhanh,u,t,"UNIQUE (chi_nhanh_id, ten_ban)"
+ca_lam,ck_ca_lam_da_dong_co_thoi_diem,c,t,CHECK ((((trang_thai)::text = 'DANG_MO'::text) OR (dong_luc IS NOT NULL)))
+ca_lam,ck_ca_lam_thoi_gian,c,t,CHECK (((dong_luc IS NULL) OR (dong_luc >= mo_luc)))
+ca_lam,ck_ca_lam_tien_dau_ca,c,t,CHECK ((tien_dau_ca >= 0))
+ca_lam,ck_ca_lam_tien_thuc_te,c,t,CHECK ((((tien_mat_thuc_te IS NULL) OR (tien_mat_thuc_te >= 0)) AND ((tien_ck_thuc_te IS NULL) OR (tien_ck_thuc_te >= 0))))
+ca_lam,ck_ca_lam_trang_thai,c,t,"CHECK (((trang_thai)::text = ANY ((ARRAY['DANG_MO'::character varying, 'DA_DONG'::character varying])::text[])))"
+ca_lam,fk_ca_lam_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE RESTRICT
+ca_lam,fk_ca_lam_nguoi_dung,f,t,FOREIGN KEY (nguoi_dung_id) REFERENCES nguoi_dung(id) ON DELETE RESTRICT
+ca_lam,ca_lam_pkey,p,t,PRIMARY KEY (id)
+ma_giam_gia,ck_ma_giam_gia_don_toi_thieu,c,t,CHECK ((don_toi_thieu >= 0))
+ma_giam_gia,ck_ma_giam_gia_gia_tri,c,t,CHECK (((gia_tri > 0) AND (((loai_giam)::text <> 'PHAN_TRAM'::text) OR (gia_tri <= 100))))
+ma_giam_gia,ck_ma_giam_gia_giam_toi_da,c,t,CHECK (((giam_toi_da IS NULL) OR (giam_toi_da > 0)))
+ma_giam_gia,ck_ma_giam_gia_loai,c,t,"CHECK (((loai_giam)::text = ANY ((ARRAY['PHAN_TRAM'::character varying, 'SO_TIEN'::character varying])::text[])))"
+ma_giam_gia,ck_ma_giam_gia_luot,c,t,CHECK (((so_luot_toi_da > 0) AND (da_dung >= 0) AND (da_dung <= so_luot_toi_da)))
+ma_giam_gia,ck_ma_giam_gia_thoi_gian,c,t,CHECK ((den_luc > tu_luc))
+ma_giam_gia,fk_ma_giam_gia_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE CASCADE
+ma_giam_gia,ma_giam_gia_pkey,p,t,PRIMARY KEY (id)
+ma_giam_gia,uq_ma_giam_gia_ma,u,t,UNIQUE (ma)
+don_hang,ck_don_hang_hoan_tat,c,t,CHECK ((((trang_thai)::text <> 'HOAN_TAT'::text) OR (hoan_tat_luc IS NOT NULL)))
+don_hang,ck_don_hang_huy,c,t,CHECK ((((trang_thai)::text <> 'HUY'::text) OR ((huy_luc IS NOT NULL) AND (ly_do_huy IS NOT NULL))))
+don_hang,ck_don_hang_phuong_thuc_tt,c,t,"CHECK (((phuong_thuc_tt)::text = ANY ((ARRAY['TIEN_MAT'::character varying, 'CHUYEN_KHOAN'::character varying])::text[])))"
+don_hang,ck_don_hang_tien,c,t,CHECK (((tong_tien_hang >= 0) AND (tien_giam >= 0) AND (thanh_tien = (tong_tien_hang - tien_giam)) AND (thanh_tien >= 0)))
+don_hang,ck_don_hang_trang_thai,c,t,"CHECK (((trang_thai)::text = ANY ((ARRAY['CHO_PHA'::character varying, 'DANG_PHA'::character varying, 'HOAN_TAT'::character varying, 'HUY'::character varying])::text[])))"
+don_hang,fk_don_hang_ban,f,t,FOREIGN KEY (ban_id) REFERENCES ban(id) ON DELETE RESTRICT
+don_hang,fk_don_hang_ca_lam,f,t,FOREIGN KEY (ca_lam_id) REFERENCES ca_lam(id) ON DELETE SET NULL
+don_hang,fk_don_hang_chi_nhanh,f,t,FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE RESTRICT
+don_hang,fk_don_hang_khach,f,t,FOREIGN KEY (khach_id) REFERENCES nguoi_dung(id) ON DELETE SET NULL
+don_hang,fk_don_hang_ma_giam_gia,f,t,FOREIGN KEY (ma_giam_gia_id) REFERENCES ma_giam_gia(id) ON DELETE SET NULL
+don_hang,don_hang_pkey,p,t,PRIMARY KEY (id)
+don_hang,uq_don_hang_ma_client,u,t,UNIQUE (ma_client)
+don_hang,uq_don_hang_ma_don,u,t,UNIQUE (ma_don)
+chi_tiet_don,ck_chi_tiet_don_gia,c,t,CHECK (((don_gia >= 0) AND (phu_thu >= 0)))
+chi_tiet_don,ck_chi_tiet_don_so_luong,c,t,CHECK (((so_luong >= 1) AND (so_luong <= 99)))
+chi_tiet_don,ck_chi_tiet_don_thanh_tien,c,t,CHECK ((thanh_tien = ((don_gia + phu_thu) * so_luong)))
+chi_tiet_don,fk_chi_tiet_don_don_hang,f,t,FOREIGN KEY (don_hang_id) REFERENCES don_hang(id) ON DELETE CASCADE
+chi_tiet_don,fk_chi_tiet_don_mon,f,t,FOREIGN KEY (mon_id) REFERENCES mon(id) ON DELETE RESTRICT
+chi_tiet_don,chi_tiet_don_pkey,p,t,PRIMARY KEY (id)
+chi_tiet_don_tuy_chon,ck_ctdtc_phu_thu,c,t,CHECK ((phu_thu_snapshot >= 0))
+chi_tiet_don_tuy_chon,ck_ctdtc_xor,c,t,CHECK (((tuy_chon_id IS NULL) <> (topping_id IS NULL)))
+chi_tiet_don_tuy_chon,fk_ctdtc_chi_tiet,f,t,FOREIGN KEY (chi_tiet_don_id) REFERENCES chi_tiet_don(id) ON DELETE CASCADE
+chi_tiet_don_tuy_chon,fk_ctdtc_topping,f,t,FOREIGN KEY (topping_id) REFERENCES topping(id) ON DELETE SET NULL
+chi_tiet_don_tuy_chon,fk_ctdtc_tuy_chon,f,t,FOREIGN KEY (tuy_chon_id) REFERENCES tuy_chon(id) ON DELETE SET NULL
+chi_tiet_don_tuy_chon,chi_tiet_don_tuy_chon_pkey,p,t,PRIMARY KEY (id)
+danh_gia,ck_danh_gia_so_sao,c,t,CHECK (((so_sao >= 1) AND (so_sao <= 5)))
+danh_gia,fk_danh_gia_don_hang,f,t,FOREIGN KEY (don_hang_id) REFERENCES don_hang(id) ON DELETE CASCADE
+danh_gia,fk_danh_gia_khach,f,t,FOREIGN KEY (khach_id) REFERENCES nguoi_dung(id) ON DELETE CASCADE
+danh_gia,fk_danh_gia_mon,f,t,FOREIGN KEY (mon_id) REFERENCES mon(id) ON DELETE CASCADE
+danh_gia,danh_gia_pkey,p,t,PRIMARY KEY (id)
+danh_gia,uq_danh_gia_mot_lan,u,t,"UNIQUE (don_hang_id, mon_id)"
+lich_su_diem,ck_lsd_thay_doi,c,t,CHECK ((thay_doi <> 0))
+lich_su_diem,fk_lsd_don_hang,f,t,FOREIGN KEY (don_hang_id) REFERENCES don_hang(id) ON DELETE SET NULL
+lich_su_diem,fk_lsd_khach,f,t,FOREIGN KEY (khach_id) REFERENCES nguoi_dung(id) ON DELETE CASCADE
+lich_su_diem,lich_su_diem_pkey,p,t,PRIMARY KEY (id)
+don_hang_log,ck_log_trang_thai,c,t,"CHECK (((den_trang_thai)::text = ANY ((ARRAY['CHO_PHA'::character varying, 'DANG_PHA'::character varying, 'HOAN_TAT'::character varying, 'HUY'::character varying])::text[])))"
+don_hang_log,fk_log_don_hang,f,t,FOREIGN KEY (don_hang_id) REFERENCES don_hang(id) ON DELETE CASCADE
+don_hang_log,fk_log_nguoi_dung,f,t,FOREIGN KEY (nguoi_dung_id) REFERENCES nguoi_dung(id) ON DELETE SET NULL
+don_hang_log,don_hang_log_pkey,p,t,PRIMARY KEY (id)
