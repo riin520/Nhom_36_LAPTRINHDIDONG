@@ -214,7 +214,7 @@ function taoMoiTruong() {
   }
 
   async function doiKhoa(blockers, mauSql, boQua = []) {
-    return db.voiClient(async (observer) => {
+    return db.voiQuanSat(async (observer) => {
       const han = performance.now() + 1850;
       while (performance.now() < han) {
         const { rows: [row] } = await observer.query(
@@ -242,7 +242,7 @@ function taoMoiTruong() {
     if (!snapshotTruoc) return;
     try {
       if (donFixture) {
-        await db.trongGiaoDich(async (client) => {
+        await db.donDepFixture(async (client) => {
           for (const [table, column] of BANG_FIXTURE) {
             await client.query('DELETE FROM ' + table + ' WHERE ' + column + ' LIKE $1', [marker + '%']);
           }

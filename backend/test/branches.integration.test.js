@@ -136,7 +136,7 @@ after(async () => {
     if (truoc) {
       try {
         if (choPhepDon) {
-          await db.trongGiaoDich(async (client) => {
+          await db.donDepFixture(async (client) => {
             const { a, b, ...taiKhoan } = fixture ?? {};
             const idsNguoiDung = Object.values(taiKhoan).map(({ id }) => id);
             await client.query(

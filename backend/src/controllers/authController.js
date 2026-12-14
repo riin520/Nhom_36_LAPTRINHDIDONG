@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const { truyVan } = require('../db');
 const AppError = require('../utils/AppError');
 const { kyToken } = require('../middleware/auth');
+const { docTen, docChuoiNullable } = require('../utils/catalogInput');
 
 const SDT_RE = /^0[0-9]{9,10}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -9,16 +10,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function dangKy(req, res) {
   const { ho_ten, sdt, mat_khau, email } = req.body || {};
 
-  if (typeof ho_ten !== 'string' || !ho_ten.trim()) {
-    throw new AppError(400, 'VALIDATION', 'Ho ten khong duoc trong');
-  }
+  const hoTen = docTen(ho_ten, 'ho_ten', 100);
   if (typeof sdt !== 'string' || !SDT_RE.test(sdt)) {
     throw new AppError(400, 'VALIDATION', 'So dien thoai khong hop le');
   }
-  if (typeof mat_khau !== 'string' || mat_khau.length < 6) {
-    throw new AppError(400, 'VALIDATION', 'Mat khau phai co it nhat 6 ky tu');
+  if (typeof mat_khau !== 'string' || [...mat_khau].length < 6 || Buffer.byteLength(mat_khau, 'utf8') > 72) {
+    throw new AppError(400, 'VALIDATION', 'Mat khau phai co it nhat 6 ky tu va khong qua 72 byte UTF-8');
   }
-  if (email !== undefined && email !== null && email !== '' && !EMAIL_RE.test(email)) {
+  const emailNhap = docChuoiNullable(email === '' ? null : email ?? null, 'email');
+  if (emailNhap !== null && ([...emailNhap].length > 120 || !EMAIL_RE.test(emailNhap))) {
     throw new AppError(400, 'VALIDATION', 'Email khong hop le');
   }
 
@@ -33,12 +33,15 @@ async function dangKy(req, res) {
       `INSERT INTO nguoi_dung (ho_ten, sdt, email, mat_khau_hash, vai_tro)
        VALUES ($1, $2, $3, $4, 'KHACH')
        RETURNING id, ho_ten, sdt, email, vai_tro, chi_nhanh_id, diem_tich_luy, tao_luc`,
-      [ho_ten.trim(), sdt, email || null, hash]
+      [hoTen, sdt, emailNhap, hash]
     );
     res.status(201).json(r.rows[0]);
   } catch (err) {
-    if (err.code === '23505' && String(err.constraint || '').includes('sdt')) {
+    if (err.code === '23505' && err.constraint === 'uq_nguoi_dung_sdt') {
       throw new AppError(409, 'SDT_DA_TON_TAI', 'So dien thoai da duoc dang ky');
+    }
+    if (err.code === '23505' && err.constraint === 'uq_nguoi_dung_email') {
+      throw new AppError(409, 'EMAIL_DA_TON_TAI', 'Email da duoc dang ky');
     }
     throw err;
   }

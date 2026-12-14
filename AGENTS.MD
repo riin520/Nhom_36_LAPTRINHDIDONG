@@ -73,11 +73,11 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `GET /api/mon?chi_nhanh_id=&nhom_mon_id=&dang_ban=&q=` | A | danh sách quản trị, tìm theo tên. QUAN_LY dùng chi nhánh hiện tại đọc từ DB theo C14 |
 | `GET /api/mon/:id/danh-gia` | P | đánh giá và điểm trung bình |
 | `GET /api/chi-nhanh` | A | QUAN_LY chỉ thấy chi nhánh mình |
-| `POST /api/don-hang/tam-tinh` | P | `{ban_id, mon[], ma_giam_gia?}` → các dòng, `tong_tien_hang`, `tien_giam`, `thanh_tien` (không ghi DB) |
-| `POST /api/ma-giam-gia/kiem-tra` | P | `{ma, ban_id, mon[]}` → `{hop_le, so_tien_giam, thanh_tien}` |
-| `POST /api/don-hang` | O | `{ban_id, mon:[{mon_id,tuy_chon_id[],topping_id[],so_luong,ghi_chu?}], ma_giam_gia?, phuong_thuc_tt, ma_client, ghi_chu?}` → 201 `{id, ma_don, trang_thai, tong_tien_hang, tien_giam, thanh_tien}`; trùng `ma_client` → 200 trả đơn cũ |
-| `GET /api/don-hang/ma-client/:maClient` | P | khách vãng lai theo dõi đơn bằng UUID không đoán được |
-| `POST /api/don-hang/ma-client/:maClient/huy` | P | `{ly_do_huy}`; chỉ khi `CHO_PHA` |
+| `POST /api/don-hang/tam-tinh` | P | `{ban_id, mon[], ma_giam_gia?}`, nhận `items` thay `mon`. Trả bàn, các dòng và tiền server, không ghi DB |
+| `POST /api/ma-giam-gia/kiem-tra` | P | `{ma, ban_id, mon[]}`, nhận `items` thay `mon`. Trả 200 với `hop_le`, `so_tien_giam`, `thanh_tien` và `loi` nếu mã không áp dụng |
+| `POST /api/don-hang` | Guest hoặc K | JSON object có `ban_id`, đúng một alias `mon`/`items`, `ma_client`, `ma_giam_gia?`, `phuong_thuc_tt?`, `ghi_chu?`. 201 tạo mới, 200 replay cùng ý định và principal, 409 `MA_CLIENT_XUNG_DOT` khi UUID đã dùng nhưng không xác minh được replay |
+| `GET /api/don-hang/ma-client/:maClient` | P | chỉ đọc đơn guest bằng UUID theo C19 |
+| `POST /api/don-hang/ma-client/:maClient/huy` | P | `{ly_do_huy}` cho đơn guest `CHO_PHA`. Đơn thành viên dùng ID và JWT |
 | `GET /api/don-hang/:id` | A, K (đơn của mình) | chi tiết đơn |
 | `GET /api/don-hang?chi_nhanh_id=&trang_thai=&tu=&den=` | A | hàng đợi đơn cho app Admin (QUAN_LY bị ép chi nhánh mình) |
 | `PATCH /api/don-hang/:id/trang-thai` | A, K (chỉ huỷ đơn của mình khi `CHO_PHA`) | `{trang_thai, ly_do_huy?}` |
@@ -101,27 +101,42 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 **Lịch sử quyền thực đơn.** Thiết kế ban đầu cho A ghi danh mục và cấu hình giá tại chi nhánh của quản lý. PM duyệt C14 ngày 12/12/2026, chuyển quyền ghi dữ liệu dùng chung và thiết lập giá sang chủ chuỗi, giới hạn năm GET quản trị ở A và tách thao tác hết hàng. `GET /api/menu` tiếp tục công khai. [Contract C14](docs/api-contract.md#12-api-quản-trị-thực-đơn-theo-c14)
 
 ## 7. Nghiệp vụ
+
+**Lịch sử checkpoint FINAL SPRINT.** Giai đoạn 0 đạt 8/8, giai đoạn 1 đạt 6/6, giai đoạn 2 đạt 8/8 sau khi nghiệm thu 02.08 tại `3cf56de5733441090fdb0b345e724b501b860555`. 03.01–03.05 DONE, D01–D13 đã duyệt. Checkpoint chính thức **31/71 (43,66%)**, giai đoạn 3 **5/7**, giai đoạn 4 **4/6**. 03.06 BLOCKED, dời Final Gate sang giai đoạn 7 theo QA-DEBT-03.06. Fixture H01 đã phục hồi, phương án C đã kích hoạt. Đã dùng 2/2 repair. 03.07 pending. 04.01 đã được PM nghiệm thu. 04.02 đã được PM nghiệm thu. 04.03 đã được PM nghiệm thu. 04.04 đã được PM nghiệm thu. Gate A 04.05 khảo sát chỉ đọc và kết luận **CONDITIONAL**. Sau khi PM duyệt phương án B, 04.05-A.1 đã xác minh readiness trên PostgreSQL 15.20 QA riêng ở `127.0.0.1:55432 / nhom36_qa`. Baseline 5432 giữ nguyên 19/19 bảng, 66 đơn, 3 voucher và sequence 381. QA mới có baseline riêng 19 bảng, 66 đơn, 3 voucher và `seq_ma_don=1, is_called=false`. Guard kiểm danh tính cluster và quyền tester/observer. HBA IPv4 loopback/SCRAM cùng ledger đã qua probe. PM duyệt Gate B trong Round 1. Round 1 đã hoàn thành QA PostgreSQL local 50/50 mục acceptance, regression 910 PASS / 0 FAIL / 181 SKIP và bàn giao Backend HTTP/contract 04.06. E2E Android/Flutter ở giai đoạn 8. Checkpoint chờ BA/PO review và PM nghiệm thu. QA-DEBT-03.06 ở giai đoạn 7. Cluster QA 55432 đã dừng sau cleanup. [Evidence Round 1](docs/week13/evidence/W13-FINAL-04-order-status.md#w13-final-04--round-12-runtime-qa-và-backend-handover) [Bằng chứng 04.05-A.1](docs/week13/evidence/W13-FINAL-04-order-status.md#0405-a1--postgresql-qa-độc-lập-và-readiness) [Readiness 04.05-A](docs/week13/evidence/W13-FINAL-04-order-status.md#0405-a--postgresql-readiness-và-kế-hoạch-runtime-qa) [Contract tính tiền và tạo đơn](docs/api-contract.md#14-api-tính-tiền-và-tạo-đơn--giai-đoạn-3) · [Evidence 03.06](docs/week13/evidence/W13-FINAL-03-pricing-orders.md#u-w13-final-0306--postgresql-integration-và-concurrency-qa) · [Evidence 04.01](docs/week13/evidence/W13-FINAL-03-pricing-orders.md#w13-final-0401--pre-change-evidence) · [Contract đơn hàng §15](docs/api-contract.md#15-api-đơn-hàng-theo-dõi-và-trạng-thái-theo-c19c25) · [Evidence 04.02](docs/week13/evidence/W13-FINAL-04-order-status.md)
+
+**Tổ chức và checkpoint tích hợp.** Từ giai đoạn 4, PM áp dụng hai lượt. Round 1 triển khai và tự kiểm thử toàn bộ phạm vi đã duyệt. Round 2 sửa lỗi phát hiện và xác minh cuối. Main remote `58b425127334fdcc03cd06b546e846441fa4a172` đã merge PR #11 nhân viên, chưa chứa giao thức mở ca và các thay đổi local giai đoạn 1–4. Giữ branch local và chờ quyết định release riêng. [Bàn giao 04.06](docs/week13/HANDOVER-ORDER-STATUS.md) · [PR #11](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/pull/11)
+
+**Chính sách PM từ giai đoạn 4.** Từ giai đoạn 4, PM đặt mục tiêu hoàn thiện **80% phạm vi tổng thể** phục vụ phát hành và bảo vệ. Dung sai tối đa **8% trong phạm vi mục tiêu** chỉ áp dụng cho vấn đề không nghiêm trọng đã có hồ sơ quản lý. Dung sai là mức trần, không phải chỉ tiêu tạo lỗi. Các yêu cầu bắt buộc của giảng viên giữ hiệu lực đầy đủ. Lỗi bảo mật, phân quyền, sai tiền, mất dữ liệu hoặc transaction không nguyên tử vẫn chặn phát hành. Giữ đúng trạng thái PASS, FAIL, BLOCKED và NOT RUN. Ưu tiên luồng nghiệp vụ chính, tối đa hai Round mỗi giai đoạn và chuyển QA debt theo phạm vi đã duyệt. [Quản trị tiến độ](PLAN.md#13-quản-trị-final-sprint-từ-giai-đoạn-4)
+
+**Lịch sử Final Verification giai đoạn 4.** 04.05 Final Verification **PASS**, 04.06 Backend HTTP/contract **PASS**. Đề xuất PM nghiệm thu 04.05 và 04.06, đưa giai đoạn 4 lên **6/6** và FINAL SPRINT lên **33/71 (46,48%)**. Checkpoint chính thức hiện vẫn **31/71 (43,66%)**, giai đoạn 4 **4/6**, giai đoạn 3 **5/7**, P4 **20/24 (83,33%)**. Round 2 đạt 50/50 acceptance trên QA local và regression 910 PASS, 181 SKIP, 0 FAIL. PR #13 tiếp tục tạm ngưng. QA-DEBT-03.06 giữ giai đoạn 7 và E2E Android/Flutter giữ giai đoạn 8. [Evidence Round 2](docs/week13/evidence/W13-FINAL-04-order-status.md#w13-final-04--round-22-final-verification-và-đóng-giai-đoạn-4) · [Sổ QA debt](PLAN.md#sổ-qa-debt-tích-lũy)
+
+
+**Quy trình CC–KT.** Hai bộ luật bắt buộc cho P1–P4 trên mọi phần của đồ án. [Quy trình §12](#12-quy-trình-cckt) · [Contract §16](docs/api-contract.md#16-quản-trị-thay-đổi-theo-cckt)
+
+**Double Verification Gate.** Chạy hai vòng độc lập, từng file một tiến trình với cùng source, test và cấu hình. SQL opt-in bật từng suite sau guard local và so snapshot 19 bảng trước/sau. Đối chiếu manifest SHA-256, danh tính, trạng thái và lý do SKIP từng test. Sửa ứng viên làm mất hiệu lực cặp verification. Dừng các suite ghi khi snapshot lệch hoặc khi chưa xác minh cleanup.
+
 ### 7.1 Tính tiền (một hàm thuần dùng cho `tam-tinh`, `kiem-tra`, `don-hang`)
-Với mỗi dòng: món phải `dang_ban`, có dòng `mon_chi_nhanh` của chi nhánh (suy từ `ban_id`), không `het_hang`. `so_luong` nguyên 1..99.
-Tuỳ chọn: mọi `tuy_chon_id` phải `dang_dung` và thuộc nhóm đã gán cho món (`mon_tuy_chon`); mỗi nhóm `chon_nhieu=false` chỉ được chọn tối đa 1; nhóm `bat_buoc` phải có đúng 1. Topping phải `dang_dung` và thuộc `mon_topping` của món.
+Với mỗi dòng, món phải `dang_ban`, có dòng `mon_chi_nhanh` của chi nhánh suy từ `ban_id` và không `het_hang`. `so_luong` là số JSON nguyên 1–99, các ID là số JSON nguyên dương an toàn. `mon` và `items` chỉ dùng một alias. Ghi chú thiếu/null/rỗng sau trim thành null, tối đa 255 ký tự sau trim và không có NUL.
+Tuỳ chọn phải `dang_dung` và thuộc nhóm gán cho món. `bat_buoc=true` yêu cầu ít nhất một, `chon_nhieu=false` giới hạn tối đa một. Topping phải `dang_dung` và thuộc `mon_topping` của món. Hai loại lựa chọn không nhận ID trùng trong cùng mảng của một dòng.
 `phu_thu = Σ phu_thu tuỳ chọn + Σ gia topping`; `thanh_tien_dong = (gia_co_ban + phu_thu) × so_luong`; `tong_tien_hang = Σ dòng`.
 ### 7.2 Giảm giá
 Kiểm: mã tồn tại, `dang_bat`, trong hạn, đúng chi nhánh (hoặc mã toàn chuỗi), `da_dung < so_luot_toi_da`, `tong_tien_hang ≥ don_toi_thieu`.
 `PHAN_TRAM`: `min(floor(tong × gia_tri / 100), giam_toi_da nếu có)`; `SO_TIEN`: `gia_tri`.
 `tien_giam = min(tong_tien_hang, floor(giam_tho / 1000) × 1000)`; `thanh_tien = tong_tien_hang − tien_giam ≥ 0`.
 Lỗi: `MA_KHONG_TON_TAI`, `MA_TAT`, `MA_HET_HAN`, `MA_HET_LUOT`, `CHUA_DU_DIEU_KIEN`, `MA_KHONG_AP_DUNG` (đều 400).
+Route kiểm mã công khai chuyển sáu lỗi mã ở trên thành kết quả 200 `hop_le=false` theo §9.7. Quote và create giữ 400. Mã được trim và giữ nguyên hoa/thường.
 ### 7.3 Tạo đơn (một transaction)
-1. `SELECT … FROM ca_lam WHERE chi_nhanh_id=$1 AND trang_thai='DANG_MO' FOR UPDATE`; không có ca → 409 `CHUA_MO_CA`. Chi nhánh `dang_hoat_dong=false` → 409 `CHI_NHANH_TAM_NGHI`. Bàn `dang_dung=false` → 400 `BAN_KHONG_HOP_LE`.
-2. Trùng `ma_client` → trả đơn cũ (200).
-3. Đọc giá thật từ DB trong transaction; tính tiền (7.1) và giảm giá (7.2).
-4. INSERT `don_hang` (gắn `ca_lam_id`), `chi_tiet_don`, `chi_tiet_don_tuy_chon` (snapshot tên + phụ thu), `don_hang_log`.
-5. `UPDATE ma_giam_gia SET da_dung=da_dung+1 WHERE id=$1 AND dang_bat AND now() BETWEEN tu_luc AND den_luc AND da_dung < so_luot_toi_da RETURNING id`; 0 dòng → ROLLBACK, 400 `MA_HET_LUOT`.
+1. Chỉ guest không gửi Authorization hoặc KHACH xác thực được. Kiểm auth, JSON và chuẩn hóa UUID/payload trước lookup. Replay đồng nhất về principal, bàn/chi nhánh và ý định trả 200, kể cả khi điều kiện phục vụ đã đổi. UUID trùng nhưng khác ngữ cảnh/ý định hoặc thiếu căn cứ nhận 409 `MA_CLIENT_XUNG_DOT`.
+2. Trong `READ COMMITTED`, nếu là đơn mới, kiểm bàn/chi nhánh và khóa ca `DANG_MO` bằng `FOR UPDATE`. Không có ca trả 409 `CHUA_MO_CA`, chi nhánh tạm nghỉ trả 409 `CHI_NHANH_TAM_NGHI`, bàn thiếu/tắt trả 400 `BAN_KHONG_HOP_LE`. Kiểm lại UUID sau bước khóa hoặc lỗi vận hành. Catch đúng unique UUID sau rollback cũng dùng cùng comparator.
+3. Đọc giá thật từ DB và tính tiền cùng client. Món, giá, lựa chọn, phụ thu và tiền được tính bằng số nguyên chính xác. Tiền mặt mặc định khi request không gửi phương thức.
+4. INSERT `don_hang` gắn ca, `chi_tiet_don`, `chi_tiet_don_tuy_chon` lưu snapshot và `don_hang_log`. Chỉ trả 201 sau COMMIT.
+5. Giữ UPDATE có điều kiện theo ID voucher, đang bật, `now() BETWEEN tu_luc AND den_luc` và còn lượt. Create cũng dùng `now()` của PostgreSQL để kiểm hạn lúc đọc mã. Giá trị/trần/ngưỡng/phạm vi dùng cấu hình đã đọc nếu guard cuối đạt. UPDATE 0 dòng rollback với 400 `MA_HET_LUOT`.
 ### 7.4 Trạng thái đơn
 `CHO_PHA → DANG_PHA → HOAN_TAT`; `CHO_PHA|DANG_PHA → HUY` (bắt buộc `ly_do_huy`). Bước khác → 400 `TRANSITION_KHONG_HOP_LE`; đơn đã `HOAN_TAT`/`HUY` → 409 `DON_DA_KET_THUC`.
 Quyền: QUAN_LY/CHU_CHUOI đổi mọi bước hợp lệ (QUAN_LY chỉ đơn của chi nhánh mình, sai → 403). KHACH và khách vãng lai chỉ huỷ được đơn **của mình** khi còn `CHO_PHA`.
 Mỗi lần đổi: `SELECT … FOR UPDATE` đơn, `UPDATE … WHERE trang_thai = <trạng thái cũ>`, ghi `don_hang_log`. `HOAN_TAT`: ghi `hoan_tat_luc`; nếu có `khach_id`: `diem = floor(thanh_tien/10000)`, cộng `diem_tich_luy`, ghi `lich_su_diem` (cùng transaction).
 ### 7.5 Ca làm
-C15–C18 đã triển khai. 02.01–02.07 đã nghiệm thu, gồm bốn endpoint và tranh chấp với quản trị nhân viên trên PostgreSQL local. 02.08 đóng gói giai đoạn 2, chờ BA/PO review và người dùng nghiệm thu. Checkpoint chính thức giữ 21/71 (29,58%), giai đoạn 2 đạt 7/8. QA HTTP tranh chấp đơn hàng và chốt ca thuộc giai đoạn 3–4. [Contract ca làm](docs/api-contract.md#13-api-ca-làm-theo-c15c18) · [Evidence giai đoạn 2](docs/week13/evidence/W13-FINAL-02-shifts-employees.md#p-w13-final-0208--nghiệm-thu-và-đóng-gói-giai-đoạn-2)
+C15–C18 đã triển khai và giai đoạn 2 đã nghiệm thu đủ 8/8, gồm bốn endpoint, tranh chấp với quản trị nhân viên trên PostgreSQL local và commit 02.08. QA HTTP tranh chấp đơn hàng và chốt ca thuộc giai đoạn 3–4. [Contract ca làm](docs/api-contract.md#13-api-ca-làm-theo-c15c18) · [Evidence giai đoạn 2](docs/week13/evidence/W13-FINAL-02-shifts-employees.md#p-w13-final-0208--nghiệm-thu-và-đóng-gói-giai-đoạn-2)
 
 - Mở ca dùng transaction `READ COMMITTED` và khóa dòng `nguoi_dung` như API nhân viên. Server đọc lại vai trò, trạng thái khóa và chi nhánh. Ngữ cảnh chi nhánh cũ trả 409 `CHI_NHANH_DA_THAY_DOI`. Chi nhánh tạm nghỉ chặn mở ca với 409 `CHI_NHANH_TAM_NGHI`. Hai partial unique index giới hạn một ca mở cho từng chi nhánh và từng nhân viên, trùng trả 409 `DA_CO_CA_MO`.
 - Chốt ca dùng `READ COMMITTED`, khóa và đọc lại dòng người dùng trước khi khóa dòng ca. Quản lý chỉ chốt ca do mình mở tại chi nhánh hiện tại, kể cả chi nhánh đang tạm nghỉ. Đơn `CHO_PHA` hoặc `DANG_PHA` chặn chốt với 409 `CON_DON_CHUA_KET_THUC` kèm `ma_don` ngoài `error`. Ca đã đóng trả 409 `CA_DA_DONG`. Tiền đầu ca và hai khoản thực nhập là số JSON nguyên an toàn không âm.
@@ -144,7 +159,7 @@ Chỉ tính đơn `HOAN_TAT`. Kiểm `tu ≤ den`, khoảng ≤ 366 ngày (400).
 
 ## 9. Dữ liệu mẫu và tài khoản thử nghiệm
 3 chi nhánh (địa chỉ thật ở TP.HCM), 5 nhóm món, ≥ 30 món (một số món không bán ở một chi nhánh, giá khác nhau giữa chi nhánh, vài món `het_hang`), 3 nhóm tuỳ chọn (Size, Mức đường, Mức đá), ≥ 5 topping, 10 bàn mỗi chi nhánh, 3 mã giảm giá (1 theo %, 1 theo số tiền, 1 đã hết hạn), 60–70 đơn rải 14 ngày (phần lớn `HOAN_TAT`, vài `HUY`) gắn vào các ca đã đóng, mỗi chi nhánh 1 ca đang mở hôm nay.
-Tài khoản (mật khẩu `123456`, băm bằng `crypt('123456', gen_salt('bf', 10))` của pgcrypto): chủ chuỗi `0900000001`; quản lý ca `0900000011`, `0900000012`, `0900000013` (chi nhánh 1, 2, 3); khách `0900000101`, `0900000102`.
+Tài khoản demo do seed cung cấp. Mật khẩu theo dữ liệu seed của môi trường kiểm thử. Các vai trò gồm chủ chuỗi `0900000001`; quản lý ca `0900000011`, `0900000012`, `0900000013` (chi nhánh 1, 2, 3); khách `0900000101`, `0900000102`.
 
 ## 10. Cấu trúc và quy ước
 ```
@@ -156,3 +171,108 @@ Git: tài khoản GitHub riêng mỗi người, nhánh `feat/<ten>-<viec>`, PR n
 
 ## 11. Cách một việc được coi là xong (Definition of Done)
 Code chạy được; có lệnh chạy thử và kết quả mong đợi; test liên quan đạt (`node --test`, `flutter analyze`, build Android Studio); không để `.env`/khoá trong git; hợp đồng API không bị đổi âm thầm; đã nêu commit message gợi ý; người làm đọc hiểu và giải thích được từng đoạn.
+
+## 12. Quy trình CC–KT
+
+CC xác lập căn cứ và sự cần thiết của việc can thiệp. KT ghi đúng phạm vi, bản chất và công việc thực tế sau triển khai. Mỗi mã CC áp dụng có phân tích, nguồn và bằng chứng. Một hạng mục có thể dùng nhiều mã. CC-10 đánh giá mức ảnh hưởng và phạm vi tối thiểu, quyền mở rộng thuộc PM. Mã không áp dụng ghi “Không áp dụng” hoặc “Không phát sinh”.
+
+Quy tắc áp dụng cho P1–P4 trên Backend, Android và Flutter, gồm source, test, schema, cấu hình, hợp đồng tích hợp, tài liệu chung và riêng. Khi tiếp nhận công việc thành viên khác, thay chủ thể tương ứng và giữ bản chất KT. Công việc gốc của P4 ghi đúng nguồn gốc và bản chất. Hồ sơ thay đổi giữ đủ hai bảng định nghĩa và trạng thái áp dụng. Source, JSON, fixture và TAP dẫn đến các bảng qua evidence và manifest.
+
+1. Xác định nguồn gốc và người phụ trách ban đầu.
+2. Xác định hành vi hiện tại.
+3. Đối chiếu yêu cầu nghiệp vụ, tài liệu và source.
+4. Xác định CC tương ứng.
+5. Thu thập bằng chứng trước thay đổi.
+6. Đánh giá ảnh hưởng và phạm vi tối thiểu.
+7. Lấy quyết định PM.
+8. Triển khai đúng phạm vi.
+9. Kiểm chứng và đối chiếu sau thay đổi.
+10. Xác định KT.
+11. Cập nhật hợp đồng, tài liệu và evidence.
+
+Dùng source proof khi đã đủ căn cứ. Khi source chưa đủ, kiểm thử trước khi quyết định. Nếu PM yêu cầu trước/sau như C19, thực hiện đủ cả hai. Giữ định nghĩa và lịch sử đã duyệt. Đánh giá code qua yêu cầu và kết quả quan sát, tránh suy diễn về người viết hoặc đổi code chỉ vì cách trình bày.
+
+| Mã | Căn cứ | Nội dung đánh giá | Áp dụng 04.04 | Áp dụng 04.05-A | Áp dụng 04.05-A.1 | Áp dụng Round 1 | Áp dụng Round 2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CC-01 | Tính đúng đắn của hệ thống | Kết quả xử lý, dữ liệu và hành vi có đúng đặc tả không. | Áp dụng. State machine P1 và oracle ID, tiền, điểm ở PATCH-A/N/D. | Áp dụng. GA-01/02 đối chiếu đúng đích và snapshot. PG19–PGF là acceptance dự kiến. | Áp dụng. Đối chiếu system identifier qua control file và SQL, kiểm baseline độc lập trên QA. | Áp dụng. Oracle SQL riêng kiểm DTO, log, điểm, chốt ca và 50 mục acceptance. | Áp dụng. Đối chiếu lại 50 mục acceptance, oracle độc lập và số liệu liên module. |
+| CC-02 | Tính toàn vẹn dữ liệu | Dữ liệu, ràng buộc, transaction, rollback và liên kết có được bảo toàn không. | Áp dụng. Guard số, điểm nguyên tử, log và rollback ở PATCH-N/D/T. | Áp dụng. GA-02, GA-05/06 kiểm snapshot, exit guard, đóng phiên và không ghi. | Áp dụng. So snapshot 19/19 hai đầu trên cả hai cluster, xác minh các phiên trước khi dừng. | Áp dụng. Khóa worker, kiểm FK, rollback và so đủ 19 bảng trước và sau COMMIT cleanup. | Áp dụng. Kiểm 19 bảng, 48 cohort cleanup, sequence độc lập và rollback trên PostgreSQL. |
+| CC-03 | Tính bảo mật | Có nguy cơ truy cập trái phép, lộ thông tin hoặc sử dụng sai capability không. | Áp dụng. Chặn so quyền bằng số bị làm tròn và che dữ liệu ngoài phạm vi ở PATCH-A03/A07/N06. | Áp dụng. Kết nối đúng loopback qua guard, không xuất credential, không dùng quyền ngoài cấp. | Áp dụng. ACL NTFS, IPv4 loopback, SCRAM, từ chối sai đích và lọc artifact. | Áp dụng. C19 kiểm 404 chung, guard ghim danh tính cluster và artifact loại credential/capability. | Áp dụng. Kiểm đúng đích, fail closed, quyền truy cập và giới hạn đưa capability vào artifact. |
+| CC-04 | Tính đúng đắn về phân quyền | Chủ thể có đúng và đủ quyền đối với tài nguyên, thao tác và phạm vi không. | Áp dụng. Quyền theo vai trò, chi nhánh hiện tại và chủ đơn ở PATCH-A. | Áp dụng. GA-03/05 đối chiếu ACL với quan hệ ledger. Chặn phiên ngoài phạm vi. | Áp dụng. Kiểm HBA thật, quyền hiệu lực từng bảng/sequence và ownership ledger hai role. | Áp dụng. Kiểm vai trò, chi nhánh hiện hành, hai role QA và quyền SELECT danh_gia duy nhất. | Áp dụng. Kiểm guest/member, quản lý theo chi nhánh, quyền QA và backlog đổi quyền trong request. |
+| CC-05 | Tính đóng gói dữ liệu | Có công khai dư dữ liệu nội bộ hoặc tạo phụ thuộc không cần thiết giữa các thành phần không. | Áp dụng đánh giá bảo toàn. DTO mutation giữ đúng sáu trường và không mở ra capability ở PATCH-N/D. | Áp dụng. Artifact chỉ chứa metadata cần thiết, count/hash và kế hoạch oracle DTO. | Áp dụng. Guard tách khỏi cấu hình app. Bằng chứng chỉ có metadata, count, hash và định nghĩa constraint. | Áp dụng. Đối chiếu DTO xác thực không có UUID, và phạm vi snapshot theo hợp đồng. | Áp dụng. Giữ DTO, snapshot và điều kiện dữ liệu có thể được công khai. |
+| CC-06 | Tính phù hợp với nghiệp vụ | Hành vi có đáp ứng nghiệp vụ và quy trình vận hành của hệ thống hiện tại không. | Áp dụng. Giữ chuyển trạng thái, công thức điểm và lượt voucher ở PATCH-A/D/T08. | Áp dụng. PG19–PG25 và PG18X bám C18–C25, giữ quy tắc đã nghiệm thu. | Áp dụng ở mức đối chiếu phạm vi. Giữ C18–C25 và ma trận 50 mục. Readiness chứng minh điều kiện QA. | Áp dụng. PostgreSQL thật kiểm state machine, tiền sau giảm, điểm và giao thoa C18. | Áp dụng. Xác minh state machine, giá server, lượt voucher, điểm và giao thoa chốt ca. |
+| CC-07 | Tính nhất quán của hệ thống | Các thành phần có tuân thủ cùng quy ước, hợp đồng và nguyên tắc xử lý đã thống nhất không. | Áp dụng. Parser và Unicode/NUL dùng cùng quy ước public ở PATCH-P/V. | Áp dụng. Giữ format snapshot/manifest, guard và cách nhận diện phiên lịch sử. | Áp dụng. Giữ thuật toán snapshot lịch sử, baseline tách riêng và định danh PID cùng backend_start. | Áp dụng. Giữ manifest lịch sử, ma trận 50 mục và đối chiếu 1.040 định danh test cũ. | Áp dụng. Giữ 87 file bảo vệ, ma trận và định danh toàn bộ test qua hai Round. |
+| CC-08 | Tính tương thích giữa các thành phần | Thay đổi có bảo toàn tích hợp, chức năng và hợp đồng của các thành phần liên quan không. | Áp dụng. Bảo toàn GET, C19 và các suite cũ qua Double Verification. | Áp dụng. Giữ source/adapter và tham chiếu acceptance liên module cùng ứng viên. | Áp dụng. Giữ nguyên adapter và test lịch sử. Adapter Gate B được đề xuất riêng sau phê duyệt. | Áp dụng. Bàn giao HTTP/contract P2/P3, giữ consumer và phân công hiện tại. | Áp dụng. Xác nhận HTTP/contract P2/P3 và giữ phạm vi E2E ở giai đoạn 8. |
+| CC-09 | Tính đáp ứng yêu cầu của giảng viên và đặc tả | Có yêu cầu bắt buộc từ đề, hồ sơ phân tích hoặc hợp đồng đã duyệt cần đáp ứng không. | Áp dụng. INT4211 C.3 và UC-03/04 đối chiếu lỗi, quyền, transaction và điểm. | Áp dụng. Ma trận bám §13–16, UC-01/03/04 và evidence INT4211 đã đối chiếu. | Áp dụng. Giữ căn cứ INT4211 C.3, §13–16 và UC-01/03/04 cho acceptance nghiệp vụ. | Áp dụng. Đối chiếu C18–C25, INT4211 C.3, UC-01/03/04 và evidence QA. | Áp dụng. Duy trì yêu cầu bắt buộc của đề và đối chiếu C18–C25. |
+| CC-10 | Tính cần thiết của việc can thiệp | Bằng chứng, mức ảnh hưởng và phạm vi tối thiểu có đủ để biện minh việc can thiệp không. | Áp dụng đánh giá phạm vi cho từng hạng mục. Chỉ thay PATCH và adapter trực tiếp, giữ khóa hiện hành. | Áp dụng. Chỉ khảo sát đọc, chọn prerequisite nhỏ nhất và đưa lựa chọn môi trường cho PM. | Áp dụng. Chỉ cấp quyền thử nghiệm cần thiết trên cluster mới và dùng advisory lock có timeout. | Áp dụng. Chỉ thay adapter/test, quyền đọc QA, Postman và tài liệu theo phạm vi PM. | Áp dụng. Giới hạn sửa harness vào mốc sequence, giữ nguyên tải kiểm và quyền SQL. |
+
+| Mã | Định nghĩa lịch sử | Áp dụng 04.04 | Áp dụng 04.05-A | Áp dụng 04.05-A.1 | Áp dụng Round 1 | Áp dụng Round 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| KT-01 | Công việc của P1 được P4 kế thừa và không sửa đổi những gì P1 đã làm! | Áp dụng. Giữ state machine, giao thức transaction và quy tắc điểm, log, voucher của P1. | Áp dụng. Giữ nguyên phần P1, guard, test/support đã nghiệm thu và manifest 87. | Áp dụng. Giữ nguyên source P1, schema/seed, guard và harness lịch sử theo manifest 87 file. | Áp dụng. Kế thừa nguyên trạng production source, schema/seed và guard lịch sử 04.04. | Áp dụng. Kế thừa nguyên trạng source P1 và production candidate của Round 1. |
+| KT-02 | P4 kế thừa nguyên trạng mã nguồn P1, bổ sung kiểm thử và minh chứng nghiệm thu. | Áp dụng. Bổ sung HTTP mock, oracle, lỗi từng bước ghi và hồi quy cho phần kế thừa. | Áp dụng. Bổ sung khảo sát đọc, negative control và kế hoạch kiểm chứng trước runtime. | Áp dụng. Bổ sung guard, probe và minh chứng môi trường QA độc lập ngoài repo. | Áp dụng. Thêm Runtime QA, oracle, hồi quy và bằng chứng tương thích Backend. | Áp dụng. Cập nhật mốc preflight của harness và bổ sung bằng chứng xác nhận cuối. |
+| KT-03 | P4 kế thừa mã nguồn P1, sửa các lỗi được xác định qua đối chiếu source và kiểm thử. | Áp dụng. Sửa parser, chặn NUL, bảo vệ ID/tiền/biên INTEGER và kiểm kết quả UPDATE điểm. | Không phát sinh. | Không áp dụng. Phạm vi là điều kiện môi trường QA. | Không áp dụng. Lượt chạy không ghi nhận lỗi source sản phẩm cần sửa. | Không áp dụng. Thay mốc sequence thuộc harness QA. |
+| KT-04 | P4 hoàn thiện chức năng P1 đã đặc tả nhưng chưa triển khai. | Không phát sinh. | Không phát sinh. | Không áp dụng. Các chức năng đã đặc tả giữ nguyên phạm vi nghiệm thu trước đó. | Không áp dụng. Hành vi C18–C25 hiện hành đã được kiểm. | Không áp dụng. Hợp đồng nghiệp vụ giữ phạm vi đã duyệt. |
+| KT-05 | P4 phát triển bổ sung trên nền tảng P1 theo yêu cầu nghiệp vụ cần thiết. | Áp dụng. Đồng bộ giới hạn 255 Unicode code point theo quyết định C22. | Không phát sinh. | Không áp dụng. Kế hoạch acceptance nghiệp vụ giữ nguyên. | Không áp dụng. Phạm vi Round 1 tập trung kiểm thử và bàn giao. | Không áp dụng. Round 2 xác minh các hành vi hiện có. |
+| KT-06 | P4 phân tích, triển khai và nghiệm thu chức năng mới. | Không phát sinh. | Không phát sinh. | Không áp dụng. Cluster, guard và probe là hạ tầng chuẩn bị QA. | Không áp dụng. Không có chức năng nghiệp vụ mới. | Không áp dụng. Round 2 không phát sinh chức năng nghiệp vụ mới. |
+
+[Định nghĩa chính thức trong contract §16](docs/api-contract.md#16-quản-trị-thay-đổi-theo-cckt) · [Evidence 04.04](docs/week13/evidence/W13-FINAL-04-order-status.md#0404--patch-trạng-thái-log-điểm-và-chính-thức-hóa-cckt)
+
+## 13. MASTER và checkpoint giai đoạn 5
+
+**Checkpoint chính thức 33/71 (46,48%)**. PM đã nghiệm thu 04.05 và 04.06, đóng giai đoạn 4 **6/6** và mở giai đoạn 5 Round 1/2. Giai đoạn 5 vẫn **0/8 chính thức**, giai đoạn 3 **5/7**, P4 theo phân công gốc **20/24 (83,33%)**. MASTER Rev2 đã được PM duyệt, hash `9d45c12af11392ab72e118a32502a9f1a8ff696333c7316c8204b8623aea48c1`. Rev3 lưu quyết định PM và trạng thái Round 1. Giữ nguyên 71 ID và 24 việc P4 gốc. AGENTS giữ quy tắc, contract giữ nghiệp vụ chi tiết, PLAN giữ lịch sử và checkpoint. Hai Round, mục tiêu 80% và dung sai tối đa 8% vẫn áp dụng theo chính sách PM.
+
+Round 1 **PARTIAL — READY FOR ROUND 2**. Catalog và bàn/QR đạt kiểm thử Backend. R1-QA-03 phần actor đã xác minh, count/page vẫn OPEN/PARTIAL. Đọc lại quyền actor trong transaction ở các write thuộc đợt này. [MASTER Rev3](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV3.md) · [Tiến độ và backlog](PLAN.md#14-checkpoint-master-và-giai-đoạn-5) · [Evidence 05](docs/week13/evidence/W13-FINAL-05-menu-boards-qr.md)
+
+| Mã | Căn cứ | Nội dung đánh giá | Áp dụng 05 Round 1 |
+| --- | --- | --- | --- |
+| CC-01 | Tính đúng đắn của hệ thống | Kết quả xử lý, dữ liệu và hành vi có đúng đặc tả không. | Áp dụng. Oracle menu, tồn kho, cờ QR, dữ liệu quote/create và response lỗi. |
+| CC-02 | Tính toàn vẹn dữ liệu | Dữ liệu, ràng buộc, transaction, rollback và liên kết có được bảo toàn không. | Áp dụng. Khóa món, rollback assignment, giữ lịch sử và so snapshot 19 bảng. |
+| CC-03 | Tính bảo mật | Có nguy cơ truy cập trái phép, lộ thông tin hoặc sử dụng sai capability không. | Áp dụng. QR hex32, guard DB và artifact lọc bí mật/capability. |
+| CC-04 | Tính đúng đắn về phân quyền | Chủ thể có đúng và đủ quyền đối với tài nguyên, thao tác và phạm vi không. | Áp dụng. C14, scope bàn và đọc lại quyền actor trong transaction. |
+| CC-05 | Tính đóng gói dữ liệu | Có công khai dư dữ liệu nội bộ hoặc tạo phụ thuộc không cần thiết giữa các thành phần không. | Áp dụng. Giữ DTO, trạng thái null, giá 0, envelope lỗi và snapshot. |
+| CC-06 | Tính phù hợp với nghiệp vụ | Hành vi có đáp ứng nghiệp vụ và quy trình vận hành của hệ thống hiện tại không. | Áp dụng. Giữ quy tắc công khai menu và luồng QR → menu → quote → create. |
+| CC-07 | Tính nhất quán của hệ thống | Các thành phần có tuân thủ cùng quy ước, hợp đồng và nguyên tắc xử lý đã thống nhất không. | Áp dụng. Giữ 71 ID, 1.091 identity hồi quy và schema/seed. |
+| CC-08 | Tính tương thích giữa các thành phần | Thay đổi có bảo toàn tích hợp, chức năng và hợp đồng của các thành phần liên quan không. | Áp dụng. Kiểm DTO và hành vi Backend liên module, handover chưa tới thiết bị. |
+| CC-09 | Tính đáp ứng yêu cầu của giảng viên và đặc tả | Có yêu cầu bắt buộc từ đề, hồ sơ phân tích hoặc hợp đồng đã duyệt cần đáp ứng không. | Áp dụng. Tôn trọng INT4211 C.3, C14, C19–C25 và MASTER Rev2. |
+| CC-10 | Tính cần thiết của việc can thiệp | Bằng chứng, mức ảnh hưởng và phạm vi tối thiểu có đủ để biện minh việc can thiệp không. | Áp dụng. Sửa đúng lỗi được quan sát, chỉ cấp UPDATE bốn bảng QA theo PM. |
+
+| Mã | Định nghĩa lịch sử | Áp dụng 05 Round 1 |
+| --- | --- | --- |
+| KT-01 | Công việc của P1 được P4 kế thừa và không sửa đổi những gì P1 đã làm! | Áp dụng. Kế thừa schema, seed, pricing, create, DTO và nghiệp vụ C14 đã nghiệm thu. |
+| KT-02 | P4 kế thừa nguyên trạng mã nguồn P1, bổ sung kiểm thử và minh chứng nghiệm thu. | Áp dụng. Thêm minh chứng HTTP, PostgreSQL, rollback, concurrency và QA debt. |
+| KT-03 | P4 kế thừa mã nguồn P1, sửa các lỗi được xác định qua đối chiếu source và kiểm thử. | Áp dụng. Sửa PUT mất giá trị, assignment thiếu nguyên tử và phạm vi ghi theo actor cũ. |
+| KT-04 | P4 hoàn thiện chức năng P1 đã đặc tả nhưng chưa triển khai. | Không phát sinh trong phạm vi thực hiện. |
+| KT-05 | P4 phát triển bổ sung trên nền tảng P1 theo yêu cầu nghiệp vụ cần thiết. | Không phát sinh trong phạm vi thực hiện. |
+| KT-06 | P4 phân tích, triển khai và nghiệm thu chức năng mới. | Không phát sinh chức năng nghiệp vụ mới. |
+
+## 14. Final Verification giai đoạn 5
+
+**Final Verification · PARTIAL — chờ PM và BA/PO review.** Checkpoint chính thức **33/71 (46,48%)**, giai đoạn 05 **0/8 nghiệm thu**, giai đoạn 04 **6/6 CLOSED**, giai đoạn 03 **5/7**, P4 gốc **20/24 (83,33%)**.
+
+PM mở Round 2 trên HEAD `2139195d94b5e717a9cc55c1bf10f81d29ed3ae3`. Count, page và chi tiết trang GET đơn dùng cùng snapshot trong transaction chỉ đọc riêng cho request. Giao thức khóa actor đã kiểm qua API khóa nhân viên thật. Ca điều chuyển qua hai endpoint còn BLOCKED vì thiếu quyền UPDATE cấp cột của tester QA trên chi_nhanh. Đích xử lý chờ PM quyết định. Quy tắc CC–KT và tiến độ chi tiết có trong evidence Round 2. [MASTER Rev4](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV4.md) · [Evidence Final Verification](docs/week13/evidence/W13-FINAL-05-final-verification.md) · [PLAN](PLAN.md#15-final-verification-giai-đoạn-5)
+
+## 15. Giai đoạn 6 · Round 1/2
+
+**Round 1 PARTIAL · chờ BA/PO review.** MASTER chính thức **40/71 (56,34%)**, giai đoạn 05 **7/8 đã kết thúc theo PM**, 05.08 giữ PARTIAL. Giai đoạn 06 **0/6 đã nghiệm thu**. P4 gốc **20/24 (83,33%)**.
+
+PM nghiệm thu 05.01–05.07. 05.08 giữ PARTIAL, phần điều chuyển qua hai endpoint thật chuyển sang 07.02. Round 1 giai đoạn 06 kiểm đăng ký, lịch sử, điểm, đánh giá và guest legacy. PostgreSQL ghi đánh giá cần PM quyết định môi trường/quyền. PM yêu cầu một đợt tổng kiểm thử và nghiệm thu toàn bộ ứng viên Backend sau khi hoàn thiện Backend và trước tích hợp main. Ghi trong kế hoạch hiện hành, giữ nguyên 71 ID. [MASTER Rev5](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV5.md) · [Evidence](docs/week13/evidence/W13-FINAL-06-customer-points-reviews.md) · [PLAN](PLAN.md#16-giai-đoạn-6--round-12)
+
+## 16. Giai đoạn 6 · Final Verification
+
+**Final Verification PARTIAL · chờ PM và BA/PO nghiệm thu.** Chính thức **40/71 (56,34%)**. Giai đoạn 05 **7/8**, 05.08 PARTIAL. Giai đoạn 06 **0/6 nghiệm thu**. P4 gốc **20/24 (83,33%)**.
+
+Count và lịch sử điểm dùng cùng snapshot trong transaction chỉ đọc của request. QA ghi đánh giá còn BLOCKED ở ACL và duyệt guard riêng. R1-QA-04 OPEN, chuyển đợt tổng QA Backend. Giữ yêu cầu PM về đợt tổng kiểm thử và nghiệm thu toàn bộ ứng viên Backend trước khi tích hợp main, giữ nguyên 71 ID. Round 2 là vòng cuối. Quyền và phạm vi QA còn lại chờ PM quyết định. [MASTER Rev6](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV6.md) · [Evidence](docs/week13/evidence/W13-FINAL-06-final-verification.md) · [PLAN](PLAN.md#17-giai-đoạn-6--final-verification)
+
+## 17. Giai đoạn 7 · Tổng nghiệm thu Backend Round 1
+
+**Round 1 PARTIAL · chờ BA/PO review.** MASTER chính thức **43/71 (60,56%)**, P4 gốc **20/24 (83,33%)**. PM nghiệm thu 06.01–06.03. Giai đoạn 06 kết thúc **3/6**, các debt 06.04–06.06 vẫn trước merge main. Giai đoạn 07 **0/8 chính thức**.
+
+Chốt inventory 59 API. QA local trên 55432 lưu bằng chứng report, Newman và 4 ca chọn lọc. Khép 50 acceptance tạo đơn, tái chạy SQL lịch sử, điều chuyển, review và audit legacy trước cửa sổ release theo scope PM. Cổng tổng kiểm thử và nghiệm thu độc lập Backend nằm ngoài 71 ID và phải đạt trước 07.06. [MASTER Rev7](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV7.md) · [Evidence](docs/week13/evidence/W13-FINAL-07-backend-qa.md)
+
+## 18. Giai đoạn 7 · Final Verification
+
+PM đã cho phép thực hiện Round 2. Checkpoint chính thức **43/71 (60,56%)**, P4 gốc **20/24**, 07 **0/8**. 07.04 giữ PARTIAL/BLOCKED. Cổng tổng QA độc lập bắt buộc trước 07.06. Dùng đúng profile QA 55432, observer cho sequence và metadata, tester có ledger và cleanup 19 bảng. Các ACL bổ sung và môi trường DB trống cần quyết định PM riêng. [MASTER Rev8](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV8.md) · [Final Verification](docs/week13/evidence/W13-FINAL-07-final-verification.md) · [Cổng tổng QA](docs/week13/QA-BACKEND-RELEASE-GATE.md)
+
+
+## Nghiệm thu từng phần · MASTER Rev9 (14/12/2026)
+
+**49/71 (69,01%)**, P4 gốc **20/24 (83,33%)**, Release Gate **8/9**, B09.8 OPEN. PM yêu cầu nghiệm thu phần đủ điều kiện và commit local. DONE mới: 03.06, 05.08, 06.04–06.06, 07.01. 05/06 CLOSED, 03 còn 03.07. 07.02–05 chưa DONE; LPAD I01 là release blocker, còn metadata constraint/FK B08, quyết định admission/Newman write và hồ sơ QA. Không mở Round 3. 07.06–08 chưa được phép; không push/merge/deploy. [MASTER Rev9](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV9.md) · [Biên bản](docs/week13/evidence/W13-FINAL-07-partial-acceptance.md).

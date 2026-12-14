@@ -1262,6 +1262,8 @@ Response 200 có envelope `{don_hang,tong,limit,offset}`. Header có các trư�
 {"don_hang": [], "tong": 0, "limit": 50, "offset": 0}
 ```
 
+Từ W13-FINAL-05 Round 2, count, trang và chi tiết của trang dùng cùng một snapshot PostgreSQL trong transaction chỉ đọc của request. Request tiếp theo đọc snapshot mới. Giữ nguyên bộ lọc, phạm vi, thứ tự, limit/offset và mã lỗi. [Bằng chứng count/page](week13/evidence/W13-FINAL-05-final-verification.md#sửa-lỗi-countpage)
+
 ### 15.3. GET chi tiết đơn theo ID
 
 `GET /api/don-hang/:id` dùng JWT. ID dương, nguyên chính xác trong miền safe integer. CHU_CHUOI đọc mọi đơn. QUAN_LY đọc trong chi nhánh hiện hành ở DB. KHACH chỉ đọc đơn có `khach_id` đúng tài khoản. Guest nhận 401. Server xác minh quyền bằng ID chính xác trước khi đọc snapshot. Ví dụ KHACH đọc đơn của mình bằng `GET /api/don-hang/42`.
@@ -1502,7 +1504,7 @@ Bổ sung cách đọc, validation và xử lý đồng thời cho các endpoint
 | Quản lý bàn | `GET/POST /api/chi-nhanh/:id/ban`, `PATCH /api/ban/:id`, `POST /api/ban/:id/doi-qr`. Chủ chuỗi mọi CN, quản lý theo CN hiện hành. | GET 200 mảng, POST tạo 201, PATCH/đổi QR 200 DTO bàn. Tên trim tối đa 30 ký tự, trùng trong cùng CN 409. PATCH giữ trường omit và CN hiện tại. |
 | QR khách | `GET /api/ban/:maQr` public, đúng 32 ký tự hex. Tra mã chấp nhận hoa/thường, mã đã thay hoặc UUID đơn trả 400 BAN_KHONG_HOP_LE. | 200 gồm `id, chi_nhanh_id, ten_ban, dang_dung, dang_hoat_dong, co_ca_mo`. Cờ đọc từ cùng statement. Lookup cho biết trạng thái bàn/CN/ca, còn quote và create áp dụng điều kiện hiện hành §14. |
 
-Ghi bàn, cờ hết hàng và PATCH trạng thái đơn kiểm lại actor dưới khóa dòng tài khoản trong transaction trước khi ghi. Mã sai phạm vi vẫn 403 FORBIDDEN, tài khoản bị khóa trả 403 TAI_KHOAN_BI_KHOA. Count/page theo §15.2 hiện có thể thấy snapshot khác khi có cập nhật đồng thời. [QA debt](../PLAN.md#qa-debt-sau-05-round-12)
+Ghi bàn, cờ hết hàng và PATCH trạng thái đơn kiểm lại actor dưới khóa dòng tài khoản trong transaction trước khi ghi. Mã sai phạm vi vẫn 403 FORBIDDEN, tài khoản bị khóa trả 403 TAI_KHOAN_BI_KHOA. Trong Round 1, count/page theo §15.2 có thể thấy snapshot khác khi có cập nhật đồng thời. Round 2 đã sửa hành vi tại §15.2. [QA debt](../PLAN.md#qa-debt-sau-05-round-12)
 
 ### CC–KT giai đoạn 5
 
@@ -1527,3 +1529,31 @@ Ghi bàn, cờ hết hàng và PATCH trạng thái đơn kiểm lại actor dư�
 | KT-04 | P4 hoàn thiện chức năng P1 đã đặc tả nhưng chưa triển khai. | Không phát sinh trong phạm vi thực hiện. |
 | KT-05 | P4 phát triển bổ sung trên nền tảng P1 theo yêu cầu nghiệp vụ cần thiết. | Không phát sinh trong phạm vi thực hiện. |
 | KT-06 | P4 phân tích, triển khai và nghiệm thu chức năng mới. | Không phát sinh chức năng nghiệp vụ mới. |
+
+## 18. Đăng ký khách, lịch sử, điểm và đánh giá · Giai đoạn 06
+
+| Endpoint và quyền | Request | Response |
+| --- | --- | --- |
+| `POST /api/auth/dang-ky` · công khai | `ho_ten`, `sdt`, `mat_khau`, `email?`. Role và chi nhánh do server xác định. | 201 `{id,ho_ten,sdt,email,vai_tro,chi_nhanh_id,diem_tich_luy,tao_luc}`. Khởi tạo KHACH, `chi_nhanh_id:null`, 0 điểm. |
+| `GET /api/khach/toi/lich-su-don` · KHACH | JWT, lấy tài khoản hiện hành từ DB. | 200 `{don_hang}` tối đa 50 đơn của khách, thứ tự `tao_luc DESC, id DESC`. Mỗi dòng `{id,ma_don,trang_thai,thanh_tien,tao_luc}` với tiền lưu trên đơn. |
+| `GET /api/khach/toi/diem` · KHACH | JWT. | 200 `{id,diem_tich_luy,lich_su_diem}`. Ledger tối đa 50 dòng theo `tao_luc DESC`, mỗi dòng `{id,khach_id,don_hang_id,thay_doi,ly_do,tao_luc}`. |
+| `POST /api/danh-gia` · KHACH | `{don_hang_id,mon_id,so_sao,nhan_xet?}`. Chủ đơn, `HOAN_TAT`, món phải thuộc đơn. | 201 `{id,don_hang_id,mon_id,so_sao,nhan_xet}`. |
+| `GET /api/mon/:id/danh-gia` · công khai | ID món nguyên dương an toàn. | 200 `{id,diem_tb,so_luot_danh_gia}`. Điểm trung bình làm tròn 1 chữ số thập phân. Món chưa có đánh giá trả 0/0. |
+
+Đăng ký trim tên, yêu cầu 1–100 Unicode code point. SĐT gồm 10–11 chữ số, bắt đầu bằng 0. Email bỏ qua, null hoặc chuỗi rỗng lưu null. Nếu có, email phải là chuỗi đúng định dạng, tối đa 120 ký tự. Mật khẩu tối thiểu 6 Unicode code point và tối đa 72 byte UTF-8, băm bcrypt cost 10. Trùng SĐT hoặc email trả 409 `SDT_DA_TON_TAI` hoặc `EMAIL_DA_TON_TAI`. Validation trả 400 `VALIDATION`. Đăng nhập, JWT và tài khoản khóa tiếp tục theo §2. [Source đăng ký](../backend/src/controllers/authController.js#L10)
+
+Chỉ KHACH xác thực được đọc lịch sử và điểm. Đọc chi tiết theo ID giữ §15.3. C19 giữ route UUID public theo phạm vi guest tại §15.4. C23 cộng `floor(thanh_tien / 10000)` khi lần đầu hoàn tất đơn có tài khoản khách, sử dụng số tiền sau giảm trên đơn. Đơn hủy và lần gửi lại không cộng điểm. [Evidence](week13/evidence/W13-FINAL-06-customer-points-reviews.md)
+
+Đánh giá nhận ID nguyên dương trong miền safe integer, số sao nguyên 1–5, nhận xét chuỗi hoặc null. Sau trim, chuỗi rỗng lưu null và chuỗi có nội dung tối đa 500 Unicode code point. Lỗi 400 gồm `VALIDATION`, `DON_CHUA_HOAN_TAT`, `MON_KHONG_IN_DON`. Thiếu/sai JWT trả 401 `UNAUTHORIZED`. Sai vai trò hoặc đơn khách khác trả 403 `FORBIDDEN`. Tài khoản khóa trả 403 `TAI_KHOAN_BI_KHOA`. Đơn hoặc món được tra không tồn tại trả 404 `NOT_FOUND`. Constraint `uq_danh_gia_mot_lan` ánh xạ 409 `DA_DANH_GIA`.
+
+GET đánh giá chỉ trả dữ liệu tổng hợp. Menu giữ `diem_tb`, `so_danh_gia`, `so_luot_danh_gia`. Flutter tải lại menu hoặc GET đánh giá để lấy số mới sau 201. DTO menu Flutter tiếp tục đọc `so_danh_gia`. Đối chiếu GET PostgreSQL ở mốc 0, mock refresh ở mốc có dữ liệu và ghi/race thật đang BLOCKED theo ACL QA. [Flutter DTO](../client-flutter/lib/models/mon_model.dart#L46) · [UC-06](use-case.md#uc-06-đánh-giá-món)
+
+### 18.1. Snapshot đọc điểm và tương thích mật khẩu
+
+`GET /api/khach/toi/diem` đọc `diem_tich_luy` và `lich_su_diem` trong cùng snapshot PostgreSQL chỉ đọc của một request. Request kế tiếp có thể đọc lần hoàn tất vừa commit. Giữ DTO, giới hạn 50 dòng, thứ tự ledger và giao dịch cộng điểm C23.
+
+Giới hạn 72 byte UTF-8 áp dụng cho mật khẩu đăng ký mới. Đăng nhập tiếp tục xác thực với hash bcrypt đã lưu để giữ tương thích với tài khoản legacy. [Final Verification](week13/evidence/W13-FINAL-06-final-verification.md)
+
+## 19. Inventory Backend ứng viên giai đoạn 07
+
+59 cặp method/path đã đối chiếu với graph mount Express và hợp đồng. Coverage được ghi theo lượt thực thi. Collection chính đã chạy Newman chỉ đọc trên PostgreSQL QA địa phương. Các contract trước giữ làm nguồn DTO và mã lỗi chi tiết. Trạng thái ứng viên, các ca BLOCKED và cổng tổng QA trước tích hợp nằm trong evidence. [Inventory method/path và coverage](week13/BACKEND-API-INVENTORY.md) · [Evidence](week13/evidence/W13-FINAL-07-backend-qa.md)

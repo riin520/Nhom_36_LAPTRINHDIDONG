@@ -402,7 +402,7 @@ UC_QLNhanVien ..> UC_PhanQuyen : <<include>>
 2. Chọn món cần đánh giá, chọn 1–5 sao, nhập nhận xét (≤ 500 ký tự).
 3. App gọi `POST /api/danh-gia {don_hang_id, mon_id, so_sao, nhan_xet}`.
 4. Server kiểm tra: đơn thuộc đúng khách, trạng thái `HOAN_TAT`, món có trong đơn, chưa đánh giá món này trong đơn này.
-5. Server lưu `danh_gia`, trả điểm trung bình và số lượt mới của món.
+5. Server lưu `danh_gia` và trả 201 với dữ liệu đánh giá đã lưu. App tải lại GET đánh giá món hoặc thực đơn để lấy điểm trung bình và số lượt mới.
 6. Thực đơn của chi nhánh hiển thị ⭐ trung bình cạnh tên món.
 
 **Luồng thay thế / ngoại lệ**

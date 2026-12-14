@@ -17,6 +17,11 @@ const TABLES = [
   'nhom_tuy_chon', 'tuy_chon', 'mon_tuy_chon', 'topping', 'mon_topping', 'don_hang', 'chi_tiet_don',
   'chi_tiet_don_tuy_chon', 'danh_gia', 'lich_su_diem', 'don_hang_log',
 ];
+const ORDER_SEQUENCE_READS = new Set([
+  'SELECT last_value, is_called FROM seq_ma_don',
+  "SELECT 'HD' || to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh','YYMMDD') || " +
+    "lpad((last_value + CASE WHEN is_called THEN 1 ELSE 0 END)::text,4,'0') AS code FROM seq_ma_don",
+]);
 let opening = 0;
 const SQL = {
   header: /^INSERT INTO don_hang /,
@@ -78,12 +83,15 @@ function sessionKey({ pid, started }) {
 }
 
 async function otherSessions(client) {
-  await client.query('SELECT pg_stat_clear_snapshot()');
-  return (await client.query(`
-    SELECT pid, extract(epoch FROM backend_start)::text AS started, backend_type,
-           state, wait_event_type, wait_event, xact_start::text AS xact_start
-      FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-  `)).rows;
+  const observe = testDatabase.voiQuanSat || ((read) => read(client));
+  return observe(async (reader) => {
+    await reader.query('SELECT pg_stat_clear_snapshot()');
+    return (await reader.query(`
+      SELECT pid, extract(epoch FROM backend_start)::text AS started, backend_type,
+             state, wait_event_type, wait_event, xact_start::text AS xact_start
+        FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND pid<>$1
+    `, [client.processID])).rows;
+  });
 }
 
 function classifyBackend(row, ledger) {
@@ -160,6 +168,9 @@ async function useClient(run) {
 }
 
 function query(sql, params = []) {
+  if (testDatabase.voiQuanSat && ORDER_SEQUENCE_READS.has(sql.trim().replace(/\s+/g, ' '))) {
+    return testDatabase.voiQuanSat((observer) => observer.query(sql, params));
+  }
   return useClient((client) => client.query(sql, params));
 }
 
@@ -241,9 +252,10 @@ async function preflight() {
     `)).rows[0];
   });
   assert.match(info.version, /^15[0-9]{4}$/);
+  const environment = testDatabase.moiTruong || { db: 'nhom36_test', usr: 'nhom36_tester', port: 5432 };
   assert.deepEqual({ ...info, version: undefined }, {
-    db: 'nhom36_test', username: 'nhom36_tester', session_user: 'nhom36_tester',
-    host: '127.0.0.1', port: 5432, ssl: false, superuser: false,
+    db: environment.db, username: environment.usr, session_user: environment.usr,
+    host: '127.0.0.1', port: environment.port, ssl: false, superuser: false,
     tables: 19, version: undefined,
   });
   const constraints = await query(`
@@ -457,7 +469,8 @@ async function createHttp() {
   }
 
   async function observe(waiter, holder, pattern) {
-    return useClient((client) => until(async () => {
+    const read = testDatabase.voiQuanSat || useClient;
+    return read((client) => until(async () => {
       const event = waiter.trace.find(({ sql }) => pattern.test(sql));
       if (!event) return undefined;
       const { rows } = await client.query(`

@@ -207,7 +207,7 @@ function taoMoiTruong() {
   }
 
   async function doiKhoa(blockers, mauSql, loaiTru = []) {
-    return db.voiClient(async (observer) => {
+    return db.voiQuanSat(async (observer) => {
       const han = performance.now() + 3300;
       while (performance.now() < han) {
         // Mỗi lần đọc nằm ngoài transaction để thấy trạng thái hoạt động mới nhất.
@@ -247,7 +247,7 @@ function taoMoiTruong() {
     const where = "vai_tro = 'QUAN_LY' AND chi_nhanh_id = ANY($1::bigint[]) AND ho_ten = ANY($2::text[]) AND sdt = ANY($3::text[])";
     try {
       if (branches.length || taiKhoanNgoaiPhamVi.size) {
-        await db.trongGiaoDich(async (client) => {
+        await db.donDepFixture(async (client) => {
           const { rows } = await client.query('SELECT id FROM nguoi_dung WHERE ' + where, owners);
           const users = rows.map((u) => u.id);
           await client.query(

@@ -120,12 +120,12 @@ function docHeaderDon(don) {
  * dayDu=false: chi mon rut gon cho danh sach.
  * dayDu=true: snapshot day du + tuy chon/topping cho trang chi tiet.
  */
-async function ganChiTiet(dsDon, dayDu) {
+async function ganChiTiet(dsDon, dayDu, query = truyVan) {
   const donDaKiem = dsDon.map(docHeaderDon);
   if (donDaKiem.length === 0) return donDaKiem;
 
   const ids = donDaKiem.map((don) => don.id);
-  const ctR = await truyVan(
+  const ctR = await query(
     `SELECT ct.id::text AS id, ct.don_hang_id::text AS don_hang_id, ct.mon_id::text AS mon_id,
             ct.ten_mon, ct.don_gia::text AS don_gia, ct.phu_thu::text AS phu_thu,
             ct.so_luong, ct.thanh_tien::text AS thanh_tien, ct.ghi_chu
@@ -168,7 +168,7 @@ async function ganChiTiet(dsDon, dayDu) {
   }
 
   if (dayDu && ctR.rows.length > 0) {
-    const optR = await truyVan(
+    const optR = await query(
       `SELECT chi_tiet_don_id::text AS chi_tiet_don_id, tuy_chon_id::text AS tuy_chon_id,
               topping_id::text AS topping_id, ten_snapshot, phu_thu_snapshot::text AS phu_thu_snapshot
          FROM chi_tiet_don_tuy_chon
@@ -623,23 +623,27 @@ async function danhSach(req, res) {
 
   const where = dk.length > 0 ? `WHERE ${dk.join(' AND ')}` : '';
 
-  const demR = await truyVan(
-    `SELECT count(*)::text AS tong FROM don_hang d ${where}`,
-    params
-  );
-  const tong = soJson(demR.rows[0]?.tong);
-
   const dsParams = [...params, limit, offset];
-  const dsR = await truyVan(
-    `SELECT ${COT_DOC_DON} ${BANG_DOC_DON}
-     ${where}
-     ORDER BY d.tao_luc DESC, d.id DESC
-     LIMIT $${dsParams.length - 1} OFFSET $${dsParams.length}`,
-    dsParams
-  );
+  const { donHang, tong } = await trongGiaoDich(async (client) => {
+    // Count, page và chi tiết của trang phải nhìn cùng một snapshot.
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    const demR = await client.query(
+      `SELECT count(*)::text AS tong FROM don_hang d ${where}`,
+      params
+    );
+    const tong = soJson(demR.rows[0]?.tong);
+    const dsR = await client.query(
+      `SELECT ${COT_DOC_DON} ${BANG_DOC_DON}
+       ${where}
+       ORDER BY d.tao_luc DESC, d.id DESC
+       LIMIT $${dsParams.length - 1} OFFSET $${dsParams.length}`,
+      dsParams
+    );
+    return { donHang: await ganChiTiet(dsR.rows, false, client.query.bind(client)), tong };
+  });
 
   res.json({
-    don_hang: await ganChiTiet(dsR.rows, false),
+    don_hang: donHang,
     tong,
     limit,
     offset,

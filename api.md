@@ -180,3 +180,7 @@ Chuỗi mã phân biệt hoa/thường, duy nhất toàn bảng và bất biến
 `POST /api/ma-giam-gia/kiem-tra` vẫn là route công khai và giữ cấu trúc `hop_le` của luồng báo giá hiện tại.
 
 [Validation, mã lỗi và mẫu request/response cho bốn API](docs/api-contract.md#9-api-quản-trị-khuyến-mãi-tuần-12) · [Bằng chứng nghiệm thu khuyến mãi](docs/week12/evidence/W12-P4-voucher-api.md)
+
+## Ứng viên Backend tuần 13
+
+Inventory ứng viên W13-FINAL-07 ghi **59 API đang mount** cùng method, đường dẫn, xác thực, role, request, response, HTTP status và coverage. Menu công khai dùng GET /api/menu. GET /api/mon là truy vấn quản trị. QR bàn trả thông tin bàn và cờ trạng thái, menu gọi riêng. [Inventory](docs/week13/BACKEND-API-INVENTORY.md) · [Hợp đồng chi tiết](docs/api-contract.md)

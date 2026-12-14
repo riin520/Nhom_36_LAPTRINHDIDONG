@@ -40,7 +40,11 @@ function caiDatDbKiemThu() {
   for (const oid of [20, 1700]) {
     types.setTypeParser(oid, (value) => (value === null ? null : Number(value)));
   }
-  const db = { pool: { query: truyVan }, truyVan, trongGiaoDich, voiClient };
+  const db = {
+    pool: { query: truyVan }, truyVan, trongGiaoDich, voiClient,
+    voiQuanSat: testDatabase.voiQuanSat || voiClient,
+    donDepFixture: testDatabase.donDepFixture || trongGiaoDich,
+  };
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: db };
   return db;
 }

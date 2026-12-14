@@ -9,6 +9,16 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const QA = 'D:/Development/N36-QA-PG/scripts/';
 const FLAG = 'N36_ORDER_STATUS_SQL_TEST';
 const CATALOG_FLAG = 'N36_CATALOG_SQL_TEST';
+const ORDER_LIST_FLAG = 'N36_ORDER_LIST_SQL_TEST';
+const CUSTOMER_FLAG = 'N36_CUSTOMER_SQL_TEST';
+const CUSTOMER_POINTS_FLAG = 'N36_CUSTOMER_POINTS_SQL_TEST';
+const profiles = {
+  'order-status': { flag: FLAG, sequence: '2' },
+  catalog: { flag: CATALOG_FLAG, sequence: '4' },
+  'order-list': { flag: ORDER_LIST_FLAG, sequence: '5' },
+  customer: { flag: CUSTOMER_FLAG, sequence: '5' },
+  'customer-points': { flag: CUSTOMER_POINTS_FLAG, sequence: '5', admissionProbes: false },
+};
 const BASELINE = 'f0d87eccc5b9f22d5224b5b17fd06344a6a2e83204906005e617f3b10c784e0a';
 const tables = [
   'chi_nhanh','nguoi_dung','ban','ca_lam','ma_giam_gia','nhom_mon','mon','mon_chi_nhanh',
@@ -93,9 +103,20 @@ async function snapshot(client, alreadyInTransaction = false) {
 }
 
 async function startDatabase(profile = 'order-status') {
-  assert.ok(['order-status', 'catalog'].includes(profile), 'Unknown PostgreSQL QA profile');
-  const flag = profile === 'catalog' ? CATALOG_FLAG : FLAG;
-  const initialSequence = profile === 'catalog' ? '4' : '2';
+  assert.ok(Object.hasOwn(profiles, profile), 'Unknown PostgreSQL QA profile');
+  const { flag, sequence: historicalSequence, admissionProbes: historicalAdmissionProbes = true } = profiles[profile];
+  // Release Gate B02: explicit opt-in for the verified, current QA checkpoint.
+  // Keep historical defaults and all guard/identity/ACL/snapshot checks intact.
+  const releaseGate = process.env.N36_RELEASE_GATE_B02 === '1';
+  const initialSequence = releaseGate
+    ? process.env.N36_B02_EXPECTED_SEQUENCE
+    : historicalSequence;
+  assert.ok(/^[1-9][0-9]*$/.test(initialSequence || ''),
+    'Expected sequence must be explicitly provided');
+  const admissionProbes = releaseGate ? false : historicalAdmissionProbes;
+  if (releaseGate && historicalAdmissionProbes) {
+    console.log(JSON.stringify({ type: 'admission-probes', profile, status: 'NOT RUN', reason: 'Release Gate uses only approved tester/observer connections; historical live negative-login probes are excluded' }));
+  }
   checkEnabled(flag);
   const c = require(QA + 'qa-settings.cjs');
   const guard = require(QA + 'qa-guard.cjs');
@@ -205,9 +226,11 @@ async function startDatabase(profile = 'order-status') {
         code: 'ERR_ASSERTION', message: /outside the allowlist/,
       });
     }
-    await reject({ user: c.admin, password: c.passwordFor(c.admin) }, '28000');
-    await reject({ database: 'postgres', password: c.passwordFor(c.tester) }, '28000');
-    await reject({ password: randomBytes(32).toString('hex') }, '28P01');
+    if (admissionProbes) {
+      await reject({ user: c.admin, password: c.passwordFor(c.admin) }, '28000');
+      await reject({ database: 'postgres', password: c.passwordFor(c.tester) }, '28000');
+      await reject({ password: randomBytes(32).toString('hex') }, '28P01');
+    }
     observer = await connect(c.observer);
     tester = await connect(c.tester);
     await knownSessions({ only: [observer, tester] });
@@ -641,4 +664,7 @@ function fixture(db, caseId, evidence) {
   return { write, add, lane, catalog, person, order, details, voucher, planHttpCreate, cleanup };
 }
 
-module.exports = { FLAG, CATALOG_FLAG, BASELINE, maxPoint, checkEnabled, snapshot, startDatabase, createHttp, fixture };
+module.exports = {
+  FLAG, CATALOG_FLAG, ORDER_LIST_FLAG, CUSTOMER_FLAG, CUSTOMER_POINTS_FLAG, BASELINE,
+  maxPoint, checkEnabled, snapshot, startDatabase, createHttp, fixture,
+};

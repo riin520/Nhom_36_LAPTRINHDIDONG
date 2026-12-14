@@ -4,7 +4,7 @@ const { createHash, randomBytes, randomInt } = require('node:crypto');
 const { createServer } = require('node:http');
 const { setTimeout: delay } = require('node:timers/promises');
 const { caiDatDbKiemThu } = require('./integrationDatabase');
-const { ketNoiCSDLKiemThu } = require('./testDatabase');
+const { ketNoiCSDLKiemThu, voiQuanSat, moiTruong } = require('./testDatabase');
 
 const TABLES = [
   'chi_nhanh', 'nguoi_dung', 'ban', 'ca_lam', 'ma_giam_gia',
@@ -63,6 +63,15 @@ async function snapshot() {
   }
 }
 
+async function otherSessions(client) {
+  const observe = voiQuanSat || ((read) => read(client));
+  const { rows: [row] } = await observe((reader) => reader.query(`
+    SELECT count(*)::int AS other_sessions FROM pg_stat_activity
+     WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid <> $1
+  `, [client.processID]));
+  return row.other_sessions;
+}
+
 async function preflight(useClient) {
   return useClient(async (client) => {
     const { rows: [info] } = await client.query(`
@@ -70,14 +79,14 @@ async function preflight(useClient) {
              host(inet_server_addr()) AS host, inet_server_port() AS port,
              current_setting('server_version_num') AS version,
              (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS superuser,
-             (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS ssl,
-             (SELECT count(*)::int FROM pg_stat_activity
-               WHERE datname = current_database() AND pid <> pg_backend_pid()) AS other_sessions
+             (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS ssl
     `);
+    info.other_sessions = await otherSessions(client);
     assert.match(info.version, /^15[0-9]{4}$/);
+    const environment = moiTruong || { db: 'nhom36_test', usr: 'nhom36_tester', port: 5432 };
     assert.deepEqual({ ...info, version: undefined }, {
-      db: 'nhom36_test', username: 'nhom36_tester', session_user: 'nhom36_tester',
-      host: '127.0.0.1', port: 5432, superuser: false, ssl: false, other_sessions: 0, version: undefined,
+      db: environment.db, username: environment.usr, session_user: environment.usr,
+      host: '127.0.0.1', port: environment.port, superuser: false, ssl: false, other_sessions: 0, version: undefined,
     });
     const { rows: tables } = await client.query(`
       SELECT table_name FROM information_schema.tables
@@ -211,7 +220,7 @@ function createEnvironment() {
   }
 
   async function blocked(holder, waiter, statement) {
-    return db.voiClient(async (observer) => {
+    return db.voiQuanSat(async (observer) => {
       const limit = Date.now() + 3500;
       while (Date.now() < limit) {
         const pid = typeof waiter === 'number' ? waiter : waiter.pid;
@@ -329,7 +338,7 @@ function createEnvironment() {
     if (!before) return;
     try {
       if (branches.length || users.length) {
-        await db.trongGiaoDich(async (client) => {
+        await db.donDepFixture(async (client) => {
           const { rows: ownedBranches } = await client.query(
             'SELECT id FROM chi_nhanh WHERE id = ANY($1::bigint[]) AND starts_with(ten, $2)',
             [branches, marker + '-']
@@ -362,15 +371,16 @@ function createEnvironment() {
       }
     } finally {
       const after = await snapshot();
-      const [left] = await read(`
+      const left = await db.voiClient(async (client) => {
+        const { rows: [row] } = await client.query(`
         SELECT (SELECT count(*)::int FROM chi_nhanh WHERE id = ANY($1::bigint[]) OR starts_with(ten, $3)) AS branches,
                (SELECT count(*)::int FROM nguoi_dung WHERE id = ANY($2::bigint[]) OR starts_with(ho_ten, $3)) AS users,
                (SELECT count(*)::int FROM ban WHERE chi_nhanh_id = ANY($1::bigint[]) OR starts_with(ten_ban, $3)) AS boards,
                (SELECT count(*)::int FROM ca_lam WHERE chi_nhanh_id = ANY($1::bigint[]) OR nguoi_dung_id = ANY($2::bigint[])) AS shifts,
-               (SELECT count(*)::int FROM don_hang WHERE chi_nhanh_id = ANY($1::bigint[]) OR starts_with(ma_don, $4)) AS orders,
-               (SELECT count(*)::int FROM pg_stat_activity
-                 WHERE datname = current_database() AND pid <> pg_backend_pid()) AS other_sessions
-      `, [branches, users, marker + '-', marker.slice(6) + '-']);
+               (SELECT count(*)::int FROM don_hang WHERE chi_nhanh_id = ANY($1::bigint[]) OR starts_with(ma_don, $4)) AS orders
+        `, [branches, users, marker + '-', marker.slice(6) + '-']);
+        return { ...row, other_sessions: await otherSessions(client) };
+      });
       console.log('SHIFT_CLEANUP ' + JSON.stringify({ marker, before, after, left }));
       assert.deepEqual(left, { branches: 0, users: 0, boards: 0, shifts: 0, orders: 0, other_sessions: 0 });
       assert.deepEqual(after, before, 'Full dataset changed after fixture cleanup');

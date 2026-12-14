@@ -15,6 +15,7 @@ const LOCKED = 14;
 const MAX = Number.MAX_SAFE_INTEGER;
 const UNSAFE = '9007199254740992';
 const COLLISION = '9007199254740993';
+const READ_ISOLATION = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY';
 
 const HEADER_KEYS = [
   'id', 'ma_don', 'chi_nhanh_id', 'ban_id', 'khach_id', 'ca_lam_id', 'ma_giam_gia_id',
@@ -74,6 +75,13 @@ function project(sql, tableRows, exactFields) {
 
 function model() {
   const ctx = fixture();
+  const transitions = {
+    BEGIN: ['idle', 'begun'],
+    [READ_ISOLATION]: ['begun', 'reading'],
+    COMMIT: ['reading', 'idle'],
+    ROLLBACK: ['reading', 'idle'],
+  };
+  let connections = 0;
   ctx.data = {
     users: {
       [OWNER]: taiKhoan(OWNER, 'CHU_CHUOI'),
@@ -127,7 +135,27 @@ function model() {
     return x > y ? 1 : x < y ? -1 : 0;
   }
 
-  ctx.read = (sql, params) => {
+  ctx.connect = () => {
+    const session = ++connections;
+    let state = 'idle';
+    return {
+      query(sql, params) {
+        const transition = transitions[sql];
+        if (transition) {
+          assert.equal(state, transition[0]);
+          state = transition[1];
+        } else {
+          assert.equal(state, 'reading');
+          assert.match(sql.trim().replace(/\s+/g, ' '), /^SELECT .+ FROM (don_hang d|chi_tiet_don ct)\b/);
+        }
+        return ctx.run(sql, params, session);
+      },
+      release: () => assert.equal(state, 'idle'),
+    };
+  };
+
+  ctx.read = (sql, params, session) => {
+    if (session !== null && Object.hasOwn(transitions, sql)) return rows();
     if (sql.includes('FROM nguoi_dung')) {
       const user = ctx.data.users[params[0]];
       return user ? rows({ ...user }) : rows();
@@ -170,7 +198,8 @@ async function mo(t, ctx = model()) {
   const call = await serve(t, ctx);
   t.after(() => {
     assert.deepEqual(ctx.data, before);
-    assert.equal(ctx.calls.every(({ query, session }) => query.startsWith('SELECT ') && session === null), true);
+    assert.ok(ctx.calls.every(({ query }) => query.startsWith('SELECT ') ||
+      ['BEGIN', READ_ISOLATION, 'COMMIT', 'ROLLBACK'].includes(query)));
   });
   const get = (path = ROOT, authorization = bearer(OWNER)) => call(path, {
     method: 'GET', headers: authorization ? { Authorization: authorization } : {},
@@ -318,7 +347,7 @@ test('GET-V02 ID và offset ở biên safe integer không mất chính xác', as
   const res = await get(ROOT + '?offset=' + MAX);
   dsId(res, []);
   assert.equal(res.body.offset, MAX);
-  assert.equal(ctx.calls.at(-1).params.at(-1), MAX);
+  assert.equal(ctx.calls.findLast(({ query }) => query.includes(' OFFSET ')).params.at(-1), MAX);
 });
 
 test('GET-V03 giữ biểu diễn số chính xác đã được P1 chấp nhận', async (t) => {
@@ -366,7 +395,11 @@ test('GET-V22 count/page dùng tham số, nửa đêm VN, sort số và kết qu
   const res = await get(ROOT + '?trang_thai=CHO_PHA&tu=2026-12-13&den=2026-12-13&limit=1&offset=1');
   dsId(res, [7]);
   assert.equal(res.body.tong, 2);
-  const [count, page, details] = ctx.calls.slice(1);
+  const cohort = ctx.calls.slice(1);
+  const [begin, isolation, count, page, details, commit] = cohort;
+  assert.deepEqual([begin.query, isolation.query, commit.query], ['BEGIN', READ_ISOLATION, 'COMMIT']);
+  assert.notEqual(begin.session, null);
+  assert.ok(cohort.every(({ session }) => session === begin.session));
   for (const { query } of [count, page]) {
     assert.match(query, /d\.trang_thai = \$1/);
     assert.ok(query.includes("d.tao_luc >= ($2::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')"));
@@ -396,8 +429,9 @@ test('GET-D01 envelope, projection không ma_client và snapshot rút gọn', as
     { mon_id: 71, ten_mon: 'Món cũ có topping', so_luong: 1, thanh_tien: 7000 },
   ]);
   assert.equal(res.body.don_hang.find(({ id }) => id === 12).mon[0].ten_mon, 'Tên riêng của đơn khác');
-  assert.doesNotMatch(ctx.calls[2].query, /ma_client/);
-  assert.equal(ctx.calls.length, 4);
+  const selects = ctx.calls.filter(({ query }) => query.startsWith('SELECT '));
+  assert.doesNotMatch(selects[2].query, /ma_client/);
+  assert.equal(selects.length, 4);
 });
 
 test('GET-D02 chi tiết object, snapshot đầy đủ và không ma_client ở SQL', async (t) => {
@@ -518,7 +552,8 @@ test('GET-N17 count phải là số JSON an toàn', async (t) => {
   ctx.countText = COLLISION;
   const { get } = await mo(t, ctx);
   expectError(await get(), 500, 'INTERNAL');
-  assert.equal(ctx.calls.length, 2);
+  assert.equal(ctx.calls.filter(({ query }) => query.startsWith('SELECT ')).length, 2);
+  assert.equal(ctx.calls.at(-1).query, 'ROLLBACK');
   noDetails(ctx);
 });
 

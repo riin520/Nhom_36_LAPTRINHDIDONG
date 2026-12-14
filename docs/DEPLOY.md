@@ -295,3 +295,7 @@ các chức năng cơ bản trên Android Emulator.
 Chưa nghiệm thu toàn bộ nghiệp vụ end-to-end.
 
 Tiếp tục hoàn thiện và kiểm thử trong tuần 12–15.
+
+## 11. Gate Backend trước tích hợp và triển khai
+
+Ứng viên W13-FINAL-07 được kiểm Node.js 20.20.2 với dependency hiện hành. Bản QA local dùng PostgreSQL 55432 và guard riêng. Postman chính chạy 18 request đọc nghiệp vụ với Newman 6.2.3. Collection ghi chỉ được bật trong cửa sổ QA đã xác minh. 07.06–07.08 chờ PM sau đợt tổng kiểm thử và nghiệm thu độc lập Backend. [Inventory](week13/BACKEND-API-INVENTORY.md) · [Evidence](week13/evidence/W13-FINAL-07-backend-qa.md)
