@@ -81,3 +81,8 @@ Inventory khớp **59 cặp method/path** trong các router thực sự mount t�
 | Ngoài phạm vi | DELETE khách/bàn, đổi điểm, thanh toán online hoặc web admin | Chưa triển khai và không đưa vào inventory công bố. |
 
 Nguồn đối chiếu môn học. [Đề INT4211, C.3 và Đề 1](../../DoAn_CuoiKy_25DeTai_INT4211.docx) · [Final Verification Round 1](evidence/W13-FINAL-07-backend-qa.md)
+
+
+## Rev10 — coverage evidence bổ sung
+
+B09 inventory 59/59 route duy nhất, khớp baseline và matrix, 59 tham chiếu coverage/contract. B05 kiểm điều chuyển và scope thực qua endpoint, B06 kiểm POST review và race 201/409, GET/menu khớp oracle. B07 chốt provenance có bảo lưu, không phải một lượt chạy thêm endpoint guest. Newman đọc 18 request/51 assertion/9 route, write NOT RUN. T07 Node20 parity 34/34, 920 PASS, 200 SKIP; SQL/Node24 trước T01 là lịch sử. Không suy ra 100% code coverage. [Biên bản Rev10](evidence/W13-FINAL-07-release-acceptance.md).

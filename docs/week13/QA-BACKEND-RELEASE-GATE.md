@@ -1,5 +1,10 @@
 # Cổng tổng QA Backend trước 07.06
 
+## Cập nhật hiện hành — Rev10 (14/12/2026)
+
+**CLOSED 9/9 · phạm vi QA local có bảo lưu.** B09.8 hoàn tất theo quyết định PM/BA-PO tại commit nghiệm thu. MASTER 54/71; P4 20/24. [MASTER Rev10](N36_MASTER_FINAL_SPRINT_71_REV10.md) · [Biên bản và giới hạn](evidence/W13-FINAL-07-release-acceptance.md). Phần Rev9 và checklist gốc bên dưới là lịch sử, không phải trạng thái hiện hành. T01 đã sửa LPAD tại schema/migration, QA biên và regression PASS; migration Supabase còn PENDING. 07.06, 07.07, 07.08 cần PM duyệt riêng. Không coi local QA là production release.
+
+
 ## Cập nhật hiện hành — Rev9 (14/12/2026)
 
 **PARTIAL · 8/9 · B09.8 OPEN · BLOCKED release.** MASTER 49/71 (69,01%), P4 20/24. Quyết định PM/BA-PO và evidence tại [biên bản Rev9](evidence/W13-FINAL-07-partial-acceptance.md), [MASTER Rev9](N36_MASTER_FINAL_SPRINT_71_REV9.md). Sáu ID mới DONE: 03.06, 05.08, 06.04–06.06, 07.01. Giữ 03.07, 07.02–05 chưa DONE. LPAD I01 là release blocker. Các checklist và bảng dưới là baseline lịch sử Rev8; không suy ra mọi mục đã đóng. Commit local không phải phép 07.06, merge/deploy/smoke.

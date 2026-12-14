@@ -1557,3 +1557,8 @@ Giới hạn 72 byte UTF-8 áp dụng cho mật khẩu đăng ký mới. Đăng 
 ## 19. Inventory Backend ứng viên giai đoạn 07
 
 59 cặp method/path đã đối chiếu với graph mount Express và hợp đồng. Coverage được ghi theo lượt thực thi. Collection chính đã chạy Newman chỉ đọc trên PostgreSQL QA địa phương. Các contract trước giữ làm nguồn DTO và mã lỗi chi tiết. Trạng thái ứng viên, các ca BLOCKED và cổng tổng QA trước tích hợp nằm trong evidence. [Inventory method/path và coverage](week13/BACKEND-API-INVENTORY.md) · [Evidence](week13/evidence/W13-FINAL-07-backend-qa.md)
+
+
+## Cập nhật Rev10 — mã đơn và QA (14/12/2026)
+
+Ghi chú LPAD ở §03.06 là kết quả lịch sử trước T01. T01 đã sửa DEFAULT tại hai schema để hậu tố có ít nhất 4 chữ số, không cắt khi vượt 9999; giữ tiền tố, mã cũ, kiểu VARCHAR(20) và UNIQUE. Migration trên QA 55433 và mốc 9999/10000/10001 PASS; không đổi API/DTO. Supabase chưa migration; cần thực hiện tại 07.07. Các giới hạn QA và kết quả T07 xem [biên bản Rev10](week13/evidence/W13-FINAL-07-release-acceptance.md).

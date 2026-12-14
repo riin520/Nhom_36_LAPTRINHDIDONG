@@ -299,3 +299,8 @@ Tiếp tục hoàn thiện và kiểm thử trong tuần 12–15.
 ## 11. Gate Backend trước tích hợp và triển khai
 
 Ứng viên W13-FINAL-07 được kiểm Node.js 20.20.2 với dependency hiện hành. Bản QA local dùng PostgreSQL 55432 và guard riêng. Postman chính chạy 18 request đọc nghiệp vụ với Newman 6.2.3. Collection ghi chỉ được bật trong cửa sổ QA đã xác minh. 07.06–07.08 chờ PM sau đợt tổng kiểm thử và nghiệm thu độc lập Backend. [Inventory](week13/BACKEND-API-INVENTORY.md) · [Evidence](week13/evidence/W13-FINAL-07-backend-qa.md)
+
+
+## Rev10 — điều kiện phát hành T01
+
+Tại 07.07, P4 xác minh đúng Supabase target, backup/đối chiếu DEFAULT, sequence và dữ liệu trước khi áp dụng riêng `backend/db/migrations/20261214-t01-order-code.sql`; không chạy schema/seed reset trên database đang dùng. Xác minh DEFAULT và dữ liệu sau migration; thực hiện deploy/smoke 07.08 khi PM duyệt. Hiện migration production, deploy và smoke đều PENDING.

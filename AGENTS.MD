@@ -276,3 +276,8 @@ PM đã cho phép thực hiện Round 2. Checkpoint chính thức **43/71 (60,56
 ## Nghiệm thu từng phần · MASTER Rev9 (14/12/2026)
 
 **49/71 (69,01%)**, P4 gốc **20/24 (83,33%)**, Release Gate **8/9**, B09.8 OPEN. PM yêu cầu nghiệm thu phần đủ điều kiện và commit local. DONE mới: 03.06, 05.08, 06.04–06.06, 07.01. 05/06 CLOSED, 03 còn 03.07. 07.02–05 chưa DONE; LPAD I01 là release blocker, còn metadata constraint/FK B08, quyết định admission/Newman write và hồ sơ QA. Không mở Round 3. 07.06–08 chưa được phép; không push/merge/deploy. [MASTER Rev9](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV9.md) · [Biên bản](docs/week13/evidence/W13-FINAL-07-partial-acceptance.md).
+
+
+## Checkpoint Rev10 (14/12/2026) — local Backend QA
+
+MASTER 54/71 (76,06%); P4 gốc 20/24; Release Gate 9/9 trong phạm vi local có bảo lưu. DONE thêm 03.07, 07.02–07.05. T01–T07 đã xử lý; xem [MASTER Rev10](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV10.md) và [biên bản](docs/week13/evidence/W13-FINAL-07-release-acceptance.md). Các mốc trước là lịch sử. 07.06–08 chưa được PM cấp phép; không push/merge/deploy, không mở Round 3. SQL/Node24 trước T01 là evidence lịch sử. Migration production và E2E chưa chạy.
