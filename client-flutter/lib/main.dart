@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import 'models/cart_model.dart';
 import 'screens/home_screen.dart';
 import 'state/auth_state.dart';
 import 'provider/table_provider.dart';
@@ -42,8 +42,12 @@ class CafeN36App extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthState>.value(value: authState),
-        // TableProvider phai luu truoc khi HomeScreen tao de gui tin hieu tu scanner ve.
+
+        // TableProvider phục vụ chức năng QR Scanner.
         ChangeNotifierProvider(create: (_) => TableProvider()),
+
+        // CartModel dùng chung cho toàn bộ ứng dụng.
+        ChangeNotifierProvider(create: (_) => CartModel()),
       ],
       child: MaterialApp(
         title: 'Cafe N36',

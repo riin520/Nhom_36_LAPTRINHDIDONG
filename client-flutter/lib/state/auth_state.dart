@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/lich_su_diem.dart';
 import '../api/api_service.dart';
 import '../models/don_hang_tom_tat.dart';
 import '../models/nguoi_dung.dart';
@@ -21,6 +22,7 @@ class AuthState extends ChangeNotifier {
     state._vaiTro = authStore.vaiTro;
     state._sdt = authStore.sdt;
     state._chiNhanhId = authStore.chiNhanhId;
+    state._maClient = authStore.maClient;
 
     // 401 o bat ky API nao -> xoa token, ve trang thai chua dang nhap.
     apiService.khiHetPhien = state._xuLyHetPhien;
@@ -35,7 +37,9 @@ class AuthState extends ChangeNotifier {
   String? _sdt;
   int? _chiNhanhId;
   int _diemTichLuy = 0;
+  List<LichSuDiem> _lichSuDiem = [];
   NguoiDung? _nguoiDung;
+  String? _maClient;
 
   /// Man hinh chinh gan callback nay de hien SnackBar "Phien het han".
   VoidCallback? khiPhienHetHan;
@@ -44,8 +48,10 @@ class AuthState extends ChangeNotifier {
   String? get hoTen => _hoTen;
   String? get vaiTro => _vaiTro;
   String? get sdt => _sdt;
+  String? get maClient => _maClient;
   int? get chiNhanhId => _chiNhanhId;
   int get diemTichLuy => _diemTichLuy;
+  List<LichSuDiem> get lichSuDiem => List.unmodifiable(_lichSuDiem);
   NguoiDung? get nguoiDung => _nguoiDung;
 
   bool get daDangNhap => _api.daCoToken;
@@ -78,6 +84,7 @@ class AuthState extends ChangeNotifier {
     _sdt = sdt.trim();
     _chiNhanhId = chiNhanhId;
     _diemTichLuy = 0;
+    _lichSuDiem = [];
     _nguoiDung = null;
 
     await _store.luuPhien(
@@ -112,6 +119,18 @@ class AuthState extends ChangeNotifier {
     await dangNhap(sdt, matKhau);
   }
 
+  Future<void> luuMaClient(String maClient) async {
+    final maClientSach = maClient.trim();
+
+    if (maClientSach.isEmpty) {
+      throw ArgumentError('Mã theo dõi đơn hàng không hợp lệ.');
+    }
+
+    await _store.luuMaClient(maClientSach);
+    _maClient = maClientSach;
+    notifyListeners();
+  }
+
   Future<void> dangXuat() async {
     _api.datToken(null);
     await _store.xoaPhien();
@@ -143,11 +162,18 @@ class AuthState extends ChangeNotifier {
   Future<void> _taiDiem() async {
     try {
       final body = await _api.get('/api/khach/toi/diem');
+
       if (body is Map<String, dynamic>) {
         _diemTichLuy = int.tryParse('${body['diem_tich_luy']}') ?? _diemTichLuy;
+
+        final lichSu = body['lich_su_diem'];
+        if (lichSu is List) {
+          _lichSuDiem = LichSuDiem.tuDanhSach(lichSu);
+        }
       }
     } catch (_) {
-      // Diem chi de hien thi, khong lam hong man hinh.
+      // Loi tai diem khong lam hong trang thai dang nhap.
+      // Du lieu cu duoc giu lai neu API khong truy cap duoc.
     }
   }
 
@@ -155,6 +181,57 @@ class AuthState extends ChangeNotifier {
   Future<List<DonHangTomTat>> taiLichSuDon() async {
     final body = await _api.get('/api/khach/toi/lich-su-don');
     return DonHangTomTat.tuDanhSach(body);
+  }
+
+  /// Lay chi tiet mot don hang cua khach dang dang nhap.
+  Future<DonHangTomTat> taiChiTietDon(int donHangId) async {
+    if (donHangId <= 0) {
+      throw ArgumentError.value(
+        donHangId,
+        'donHangId',
+        'ID don hang khong hop le',
+      );
+    }
+
+    final body = await _api.get('/api/don-hang/$donHangId');
+
+    if (body is! Map<String, dynamic>) {
+      throw const FormatException('Phan hoi chi tiet don hang khong hop le');
+    }
+
+    return DonHangTomTat.tuJson(body);
+  }
+
+  /// Gui danh gia mon an trong don hang da hoan tat.
+  Future<void> guiDanhGia({
+    required int donHangId,
+    required int monId,
+    required int soSao,
+    String? nhanXet,
+  }) async {
+    if (donHangId <= 0 || monId <= 0) {
+      throw ArgumentError('ID don hang hoac mon an khong hop le');
+    }
+
+    if (soSao < 1 || soSao > 5) {
+      throw ArgumentError.value(soSao, 'soSao', 'So sao phai tu 1 den 5');
+    }
+
+    final duLieu = <String, dynamic>{
+      'don_hang_id': donHangId,
+      'mon_id': monId,
+      'so_sao': soSao,
+    };
+
+    final nhanXetSach = nhanXet?.trim();
+    if (nhanXetSach != null && nhanXetSach.isNotEmpty) {
+      if (nhanXetSach.length > 500) {
+        throw ArgumentError('Nhan xet khong duoc vuot qua 500 ky tu');
+      }
+      duLieu['nhan_xet'] = nhanXetSach;
+    }
+
+    await _api.post('/api/danh-gia', duLieu: duLieu);
   }
 
   Future<void> _xuLyHetPhien() async {
@@ -171,5 +248,6 @@ class AuthState extends ChangeNotifier {
     _chiNhanhId = null;
     _diemTichLuy = 0;
     _nguoiDung = null;
+    _lichSuDiem = [];
   }
 }
