@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/exceptions.dart';
 import '../models/don_hang_tom_tat.dart';
 import '../state/auth_state.dart';
 import '../utils/dinh_dang.dart';
@@ -20,9 +21,6 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
   // Future danh sach don tu AuthState
   late Future<List<DonHangTomTat>> _future;
 
-  // Thong tin diem tu AuthState
-  int _diemHienTai = 0;
-
   @override
   void initState() {
     super.initState();
@@ -36,190 +34,306 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
     super.dispose();
   }
 
-  /// Tai thong tin diem tu AuthState
+  /// Tai thong tin diem tu AuthState.
   Future<void> _taiDiem() async {
     try {
-      final auth = context.read<AuthState>();
-      await auth.capNhatThongTin(baoLoi: false);
-      setState(() {
-        _diemHienTai = auth.diemTichLuy;
-      });
+      await context.read<AuthState>().capNhatThongTin(baoLoi: false);
     } catch (_) {
-      // Mat lang
+      // Loi tai diem khong lam hong man hinh.
     }
   }
 
-  /// Hien thi dialog thong tin diem
+  /// Hien thi dialog thong tin diem va lich su giao dich.
   void _hienThongTinDiem(BuildContext context) {
     final auth = context.read<AuthState>();
+    final lichSu = auth.lichSuDiem;
+
     showDialog(
       context: context,
-      builder: (BuildContext dialogContext) {
+      builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Thong tin diem'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Diem hien tai: ${auth.diemTichLuy} điểm'),
-              const SizedBox(height: 8),
-              const Text('Lich su diem se duoc tai len tu server'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Dong'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Xu li danh gia mon (POST /api/danh-gia)
-  /// Chi hien thi khi DON HOAN_TAT
-  Future<void> _xuLyDanhGia(DonHangTomTat don) async {
-    // Chi hien thi khi DON HOAN_TAT
-    if (don.trangThai != 'HOAN_TAT') {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Danh gia chi ho tro cac don HOAN_TAT'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-
-    // Dong gi assumption: da danh gia da cap nhat
-    // Hien thi form danh gia yeu cau
-    final TextEditingController _controllerNhanXet = TextEditingController();
-    int _soSao = 5;
-
-    // Dialog danh gia
-    final bool? xacNhan = await showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('Danh gia mon'),
-          content: SingleChildScrollView(
+          title: const Text('Thông tin điểm'),
+          content: SizedBox(
+            width: double.maxFinite,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Chon so sao
-                const Text('Sao (1-5):', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(5, (index) {
-                    final int s = index + 1;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ChoiceChip(
-                        label: Text('$s'),
-                        selected: _soSao == s,
-                        onSelected: (bool selected) {
-                          setState(() => _soSao = s);
-                        },
-                      ),
-                    );
-                  }),
+                Text(
+                  'Điểm hiện tại: ${auth.diemTichLuy} điểm',
+                  style: Theme.of(dialogContext).textTheme.titleMedium,
                 ),
-
-                // Nhan xet
+                const SizedBox(height: 16),
+                const Text(
+                  'Lịch sử giao dịch',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 8),
-                const Text('Nhan cat (toi da 500 ky tu):', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: _controllerNhanXet,
-                  decoration: const InputDecoration(
-                    hintText: 'Nhap nhan cat cua ban...',
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 3,
-                ),
-                // Dem ky tu
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${_controllerNhanXet.text.length}/500',
-                      style: TextStyle(
-                          color: _controllerNhanXet.text.length > 480 ? Colors.red : Colors.grey),
+                if (lichSu.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Center(child: Text('Chưa có giao dịch điểm nào.')),
+                  )
+                else
+                  SizedBox(
+                    height: 300,
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: lichSu.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final giaoDich = lichSu[index];
+                        final laDiemCong = giaoDich.thayDoi > 0;
+                        final mau = laDiemCong ? Colors.green : Colors.red;
+                        final dau = laDiemCong ? '+' : '';
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            giaoDich.lyDo?.trim().isNotEmpty == true
+                                ? giaoDich.lyDo!
+                                : 'Giao dịch điểm',
+                          ),
+                          subtitle: Text(
+                            '${dinhDangThoiGian(giaoDich.taoLuc)}'
+                            '${giaoDich.donHangId != null ? ' • Đơn #${giaoDich.donHangId}' : ''}',
+                          ),
+                          trailing: Text(
+                            '$dau${giaoDich.thayDoi} điểm',
+                            style: TextStyle(
+                              color: mau,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ],
-                ),
+                  ),
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Huilly'),
-            ),
-            TextButton(
-              onPressed: () async {
-                // Dong goi kiem tra do dai nhan cat
-                if (_controllerNhanXet.text.length > 500) {
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Nhan cat qua dai (toi da 500 ky tu)'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                  return;
-                }
-
-                final duLieu = {
-                  'don_hang_id': don.id,
-                  'mon_id': don.id,
-                  'so_sao': _soSao,
-                  'nhan_xet': _controllerNhanXet.text.trim(),
-                };
-
-                try {
-                  await context.read<AuthState>().capNhatThongTin(baoLoi: false);
-
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Da danh gia thanh cong'),
-                      behavior: SnackBarBehavior.floating,
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-
-                  if (Navigator.canPop(context)) {
-                    Navigator.of(context).pop(true);
-                  }
-                } catch (e) {
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Loi: ${e.toString()}'),
-                      behavior: SnackBarBehavior.floating,
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Xac nhan'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Đóng'),
             ),
           ],
         );
       },
     );
+  }
 
-    // Xu ly ket qua
-    if (xacNhan != true) return;
+  /// Danh gia mot mon trong don hang da hoan tat.
+  Future<void> _xuLyDanhGia(DonHangTomTat don) async {
+    if (don.trangThai != 'HOAN_TAT') {
+      return;
+    }
+
+    final auth = context.read<AuthState>();
+    final controllerNhanXet = TextEditingController();
+
+    try {
+      // Lay chi tiet don hang tu backend.
+      final chiTietDon = await auth.taiChiTietDon(don.id);
+
+      // Loai bo mon trung ID, chi giu mon co monId hop le.
+      final cacMon = <int, ChiTietDonHang>{};
+      for (final chiTiet in chiTietDon.chiTiet) {
+        final monId = chiTiet.monId;
+        if (monId != null && monId > 0) {
+          cacMon.putIfAbsent(monId, () => chiTiet);
+        }
+      }
+
+      if (!mounted) return;
+
+      if (cacMon.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không tìm thấy món ăn hợp lệ để đánh giá.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      int monIdDuocChon = cacMon.keys.first;
+      int soSao = 5;
+      bool dangGui = false;
+      String? loi;
+
+      final ketQua = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (contextDialog, capNhatDialog) {
+              return AlertDialog(
+                title: const Text('Đánh giá món ăn'),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Chọn món muốn đánh giá:',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        ...cacMon.entries.map((entry) {
+                          return RadioListTile<int>(
+                            contentPadding: EdgeInsets.zero,
+                            value: entry.key,
+                            groupValue: monIdDuocChon,
+                            title: Text(entry.value.tenMon),
+                            subtitle: Text('Số lượng: ${entry.value.soLuong}'),
+                            onChanged: dangGui
+                                ? null
+                                : (value) {
+                                    if (value == null) return;
+                                    capNhatDialog(() {
+                                      monIdDuocChon = value;
+                                    });
+                                  },
+                          );
+                        }),
+                        const Divider(),
+                        const Text(
+                          'Chọn số sao:',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 6,
+                          children: List.generate(5, (index) {
+                            final sao = index + 1;
+                            return ChoiceChip(
+                              label: Text('$sao ★'),
+                              selected: soSao == sao,
+                              onSelected: dangGui
+                                  ? null
+                                  : (selected) {
+                                      if (selected) {
+                                        capNhatDialog(() {
+                                          soSao = sao;
+                                        });
+                                      }
+                                    },
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Nhận xét (tối đa 500 ký tự):',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: controllerNhanXet,
+                          maxLength: 500,
+                          maxLines: 3,
+                          enabled: !dangGui,
+                          decoration: const InputDecoration(
+                            hintText: 'Nhập nhận xét của bạn...',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        if (loi != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            loi!,
+                            style: TextStyle(
+                              color: Theme.of(contextDialog).colorScheme.error,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: dangGui
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Hủy'),
+                  ),
+                  FilledButton(
+                    onPressed: dangGui
+                        ? null
+                        : () async {
+                            capNhatDialog(() {
+                              dangGui = true;
+                              loi = null;
+                            });
+
+                            try {
+                              await auth.guiDanhGia(
+                                donHangId: don.id,
+                                monId: monIdDuocChon,
+                                soSao: soSao,
+                                nhanXet: controllerNhanXet.text,
+                              );
+
+                              if (dialogContext.mounted) {
+                                Navigator.of(dialogContext).pop(true);
+                              }
+                            } on ApiLoiException catch (e) {
+                              capNhatDialog(() {
+                                dangGui = false;
+                                loi = e.code == 'DA_DANH_GIA'
+                                    ? 'Món này đã được đánh giá trước đó.'
+                                    : thongDiepLoi(e);
+                              });
+                            } catch (e) {
+                              capNhatDialog(() {
+                                dangGui = false;
+                                loi = thongDiepLoi(e);
+                              });
+                            }
+                          },
+                    child: dangGui
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Gửi đánh giá'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (ketQua == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đánh giá đã được gửi thành công.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Không thể tải chi tiết đơn hàng: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      controllerNhanXet.dispose();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthState>();
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lịch sử đơn'),
@@ -267,10 +381,22 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
                 leading: Icon(Icons.receipt),
                 title: Text('Đơn ${don.maDon}'),
                 subtitle: Text(
-                  '${dinhDangThoiGian(don.taoLuc)} • ${_diemHienTai} điểm'),
-                trailing: Text(
-                  dinhDangTien(don.thanhTien),
-                  style: Theme.of(context).textTheme.titleSmall,
+                  '${dinhDangThoiGian(don.taoLuc)} • ${don.trangThai}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      dinhDangTien(don.thanhTien),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    if (don.trangThai == 'HOAN_TAT')
+                      IconButton(
+                        tooltip: 'Đánh giá món ăn',
+                        icon: const Icon(Icons.rate_review_outlined),
+                        onPressed: () => _xuLyDanhGia(don),
+                      ),
+                  ],
                 ),
               );
             },

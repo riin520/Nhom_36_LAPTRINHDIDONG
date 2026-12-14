@@ -1,67 +1,130 @@
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../utils/exceptions.dart';
 
-/// State bàn hiện tại được chia sẻ toàn app thông qua Provider.
-/// Gồm: mã bàn, tên bàn, mã chi nhánh, tên chi nhánh, danh sách món trong menu,
-/// và trạng thái ca (mở/đóng) của chi nhánh.
+/// Quản lý thông tin bàn hiện tại được chia sẻ trong toàn ứng dụng.
+///
+/// Lưu thông tin bàn, chi nhánh, trạng thái hoạt động,
+/// trạng thái ca và menu tương ứng.
 class TableProvider extends ChangeNotifier {
-  // Current table info
-  String? _maQr;          // Mã QR quét (mã bàn)
-  String? _tenBan;       // Tên bàn snapshot
-  String? _chiNhanhId;   // ID chi nhánh
-  String? _tenChiNhanh;  // Tên chi nhánh snapshot
-  bool _caDangMo = false;// Ca làm đang mở tại chi nhánh này
-  Map<String, dynamic> _menu = {}; // Menu hiện tại (nhóm món → món)
+  // Thông tin bàn
+  int? _banId;
+  String? _maQr;
+  String? _tenBan;
 
-  // Getters
+  // Thông tin chi nhánh
+  String? _chiNhanhId;
+  String? _tenChiNhanh;
+
+  // Trạng thái nghiệp vụ
+  bool _banDangDung = false;
+  bool _chiNhanhDangHoatDong = false;
+  bool _caDangMo = false;
+
+  // Menu của chi nhánh hiện tại
+  Map<String, dynamic> _menu = {};
+
+  // Getters thông tin bàn
+  int? get banId => _banId;
   String? get maQr => _maQr;
   String? get tenBan => _tenBan;
+
+  // Getters thông tin chi nhánh
   String? get chiNhanhId => _chiNhanhId;
   String? get tenChiNhanh => _tenChiNhanh;
+
+  // Getters trạng thái
+  bool get banDangDung => _banDangDung;
+  bool get chiNhanhDangHoatDong => _chiNhanhDangHoatDong;
   bool get caDangMo => _caDangMo;
+
+  // Getter menu
   Map<String, dynamic> get menu => _menu;
 
-  /// Đặt bàn mới (khi quét QR thành công)
-  void datBan(String maQr, String tenBan, String chiNhanhId, String tenChiNhanh, Map<String, dynamic> menu, bool caDangMo) {
+  /// Kiểm tra bàn có đủ điều kiện để đặt đơn hay không.
+  bool get daDatBan =>
+      _banId != null &&
+      _maQr != null &&
+      _chiNhanhId != null &&
+      _banDangDung &&
+      _chiNhanhDangHoatDong &&
+      _caDangMo;
+
+  /// Kiểm tra chưa có thông tin bàn.
+  bool get khongCoBan => _banId == null || _maQr == null;
+
+  /// Kiểm tra chi nhánh chưa mở ca.
+  bool get khongMoCa =>
+      _chiNhanhId != null && !_caDangMo;
+
+  /// Đặt bàn mới sau khi xác thực QR thành công.
+  ///
+  /// Giữ các tham số vị trí cũ để hạn chế ảnh hưởng
+  /// đến những nơi đang sử dụng datBan().
+  void datBan(
+    String maQr,
+    String tenBan,
+    String chiNhanhId,
+    String tenChiNhanh,
+    Map<String, dynamic> menu,
+    bool caDangMo, {
+    int? banId,
+    bool banDangDung = false,
+    bool chiNhanhDangHoatDong = false,
+  }) {
+    _banId = banId;
     _maQr = maQr;
     _tenBan = tenBan;
     _chiNhanhId = chiNhanhId;
     _tenChiNhanh = tenChiNhanh;
-    _menu = menu;
+
+    _banDangDung = banDangDung;
+    _chiNhanhDangHoatDong = chiNhanhDangHoatDong;
     _caDangMo = caDangMo;
+
+    _menu = menu;
+
     notifyListeners();
   }
 
-  /// Xóa bàn (đăng xuất/quét QR mới)
+  /// Xóa toàn bộ thông tin bàn và chi nhánh hiện tại.
   void xoaBan() {
+    _banId = null;
     _maQr = null;
     _tenBan = null;
+
     _chiNhanhId = null;
     _tenChiNhanh = null;
-    _menu = {};
+
+    _banDangDung = false;
+    _chiNhanhDangHoatDong = false;
     _caDangMo = false;
+
+    _menu = {};
+
     notifyListeners();
   }
 
-  /// Cập nhật trạng thái ca
+  /// Cập nhật trạng thái ca làm.
   void capNhatCa(bool dangMo) {
     _caDangMo = dangMo;
     notifyListeners();
   }
 
-  /// Cập nhật menu
+  /// Cập nhật trạng thái hoạt động của bàn.
+  void capNhatTrangThaiBan(bool dangDung) {
+    _banDangDung = dangDung;
+    notifyListeners();
+  }
+
+  /// Cập nhật trạng thái hoạt động của chi nhánh.
+  void capNhatTrangThaiChiNhanh(bool dangHoatDong) {
+    _chiNhanhDangHoatDong = dangHoatDong;
+    notifyListeners();
+  }
+
+  /// Cập nhật menu của chi nhánh hiện tại.
   void capNhatMenu(Map<String, dynamic> menu) {
     _menu = menu;
     notifyListeners();
   }
-
-  /// Kiểm tra xem bàn có hợp lệ cho đặt đơn không
-  bool get daDatBan => _maQr != null && _chiNhanhId != null && _caDangMo;
-  bool get khongCoBan => _maQr == null;
-  bool get khongMoCa => _chiNhanhId != null && !_caDangMo;
-
-  /// Phương tiện: lấy TableProvider từ context dùng Provider.of<T>(context).
-  /// Sử dụng: Provider.of<TableProvider>(context, listen: false)
-  // Không định nghĩa static method 'of' để tránh lỗi modifier, dùng provider package trực tiếp.
 }
