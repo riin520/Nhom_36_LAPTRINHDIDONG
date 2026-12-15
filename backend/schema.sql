@@ -63,7 +63,7 @@ COMMENT ON TABLE chi_nhanh IS 'Chi nhánh trong chuỗi. Chủ chuỗi xem tất
 
 
 -- ============================================================================
--- 2. NGUOI_DUNG — 3 vai trò: CHU_CHUOI / QUAN_LY / KHACH
+-- 2. NGUOI_DUNG — 5 vai trò: CHU_CHUOI / QUAN_LY / PHUC_VU / PHA_CHE / KHACH
 -- ============================================================================
 CREATE TABLE nguoi_dung (
     id             BIGSERIAL      PRIMARY KEY,
@@ -81,10 +81,10 @@ CREATE TABLE nguoi_dung (
         FOREIGN KEY (chi_nhanh_id) REFERENCES chi_nhanh(id) ON DELETE RESTRICT,
 
     CONSTRAINT ck_nguoi_dung_vai_tro
-        CHECK (vai_tro IN ('CHU_CHUOI', 'QUAN_LY', 'KHACH')),
-    -- QUAN_LY bắt buộc gắn 1 chi nhánh
-    CONSTRAINT ck_nguoi_dung_quan_ly_co_chi_nhanh
-        CHECK (vai_tro <> 'QUAN_LY' OR chi_nhanh_id IS NOT NULL),
+        CHECK (vai_tro IN ('CHU_CHUOI', 'QUAN_LY', 'PHUC_VU', 'PHA_CHE', 'KHACH')),
+    -- QUAN_LY, PHUC_VU, PHA_CHE bắt buộc gắn 1 chi nhánh
+    CONSTRAINT ck_nguoi_dung_nhan_vien_co_chi_nhanh
+        CHECK (vai_tro NOT IN ('QUAN_LY', 'PHUC_VU', 'PHA_CHE') OR chi_nhanh_id IS NOT NULL),
     -- CHU_CHUOI và KHACH không gắn chi nhánh
     CONSTRAINT ck_nguoi_dung_khong_gan_chi_nhanh
         CHECK (vai_tro NOT IN ('CHU_CHUOI', 'KHACH') OR chi_nhanh_id IS NULL),

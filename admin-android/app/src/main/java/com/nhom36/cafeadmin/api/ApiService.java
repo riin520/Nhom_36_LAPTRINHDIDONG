@@ -142,6 +142,13 @@ public interface ApiService {
     @POST("api/auth/dang-nhap")
     Call<DangNhapResponse> login(@Body DangNhapRequest body);
 
+    @POST("api/auth/doi-mat-khau")
+    Call<Object> doiMatKhau(@Body AdminModels.DoiMatKhauRequest body);
+
+    @PATCH("api/mon/{id}/chi-nhanh/{cnid}/het-hang")
+    Call<Object> monHetHang(
+        @Path("id") int id, @Path("cnid") int chiNhanhId, @Body AdminModels.HetHangRequest body);
+
     @GET("api/nhom-mon")
     Call<List<MenuModels.NhomMonItem>> nhomMonList();
 

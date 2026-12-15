@@ -32,6 +32,7 @@ import com.nhom36.cafeadmin.api.DoanhThuResponse;
 import com.nhom36.cafeadmin.api.GioCaoDiemResponse;
 import com.nhom36.cafeadmin.api.TopMonResponse;
 import com.nhom36.cafeadmin.ui.BaseFragment;
+import com.nhom36.cafeadmin.ui.common.BranchRepo;
 
 import java.io.IOException;
 import java.text.NumberFormat;
@@ -230,6 +231,12 @@ public class BaoCaoFragment extends BaseFragment {
         );
 
         caiDatPhamVi();
+        // Danh sach chi nhanh that tu server; chua co thi tai roi ve lai o chon pham vi.
+        if (laChuChuoi && BranchRepo.cached().isEmpty()) {
+            BranchRepo.ensure(this, (list, err) -> {
+                if (list != null && !list.isEmpty() && spPhamVi != null) caiDatPhamVi();
+            });
+        }
 
         capNhatBoLocNgay();
 
@@ -491,7 +498,7 @@ public class BaoCaoFragment extends BaseFragment {
         List<String> ten = new ArrayList<>();
         ten.add("Toàn chuỗi");
 
-        for (String t : getResources().getStringArray(R.array.branch_names)) {
+        for (String t : tenChiNhanhPhamVi()) {
             ten.add(t);
         }
 
@@ -540,13 +547,33 @@ public class BaoCaoFragment extends BaseFragment {
         );
     }
 
+    /** Ten chi nhanh cho o chon pham vi: lay tu server, chua co thi dung danh sach san trong arrays.xml. */
+    private String[] tenChiNhanhPhamVi() {
+        List<com.nhom36.cafeadmin.api.AdminModels.ChiNhanh> ds = BranchRepo.cached();
+        if (ds != null && !ds.isEmpty()) {
+            String[] r = new String[ds.size()];
+            for (int i = 0; i < r.length; i++) r[i] = ds.get(i).ten;
+            return r;
+        }
+        return getResources().getStringArray(R.array.branch_names);
+    }
+
+    /** Id chi nhanh tuong ung (cung thu tu voi tenChiNhanhPhamVi). */
+    private int[] idChiNhanhPhamVi() {
+        List<com.nhom36.cafeadmin.api.AdminModels.ChiNhanh> ds = BranchRepo.cached();
+        if (ds != null && !ds.isEmpty()) {
+            int[] r = new int[ds.size()];
+            for (int i = 0; i < r.length; i++) r[i] = ds.get(i).id;
+            return r;
+        }
+        return getResources().getIntArray(R.array.branch_ids);
+    }
+
     private int viTriCuaChiNhanh(Integer chiNhanhId) {
 
         if (chiNhanhId == null) return 0;
 
-        int[] ids = getResources().getIntArray(
-                R.array.branch_ids
-        );
+        int[] ids = idChiNhanhPhamVi();
 
         for (int i = 0; i < ids.length; i++) {
             if (ids[i] == chiNhanhId) {
@@ -565,9 +592,7 @@ public class BaoCaoFragment extends BaseFragment {
             return null;
         }
 
-        int[] ids = getResources().getIntArray(
-                R.array.branch_ids
-        );
+        int[] ids = idChiNhanhPhamVi();
 
         int index = viTriPhamVi - 1;
 

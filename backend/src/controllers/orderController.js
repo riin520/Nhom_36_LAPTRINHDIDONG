@@ -4,6 +4,7 @@ const { tinhTien } = require('../services/pricingService');
 const { docBan, tinhBaoGia } = require('../services/quoteService');
 const { lapKeHoachChuyenTrangThai } = require('../services/orderState');
 const { kiemTraChiNhanh } = require('../middleware/auth');
+const { thuocMotChiNhanh } = require('../utils/vaiTro');
 
 const PHUONG_THUC_TT = ['TIEN_MAT', 'CHUYEN_KHOAN'];
 const TRANG_THAI_DON = ['CHO_PHA', 'DANG_PHA', 'HOAN_TAT', 'HUY'];
@@ -357,7 +358,7 @@ async function layMot(req, res) {
     if (don.khach_id === null || Number(don.khach_id) !== Number(req.nguoiDung.id)) {
       throw new AppError(403, 'FORBIDDEN', 'Khong duoc xem don cua nguoi khac');
     }
-  } else if (vaiTro === 'QUAN_LY') {
+  } else if (thuocMotChiNhanh(vaiTro)) {
     kiemTraChiNhanh(req, don.chi_nhanh_id);
   } else if (vaiTro !== 'CHU_CHUOI') {
     throw new AppError(403, 'FORBIDDEN', 'Khong du quyen');
@@ -449,8 +450,8 @@ async function danhSach(req, res) {
   const params = [];
 
   let chiNhanhId = null;
-  if (req.nguoiDung.vai_tro === 'QUAN_LY') {
-    // AGENTS.md 3.4: QUAN_LY bi ep ve chi nhanh cua minh, bo qua query.
+  if (thuocMotChiNhanh(req.nguoiDung.vai_tro)) {
+    // AGENTS.md 3.4: QUAN_LY / PHUC_VU / PHA_CHE bi ep ve chi nhanh cua minh, bo qua query.
     chiNhanhId = Number(req.nguoiDung.chi_nhanh_id);
   } else if (q.chi_nhanh_id !== undefined && q.chi_nhanh_id !== '') {
     chiNhanhId = soNguyenDuong(q.chi_nhanh_id);

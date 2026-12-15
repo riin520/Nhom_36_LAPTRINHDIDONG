@@ -70,7 +70,7 @@ erDiagram
         varchar sdt UK
         varchar email UK
         varchar mat_khau_hash
-        varchar vai_tro "CHU_CHUOI / QUAN_LY / KHACH"
+        varchar vai_tro "CHU_CHUOI / QUAN_LY / PHUC_VU / PHA_CHE / KHACH"
         bigint chi_nhanh_id FK
         integer diem_tich_luy
         boolean bi_khoa
@@ -267,7 +267,7 @@ erDiagram
 
 `dang_hoat_dong = FALSE` → chi nhánh tạm đóng, app khách báo "chi nhánh tạm nghỉ", không cho đặt đơn.
 
-### 2.2. `nguoi_dung` — 3 vai trò
+### 2.2. `nguoi_dung` — 5 vai trò
 
 | Cột           | Kiểu         | Ràng buộc                                          |
 | ------------- | ------------ | -------------------------------------------------- |
@@ -276,7 +276,7 @@ erDiagram
 | sdt           | VARCHAR(15)  | NOT NULL, UNIQUE (tên đăng nhập)                   |
 | email         | VARCHAR(120) | UNIQUE, nullable                                   |
 | mat_khau_hash | VARCHAR(72)  | NOT NULL — **bcrypt, không lưu mật khẩu thô**      |
-| vai_tro       | VARCHAR(20)  | NOT NULL, CHECK IN (`CHU_CHUOI`,`QUAN_LY`,`KHACH`) |
+| vai_tro       | VARCHAR(20)  | NOT NULL, CHECK IN (`CHU_CHUOI`,`QUAN_LY`,`PHUC_VU`,`PHA_CHE`,`KHACH`) |
 | chi_nhanh_id  | BIGINT       | FK → chi_nhanh, nullable                           |
 | diem_tich_luy | INTEGER      | NOT NULL default 0, CHECK ≥ 0                      |
 | bi_khoa       | BOOLEAN      | NOT NULL default FALSE (khoá tài khoản)            |
@@ -284,10 +284,10 @@ erDiagram
 
 Ràng buộc chéo quan trọng:
 
-- `CHECK (vai_tro <> 'QUAN_LY' OR chi_nhanh_id IS NOT NULL)` — quản lý ca **bắt buộc** gắn chi nhánh.
+- `CHECK (vai_tro NOT IN ('QUAN_LY','PHUC_VU','PHA_CHE') OR chi_nhanh_id IS NOT NULL)` — quản lý, phục vụ, pha chế **bắt buộc** gắn chi nhánh.
 - `CHECK (vai_tro NOT IN ('CHU_CHUOI','KHACH') OR chi_nhanh_id IS NULL)` — chủ chuỗi và khách không gắn chi nhánh.
 
-Đây là ràng buộc ở tầng CSDL, không chỉ ở code: dù backend có bug cũng không tạo được QUAN_LY "không thuộc chi nhánh nào".
+Đây là ràng buộc ở tầng CSDL, không chỉ ở code: dù backend có bug cũng không tạo được QUAN_LY / PHUC_VU / PHA_CHE "không thuộc chi nhánh nào".
 
 ### 2.3. `nhom_mon` — nhóm thực đơn
 

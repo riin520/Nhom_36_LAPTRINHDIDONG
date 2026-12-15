@@ -8,7 +8,8 @@
 Quy ước chung xem [api-contract.md](api-contract.md) mục 2. Mọi endpoint dưới đây cần
 `Authorization: Bearer <token>`. Lỗi luôn có dạng `{"error":{"code","message"}}`.
 
-- **QUAN_LY** luôn bị ép về chi nhánh của mình. Gửi `chi_nhanh_id` của chi nhánh khác → `403 FORBIDDEN`.
+- **QUAN_LY**, **PHUC_VU**, **PHA_CHE** luôn bị ép về chi nhánh của mình. Gửi `chi_nhanh_id` của chi nhánh khác → `403 FORBIDDEN`.
+- **PHUC_VU** và **PHA_CHE** (nhân viên quầy) chỉ dùng được `GET /api/chi-nhanh` (chỉ thấy chi nhánh mình), danh sách/chi tiết/đổi trạng thái **Đơn hàng** (mục 7). Mọi API còn lại (báo cáo, ca làm, mã giảm giá, thực đơn, bàn, nhân viên) → `403 FORBIDDEN`.
 - **CHU_CHUOI** xem được mọi chi nhánh; với API cần một chi nhánh cụ thể thì phải gửi `chi_nhanh_id`.
 - Ngày (`tu`, `den`, `tu_ngay`, `den_ngay`) có dạng `YYYY-MM-DD`, tính theo **giờ Việt Nam**, `den` tính hết ngày.
 - Tiền là số nguyên VNĐ. Số tiền gửi lên phải là **số** JSON, không gửi chuỗi.
@@ -71,9 +72,9 @@ Lỗi: `409 MA_DA_TON_TAI`; `409 MA_DA_SU_DUNG` (đã có lượt dùng thì kh�
 
 | Method | Endpoint                          | Ghi chú                                               |
 | ------ | --------------------------------- | ----------------------------------------------------- |
-| GET    | `/?vai_tro=&chi_nhanh_id=&bi_khoa=&q=` | Chỉ QUAN_LY và CHU_CHUOI (không trả KHACH, không trả hash). |
+| GET    | `/?vai_tro=&chi_nhanh_id=&bi_khoa=&q=` | `vai_tro` là một trong CHU_CHUOI, QUAN_LY, PHUC_VU, PHA_CHE (không trả KHACH, không trả hash). Sắp xếp: CHU_CHUOI, QUAN_LY, PHUC_VU, PHA_CHE. |
 | GET    | `/:id`                            |                                                       |
-| POST   | `/`  body `{ho_ten, sdt, mat_khau, email?, vai_tro, chi_nhanh_id?}` | 201. QUAN_LY bắt buộc có chi nhánh. |
+| POST   | `/`  body `{ho_ten, sdt, mat_khau, email?, vai_tro, chi_nhanh_id?}` | 201. QUAN_LY, PHUC_VU, PHA_CHE **bắt buộc** có `chi_nhanh_id`; CHU_CHUOI không được có. |
 | PATCH  | `/:id`  body `{ho_ten?, email?, vai_tro?, chi_nhanh_id?}` |                              |
 | PATCH  | `/:id/khoa`  body `{bi_khoa}`     | Token cũ của tài khoản bị khoá bị chặn ở mọi request. |
 | POST   | `/:id/dat-lai-mat-khau`  body `{mat_khau?}` | Không gửi → server sinh `mat_khau_tam` (8 ký tự), trả đúng một lần. |
@@ -86,7 +87,7 @@ Lưu ý: đặt lại mật khẩu **không** thu hồi JWT đã cấp (hết h�
 
 | Method | Endpoint | Ghi chú |
 | ------ | -------- | ------- |
-| GET    | `/`      | QUAN_LY chỉ thấy chi nhánh mình, CHU_CHUOI thấy tất cả. `gio_mo/gio_dong` dạng `HH:MM`. |
+| GET    | `/`      | QUAN_LY, PHUC_VU, PHA_CHE chỉ thấy chi nhánh mình, CHU_CHUOI thấy tất cả. `gio_mo/gio_dong` dạng `HH:MM`. |
 | PUT    | `/:id`   | CHU_CHUOI. Body `{ten, dia_chi, quan, sdt?, gio_mo, gio_dong, dang_hoat_dong?}`. Không tạm ngưng được chi nhánh đang có ca mở (`409 CHI_NHANH_DANG_CO_CA_MO`). |
 
 Chưa có API thêm chi nhánh mới (cần cấu hình giá món cho chi nhánh đó trước).
@@ -105,4 +106,41 @@ Chưa có API thêm chi nhánh mới (cần cấu hình giá món cho chi nhánh
 
 `GET /api/don-hang` trả **object** `{don_hang:[…], tong, limit, offset}` (không phải mảng); thêm `?chi_tiet=1` để mỗi đơn kèm đủ `chi_tiet` (tuỳ chọn, topping, ghi chú món) – app Admin dùng để hiện đơn trên màn Đơn hàng, mặc định vẫn trả `mon` rút gọn;
 `GET /api/don-hang/:id` trả chi tiết; `PATCH /api/don-hang/:id/trang-thai` body `{trang_thai, ly_do_huy?}`.
+
 Trạng thái đơn: `CHO_PHA → DANG_PHA → HOAN_TAT`, hoặc `HUY` (bắt buộc `ly_do_huy`).
+
+Quyền xem và đổi trạng thái đơn theo vai trò (chi nhánh khác → `403 FORBIDDEN`; luồng vẫn là `CHO_PHA → DANG_PHA → HOAN_TAT`, `CHO_PHA|DANG_PHA → HUY`):
+
+| Vai trò   | Xem đơn                       | Được chuyển sang                          |
+| --------- | ----------------------------- | ----------------------------------------- |
+| CHU_CHUOI | mọi chi nhánh                 | `DANG_PHA`, `HOAN_TAT`, `HUY`             |
+| QUAN_LY   | chi nhánh mình                | `DANG_PHA`, `HOAN_TAT`, `HUY`             |
+| PHA_CHE   | chi nhánh mình                | `DANG_PHA`, `HOAN_TAT` (không được hủy)   |
+| PHUC_VU   | chi nhánh mình                | `HOAN_TAT`, `HUY` (không được nhận pha)   |
+
+Chuyển sang trạng thái vai trò không được phép → `403 FORBIDDEN`. `HUY` luôn cần `ly_do_huy`.
+
+### Nâng cấp CSDL đã có dữ liệu
+
+Thêm vai trò PHUC_VU, PHA_CHE cần sửa ràng buộc của bảng `nguoi_dung`. Với CSDL **mới** chạy `npm run db:reset` (xóa sạch dữ liệu, chỉ dùng trên máy local). Với CSDL **đã có dữ liệu** (ví dụ Supabase) chạy một lần, không mất dữ liệu:
+
+```
+cd backend
+node scripts/run-sql.js db/migrations/2026-12-13-them-vai-tro-phuc-vu-pha-che.sql
+```
+
+Dữ liệu mẫu mới (mật khẩu `123456`): `0900000021` Phục vụ CN1, `0900000022` Pha chế CN1, `0900000023` Phục vụ CN2, `0900000024` Pha chế CN2.
+
+## 8. Đổi mật khẩu – `POST /api/auth/doi-mat-khau` (mọi vai trò đã đăng nhập)
+
+Body `{mat_khau_cu, mat_khau_moi}` → `200 {"da_doi": true}`. Mật khẩu mới 6–72 ký tự và phải khác mật khẩu cũ.
+Lỗi: `400 VALIDATION`, `400 MAT_KHAU_CU_SAI` (cố ý trả 400 thay vì 401 để app không tự đăng xuất). Token đang dùng vẫn hợp lệ sau khi đổi.
+Dùng cho nhân viên vừa được cấp mật khẩu tạm (mục 4: đặt lại mật khẩu).
+
+## 9. Báo hết hàng – `PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang`
+
+Body `{het_hang: boolean}` → `200` bản ghi `mon_chi_nhanh` (giá giữ nguyên). Vai trò: CHU_CHUOI, QUAN_LY, PHUC_VU, PHA_CHE; ba vai trò sau chỉ được dùng cho chi nhánh của mình (khác → `403 FORBIDDEN`).
+`404 NOT_FOUND` nếu món chưa có giá ở chi nhánh đó. Khác với `PUT /api/mon/:id/chi-nhanh/:cnid` (chỉ QUAN_LY, CHU_CHUOI) vì endpoint này **không** sửa được giá.
+
+Ghi chú: `GET /api/mon?chi_nhanh_id=&nhom_mon_id=&dang_ban=&q=` đã sửa lỗi đánh số tham số SQL khi ghép `chi_nhanh_id` với các bộ lọc còn lại.
+

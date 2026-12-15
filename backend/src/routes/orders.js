@@ -13,7 +13,7 @@ router.post('/ma-client/:maClient/huy', asyncHandler(c.huyTheoMaClient));
 router.get(
   '/',
   xacThuc,
-  choPhep('QUAN_LY', 'CHU_CHUOI'),
+  choPhep('QUAN_LY', 'CHU_CHUOI', 'PHUC_VU', 'PHA_CHE'),
   asyncHandler(c.danhSach)
 );
 

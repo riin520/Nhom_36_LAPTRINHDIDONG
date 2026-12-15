@@ -19,6 +19,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import com.nhom36.cafeadmin.VaiTro;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.AdminModels.NhanVien;
 import com.nhom36.cafeadmin.api.ApiClient;
@@ -37,11 +38,20 @@ import java.util.Locale;
 
 /**
  * Quan ly nhan vien (chi CHU_CHUOI): them, sua, khoa / mo khoa, dat lai mat khau.
+ * Vai tro: Quan ly, Phuc vu, Pha che (gan 1 chi nhanh) va Chu chuoi (toan chuoi).
  * Mat khau tam do server sinh ra chi hien MOT LAN sau khi dat lai.
  */
 public class NhanVienFragment extends ScreenFragment {
 
-    private static final String[] LOC_NHAN = {"Tất cả", "Quản lý", "Chủ chuỗi", "Đã khóa"};
+    // Chi so chip: 0 tat ca, 1..4 theo vai tro (LOC_VAI_TRO[i-1]), 5 da khoa.
+    private static final String[] LOC_NHAN = {"Tất cả", "Quản lý", "Phục vụ", "Pha chế", "Chủ chuỗi", "Đã khóa"};
+    private static final String[] LOC_VAI_TRO = {VaiTro.QUAN_LY, VaiTro.PHUC_VU, VaiTro.PHA_CHE, VaiTro.CHU_CHUOI};
+    private static final int LOC_DA_KHOA = 5;
+
+    // Thu tu trong o chon vai tro o form them / sua.
+    private static final String[] CHON_VAI_TRO = {VaiTro.QUAN_LY, VaiTro.PHUC_VU, VaiTro.PHA_CHE, VaiTro.CHU_CHUOI};
+    private static final List<String> CHON_VAI_TRO_NHAN =
+            Arrays.asList("Quản lý chi nhánh", "Phục vụ", "Pha chế", "Chủ chuỗi");
 
     public static NhanVienFragment newInstance() {
         return voiChiNhanh(new NhanVienFragment(), null);
@@ -166,9 +176,8 @@ public class NhanVienFragment extends ScreenFragment {
         String k = tuKhoa.toLowerCase(Locale.ROOT);
         int dem = 0;
         for (NhanVien n : dsNv) {
-            if (loc == 1 && !"QUAN_LY".equals(n.vaiTro)) continue;
-            if (loc == 2 && !"CHU_CHUOI".equals(n.vaiTro)) continue;
-            if (loc == 3 && !n.biKhoa) continue;
+            if (loc >= 1 && loc <= LOC_VAI_TRO.length && !LOC_VAI_TRO[loc - 1].equals(n.vaiTro)) continue;
+            if (loc == LOC_DA_KHOA && !n.biKhoa) continue;
             if (!k.isEmpty()) {
                 String ten = n.hoTen == null ? "" : n.hoTen.toLowerCase(Locale.ROOT);
                 String sdt = n.sdt == null ? "" : n.sdt;
@@ -185,14 +194,26 @@ public class NhanVienFragment extends ScreenFragment {
         }
     }
 
+    private static int mauVaiTro(String vaiTro) {
+        if (VaiTro.CHU_CHUOI.equals(vaiTro)) return AdminUi.PRIMARY;
+        if (VaiTro.PHUC_VU.equals(vaiTro)) return AdminUi.OK;
+        if (VaiTro.PHA_CHE.equals(vaiTro)) return AdminUi.WARN;
+        return AdminUi.INFO;
+    }
+
+    private static int viTriVaiTro(String vaiTro) {
+        for (int i = 0; i < CHON_VAI_TRO.length; i++) if (CHON_VAI_TRO[i].equals(vaiTro)) return i;
+        return 0;
+    }
+
     private View taoThe(final Context c, final NhanVien n) {
         LinearLayout the = AdminUi.card(c);
         boolean ban = dangLam.contains(n.id);
 
         LinearLayout h = AdminUi.row(c);
         h.addView(AdminUi.text(c, n.hoTen, 17, true, AdminUi.TEXT), AdminUi.chiaDeu());
-        boolean cc = "CHU_CHUOI".equals(n.vaiTro);
-        h.addView(AdminUi.badge(c, cc ? "Chủ chuỗi" : "Quản lý", cc ? AdminUi.PRIMARY : AdminUi.INFO));
+        boolean cc = VaiTro.CHU_CHUOI.equals(n.vaiTro);
+        h.addView(AdminUi.badge(c, VaiTro.ten(n.vaiTro), mauVaiTro(n.vaiTro)));
         the.addView(h);
         the.addView(AdminUi.muted(c, n.sdt + (n.email == null || n.email.isEmpty() ? "" : "  •  " + n.email)));
         the.addView(AdminUi.muted(c, cc ? "Toàn chuỗi"
@@ -325,14 +346,15 @@ public class NhanVienFragment extends ScreenFragment {
         final EditText sdt = f.addText("Số điện thoại (dùng để đăng nhập)", "", InputType.TYPE_CLASS_PHONE, "09xxxxxxxx");
         final EditText mk = f.addText("Mật khẩu (6-72 ký tự)", "", InputType.TYPE_CLASS_TEXT, "");
         final EditText email = f.addText("Email (không bắt buộc)", "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_CLASS_TEXT, "");
-        final Spinner vt = f.addChon("Vai trò", Arrays.asList("Quản lý chi nhánh", "Chủ chuỗi"), 0);
-        final Spinner chiNhanh = f.addChon("Chi nhánh (chỉ áp dụng cho Quản lý)", tenChiNhanh(cn), 0);
+        final Spinner vt = f.addChon("Vai trò", CHON_VAI_TRO_NHAN, 0);
+        final Spinner chiNhanh = f.addChon("Chi nhánh (bắt buộc với Quản lý, Phục vụ, Pha chế)", tenChiNhanh(cn), 0);
         f.show(dlg -> {
             String hoTen = ten.getText().toString().trim();
             String so = sdt.getText().toString().trim();
             String pass = mk.getText().toString();
             String mail = email.getText().toString().trim();
-            boolean quanLy = vt.getSelectedItemPosition() == 0;
+            String vaiTroChon = CHON_VAI_TRO[vt.getSelectedItemPosition()];
+            boolean theoChiNhanh = VaiTro.thuocMotChiNhanh(vaiTroChon);
             if (hoTen.isEmpty()) {
                 ten.setError("Nhập họ tên");
                 return;
@@ -349,7 +371,7 @@ public class NhanVienFragment extends ScreenFragment {
                 email.setError("Email không hợp lệ");
                 return;
             }
-            if (quanLy && cn.isEmpty()) {
+            if (theoChiNhanh && cn.isEmpty()) {
                 dlg.hienLoi("Chưa tải được danh sách chi nhánh. Đóng form và thử lại.");
                 return;
             }
@@ -358,8 +380,8 @@ public class NhanVienFragment extends ScreenFragment {
             rq.sdt = so;
             rq.matKhau = pass;
             rq.email = mail.isEmpty() ? null : mail;
-            rq.vaiTro = quanLy ? "QUAN_LY" : "CHU_CHUOI";
-            rq.chiNhanhId = quanLy ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
+            rq.vaiTro = vaiTroChon;
+            rq.chiNhanhId = theoChiNhanh ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
             dlg.setBusy(true);
             run(ApiClient.service().nhanVienCreate(rq), new Net<NhanVien>(this) {
                 @Override protected void ok(NhanVien r) {
@@ -382,14 +404,14 @@ public class NhanVienFragment extends ScreenFragment {
         final EditText ten = f.addText("Họ tên", n.hoTen, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "");
         final EditText email = f.addText("Email (để trống = xóa email)", n.email == null ? "" : n.email,
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_CLASS_TEXT, "");
-        final Spinner vt = f.addChon("Vai trò", Arrays.asList("Quản lý chi nhánh", "Chủ chuỗi"),
-                "CHU_CHUOI".equals(n.vaiTro) ? 1 : 0);
-        final Spinner chiNhanh = f.addChon("Chi nhánh (chỉ áp dụng cho Quản lý)", tenChiNhanh(cn), viTriChiNhanh(cn, n.chiNhanhId));
+        final Spinner vt = f.addChon("Vai trò", CHON_VAI_TRO_NHAN, viTriVaiTro(n.vaiTro));
+        final Spinner chiNhanh = f.addChon("Chi nhánh (bắt buộc với Quản lý, Phục vụ, Pha chế)", tenChiNhanh(cn), viTriChiNhanh(cn, n.chiNhanhId));
         f.addGhiChu("Không đổi được vai trò/chi nhánh khi nhân viên đang có ca mở. Số điện thoại không đổi được.");
         f.show(dlg -> {
             String hoTen = ten.getText().toString().trim();
             String mail = email.getText().toString().trim();
-            boolean quanLy = vt.getSelectedItemPosition() == 0;
+            String vaiTroChon = CHON_VAI_TRO[vt.getSelectedItemPosition()];
+            boolean theoChiNhanh = VaiTro.thuocMotChiNhanh(vaiTroChon);
             if (hoTen.isEmpty()) {
                 ten.setError("Nhập họ tên");
                 return;
@@ -398,15 +420,15 @@ public class NhanVienFragment extends ScreenFragment {
                 email.setError("Email không hợp lệ");
                 return;
             }
-            if (quanLy && cn.isEmpty()) {
+            if (theoChiNhanh && cn.isEmpty()) {
                 dlg.hienLoi("Chưa tải được danh sách chi nhánh. Đóng form và thử lại.");
                 return;
             }
             AdminModels.NhanVienSuaRequest rq = new AdminModels.NhanVienSuaRequest();
             rq.hoTen = hoTen;
             rq.email = mail; // chuoi rong = xoa email
-            rq.vaiTro = quanLy ? "QUAN_LY" : "CHU_CHUOI";
-            rq.chiNhanhId = quanLy ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
+            rq.vaiTro = vaiTroChon;
+            rq.chiNhanhId = theoChiNhanh ? cn.get(chiNhanh.getSelectedItemPosition()).id : null;
             dlg.setBusy(true);
             run(ApiClient.service().nhanVienUpdate(n.id, rq), new Net<NhanVien>(this) {
                 @Override protected void ok(NhanVien r) {

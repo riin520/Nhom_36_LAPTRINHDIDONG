@@ -130,6 +130,8 @@ async function monGet(req, res) {
   if (q.chi_nhanh_id !== undefined && q.chi_nhanh_id !== '') {
     cnId = soNVID(q.chi_nhanh_id);
   }
+  // $1 luon la chi_nhanh_id (neu co) de cac dieu kien loc ben duoi danh so dung.
+  if (cnId) params.push(cnId);
   if (q.nhom_mon_id !== undefined && q.nhom_mon_id !== '') {
     params.push(soNVID(q.nhom_mon_id));
     dk.push(`m.nhom_mon_id = $${params.length}`);
@@ -151,7 +153,7 @@ async function monGet(req, res) {
     `SELECT m.*, mcn.gia_co_ban, mcn.het_hang, mcn.chi_nhanh_id
        FROM mon m
        LEFT JOIN mon_chi_nhanh mcn ON mcn.mon_id = m.id${onCn}${where}`,
-    cnId ? [cnId, ...params] : params
+    params
   );
   res.json(r.rows);
 }
@@ -221,6 +223,25 @@ async function monPut(req, res) {
     [id, data.nhom_mon_id, data.ten, data.mo_ta, data.anh_url, data.dang_ban]
   );
   res.json(final.rows[0]);
+}
+
+/**
+ * PATCH /api/mon/:id/chi-nhanh/:cnid/het-hang  body { het_hang: boolean }
+ * Bao het hang / co hang lai ma KHONG dong vao gia, nen QUAN_LY, CHU_CHUOI, PHUC_VU, PHA_CHE deu dung duoc.
+ */
+async function monPatchHetHang(req, res) {
+  const id = soNVID(req.params.id);
+  const cnId = soNVID(req.params.cnid);
+  kiemTraChiNhanh(req, cnId);
+  const hetHang = kiemTraBool(req.body?.het_hang, 'het_hang');
+  const r = await pool.query(
+    `UPDATE mon_chi_nhanh SET het_hang = $3 WHERE mon_id = $1 AND chi_nhanh_id = $2 RETURNING *`,
+    [id, cnId, hetHang]
+  );
+  if (r.rows.length === 0) {
+    throw new AppError(404, 'NOT_FOUND', 'Mon chua co gia o chi nhanh nay');
+  }
+  res.json(r.rows[0]);
 }
 
 async function monPutChiNhanh(req, res) {
@@ -440,6 +461,7 @@ module.exports = {
   monPost,
   monPut,
   monPutChiNhanh,
+  monPatchHetHang,
   monPutTuyChon,
   monPutTopping,
   monDelete,

@@ -177,6 +177,10 @@ public abstract class ScreenFragment extends Fragment {
         return "QUAN_LY".equals(TokenStore.getInstance().getVaiTro());
     }
 
+    protected final String vaiTro() {
+        return TokenStore.getInstance().getVaiTro();
+    }
+
     /** Tieu de nho ghi ten chi nhanh dang xem. */
     protected final String tenChiNhanh() {
         return BranchRepo.ten(chiNhanhId);

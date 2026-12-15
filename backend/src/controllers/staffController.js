@@ -3,12 +3,14 @@ const bcrypt = require('bcryptjs');
 const { pool, trongGiaoDich } = require('../db');
 const AppError = require('../utils/AppError');
 const { soNguyenDuong } = require('../utils/ngay');
+const { VAI_TRO_NHAN_VIEN, thuocMotChiNhanh } = require('../utils/vaiTro');
 
-// Quan ly nhan vien (CHU_CHUOI): chi lam viec voi QUAN_LY va CHU_CHUOI, khong dung KHACH.
+// Quan ly nhan vien (CHU_CHUOI): lam viec voi CHU_CHUOI, QUAN_LY, PHUC_VU, PHA_CHE; khong dung KHACH.
 
 const SDT_RE = /^0[0-9]{9,10}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const VAI_TRO_NV = ['QUAN_LY', 'CHU_CHUOI'];
+const VAI_TRO_NV = VAI_TRO_NHAN_VIEN;
+const TEN_VAI_TRO = { QUAN_LY: 'Quan ly', PHUC_VU: 'Phuc vu', PHA_CHE: 'Pha che' };
 const MAT_KHAU_TOI_THIEU = 6;
 const MAT_KHAU_TOI_DA = 72; // gioi han cua bcrypt
 
@@ -63,15 +65,15 @@ function docMatKhau(value) {
  */
 function docVaiTroVaChiNhanh(vaiTro, chiNhanhId) {
   if (!VAI_TRO_NV.includes(vaiTro)) {
-    throw new AppError(400, 'VALIDATION', 'vai_tro phai la QUAN_LY hoac CHU_CHUOI');
+    throw new AppError(400, 'VALIDATION', 'vai_tro phai la CHU_CHUOI, QUAN_LY, PHUC_VU hoac PHA_CHE');
   }
   let cn = null;
   if (chiNhanhId !== undefined && chiNhanhId !== null) {
     cn = typeof chiNhanhId === 'number' ? soNguyenDuong(chiNhanhId) : null;
     if (cn === null) throw new AppError(400, 'VALIDATION', 'chi_nhanh_id khong hop le');
   }
-  if (vaiTro === 'QUAN_LY' && cn === null) {
-    throw new AppError(400, 'VALIDATION', 'Quan ly phai thuoc mot chi nhanh');
+  if (thuocMotChiNhanh(vaiTro) && cn === null) {
+    throw new AppError(400, 'VALIDATION', `${TEN_VAI_TRO[vaiTro]} phai thuoc mot chi nhanh`);
   }
   if (vaiTro === 'CHU_CHUOI' && cn !== null) {
     throw new AppError(400, 'VALIDATION', 'Chu chuoi khong thuoc chi nhanh nao');
@@ -150,7 +152,10 @@ async function danhSach(req, res) {
   }
 
   const r = await pool.query(
-    `${CAU_CHON} WHERE ${dk.join(' AND ')} ORDER BY n.vai_tro, n.chi_nhanh_id NULLS FIRST, n.ho_ten LIMIT 500`,
+    `${CAU_CHON} WHERE ${dk.join(' AND ')}
+      ORDER BY CASE n.vai_tro WHEN 'CHU_CHUOI' THEN 0 WHEN 'QUAN_LY' THEN 1 WHEN 'PHUC_VU' THEN 2 ELSE 3 END,
+               n.chi_nhanh_id NULLS FIRST, n.ho_ten
+      LIMIT 500`,
     params
   );
   res.json(r.rows.map(dinhDang));

@@ -581,8 +581,7 @@ public class MenuFragment extends BaseFragment {
             return;
         }
         final boolean hetMoi = !Boolean.TRUE.equals(item.hetHang);
-        ApiClient.service().monUpdateChiNhanh(item.id, vm.chiNhanhId,
-                new MenuModels.MonChiNhanhRequest(item.giaCoBan, hetMoi))
+        ApiClient.service().monHetHang(item.id, vm.chiNhanhId, new com.nhom36.cafeadmin.api.AdminModels.HetHangRequest(hetMoi))
                 .enqueue(new Callback<Object>() {
                     @Override public void onResponse(@NonNull Call<Object> c, @NonNull Response<Object> r) {
                         if (!isAdded()) return;

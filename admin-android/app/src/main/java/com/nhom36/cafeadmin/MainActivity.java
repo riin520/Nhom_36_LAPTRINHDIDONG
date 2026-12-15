@@ -19,12 +19,14 @@ import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.api.HealthResponse;
 import com.nhom36.cafeadmin.ui.BanQrFragment;
 import com.nhom36.cafeadmin.ui.ChiNhanhFragment;
+import com.nhom36.cafeadmin.ui.HetHangFragment;
 import com.nhom36.cafeadmin.ui.MenuFragment;
 import com.nhom36.cafeadmin.ui.OrderFragment;
 import com.nhom36.cafeadmin.ui.ShiftFragment;
 import com.nhom36.cafeadmin.ui.TongQuanFragment;
 import com.nhom36.cafeadmin.ui.baocao.BaoCaoFragment;
 import com.nhom36.cafeadmin.ui.common.BranchRepo;
+import com.nhom36.cafeadmin.ui.common.DoiMatKhauDialog;
 import com.nhom36.cafeadmin.ui.khuyenmai.KhuyenMaiFragment;
 import com.nhom36.cafeadmin.ui.nhanvien.NhanVienFragment;
 import com.google.android.material.navigation.NavigationView;
@@ -83,10 +85,11 @@ public class MainActivity extends AppCompatActivity {
         }));
 
         if (savedInstanceState == null) {
-            moManHinh(R.id.nav_tong_quan);
+            moManHinh(manHinhDau());
             drawerLayout.openDrawer(GravityCompat.START);
         } else {
-            navHienTai = savedInstanceState.getInt(KEY_NAV, R.id.nav_tong_quan);
+            navHienTai = savedInstanceState.getInt(KEY_NAV, manHinhDau());
+            if (laNhanVienQuay() && !manHinhQuayChoPhep(navHienTai)) navHienTai = R.id.nav_orders;
             navView.setCheckedItem(navHienTai);
             capNhatTieuDe();
         }
@@ -122,7 +125,7 @@ public class MainActivity extends AppCompatActivity {
             String ten = TokenStore.getInstance().getHoTen();
             String vaiTro = TokenStore.getInstance().getVaiTro();
             if (ten.isEmpty()) ten = getString(R.string.ten_app);
-            tv.setText(ten + "\n" + ("CHU_CHUOI".equals(vaiTro) ? "Chủ chuỗi" : "Quản lý"));
+            tv.setText(ten + "\n" + VaiTro.ten(vaiTro));
         }
     }
 
@@ -130,9 +133,32 @@ public class MainActivity extends AppCompatActivity {
         return "CHU_CHUOI".equals(TokenStore.getInstance().getVaiTro());
     }
 
+    /** Phuc vu / Pha che chi thay man Don hang. */
+    private boolean laNhanVienQuay() {
+        return VaiTro.laNhanVienQuay(TokenStore.getInstance().getVaiTro());
+    }
+
+    /** Man hinh phuc vu / pha che duoc vao: Don hang va Bao het hang. */
+    private static boolean manHinhQuayChoPhep(int id) {
+        return id == R.id.nav_orders || id == R.id.nav_het_hang;
+    }
+
+    private int manHinhDau() {
+        return laNhanVienQuay() ? R.id.nav_orders : R.id.nav_tong_quan;
+    }
+
     private void setupMenu() {
         boolean isChuChuoi = laChuChuoi();
         android.view.Menu m = navView.getMenu();
+        // Bao het hang chi cho phuc vu / pha che (quan ly, chu chuoi da co man Thuc don day du).
+        m.findItem(R.id.nav_het_hang).setVisible(laNhanVienQuay());
+        if (laNhanVienQuay()) {
+            m.findItem(R.id.nav_tong_quan).setVisible(false);
+            m.findItem(R.id.nav_menu).setVisible(false);
+            m.findItem(R.id.nav_ban_qr).setVisible(false);
+            m.findItem(R.id.nav_shift).setVisible(false);
+            m.findItem(R.id.nav_report).setVisible(false);
+        }
         // Khuyen mai chi chu chuoi tao/sua; nhan vien & chon chi nhanh chi chu chuoi.
         m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi);
         m.findItem(R.id.nav_staff).setVisible(isChuChuoi);
@@ -147,6 +173,11 @@ public class MainActivity extends AppCompatActivity {
                 chonChiNhanhDialog(() -> moManHinh(navHienTai));
                 drawerLayout.closeDrawer(GravityCompat.START);
                 return true;
+            }
+            if (id == R.id.nav_doi_mat_khau) {
+                drawerLayout.closeDrawer(GravityCompat.START);
+                DoiMatKhauDialog.show(MainActivity.this);
+                return false;
             }
             if (id == R.id.nav_logout) {
                 drawerLayout.closeDrawer(GravityCompat.START);
@@ -176,10 +207,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static boolean canChiNhanh(int id) {
-        return id == R.id.nav_menu || id == R.id.nav_orders || id == R.id.nav_ban_qr || id == R.id.nav_shift;
+        return id == R.id.nav_menu || id == R.id.nav_orders || id == R.id.nav_het_hang || id == R.id.nav_ban_qr || id == R.id.nav_shift;
     }
 
-    /** Chi nhanh dang thao tac: QUAN_LY = chi nhanh cua minh, CHU_CHUOI = chi nhanh da chon (co the null). */
+    /** Chi nhanh dang thao tac: nhan vien chi nhanh (QUAN_LY, PHUC_VU, PHA_CHE) = chi nhanh cua minh, CHU_CHUOI = chi nhanh da chon (co the null). */
     private Integer chanhId() {
         if (laChuChuoi()) return TokenStore.getInstance().getSelectedChiNhanh();
         return TokenStore.getInstance().getChiNhanhId();
@@ -187,11 +218,14 @@ public class MainActivity extends AppCompatActivity {
 
     /** Mo man hinh theo muc menu; tra ve false neu id khong biet. */
     private boolean moManHinh(int id) {
+        // Phuc vu / Pha che chi duoc vao Don hang va Bao het hang (server cung chan cac API con lai).
+        if (laNhanVienQuay() && !manHinhQuayChoPhep(id)) return false;
         Integer cn = chanhId();
         Fragment f;
         if (id == R.id.nav_tong_quan) f = TongQuanFragment.newInstance(cn);
         else if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
         else if (id == R.id.nav_orders) f = OrderFragment.newInstance(cn);
+        else if (id == R.id.nav_het_hang) f = HetHangFragment.newInstance(cn);
         else if (id == R.id.nav_ban_qr) f = BanQrFragment.newInstance(cn);
         else if (id == R.id.nav_shift) f = ShiftFragment.newInstance(cn);
         else if (id == R.id.nav_report) f = BaoCaoFragment.newInstance();
@@ -210,6 +244,7 @@ public class MainActivity extends AppCompatActivity {
         if (navHienTai == R.id.nav_tong_quan) return getString(R.string.menu_tong_quan);
         if (navHienTai == R.id.nav_menu) return getString(R.string.menu_thuc_don);
         if (navHienTai == R.id.nav_orders) return getString(R.string.menu_orders);
+        if (navHienTai == R.id.nav_het_hang) return getString(R.string.menu_het_hang);
         if (navHienTai == R.id.nav_ban_qr) return getString(R.string.menu_ban_qr);
         if (navHienTai == R.id.nav_shift) return getString(R.string.menu_ca_lam);
         if (navHienTai == R.id.nav_report) return getString(R.string.menu_bao_cao);

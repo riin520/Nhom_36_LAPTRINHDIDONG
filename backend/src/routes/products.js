@@ -18,6 +18,8 @@ router.get('/mon', xacThuc, asyncHandler(c.monGet));
 router.post('/mon', xacThuc, choPhep(...A), asyncHandler(c.monPost));
 router.put('/mon/:id', xacThuc, choPhep(...A), asyncHandler(c.monPut));
 router.put('/mon/:id/chi-nhanh/:cnid', xacThuc, choPhep(...A), asyncHandler(c.monPutChiNhanh));
+// Bao het hang: nhan vien quay (phuc vu, pha che) cung duoc, chi trong chi nhanh cua minh.
+router.patch('/mon/:id/chi-nhanh/:cnid/het-hang', xacThuc, choPhep(...A, 'PHUC_VU', 'PHA_CHE'), asyncHandler(c.monPatchHetHang));
 router.put('/mon/:id/tuy-chon', xacThuc, choPhep(...A), asyncHandler(c.monPutTuyChon));
 router.put('/mon/:id/topping', xacThuc, choPhep(...A), asyncHandler(c.monPutTopping));
 router.delete('/mon/:id', xacThuc, choPhep(...C), asyncHandler(c.monDelete));

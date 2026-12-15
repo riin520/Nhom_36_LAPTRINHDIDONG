@@ -28,9 +28,13 @@ INSERT INTO nguoi_dung (id, ho_ten, sdt, email, mat_khau_hash, vai_tro, chi_nhan
   (3, 'Phạm Quang Huy',   '0900000012', 'ql2@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'QUAN_LY',   2),
   (4, 'Huỳnh Dương Huy',  '0900000013', 'ql3@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'QUAN_LY',   3),
   (5, 'Khách Hàng Một',   '0900000101', 'khach1@nhom36.vn',   crypt('123456', gen_salt('bf', 10)), 'KHACH',     NULL),
-  (6, 'Khách Hàng Hai',   '0900000102', 'khach2@nhom36.vn',   crypt('123456', gen_salt('bf', 10)), 'KHACH',     NULL);
+  (6, 'Khách Hàng Hai',   '0900000102', 'khach2@nhom36.vn',   crypt('123456', gen_salt('bf', 10)), 'KHACH',     NULL),
+  (7, 'Lê Thu Phục Vụ',   '0900000021', 'pv1@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'PHUC_VU',   1),
+  (8, 'Trần Minh Pha Chế','0900000022', 'pc1@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'PHA_CHE',   1),
+  (9, 'Võ Anh Phục Vụ',   '0900000023', 'pv2@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'PHUC_VU',   2),
+  (10,'Đỗ Lan Pha Chế',   '0900000024', 'pc2@nhom36.vn',      crypt('123456', gen_salt('bf', 10)), 'PHA_CHE',   2);
 
-SELECT setval(pg_get_serial_sequence('nguoi_dung', 'id'), 6);
+SELECT setval(pg_get_serial_sequence('nguoi_dung', 'id'), 10);
 
 
 -- ============================================================================

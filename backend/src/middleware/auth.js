@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const AppError = require('../utils/AppError');
 const { truyVan } = require('../db');
+const { VAI_TRO_THEO_CHI_NHANH, thuocMotChiNhanh } = require('../utils/vaiTro');
 
 const HAN_TOKEN_MAC_DINH = '12h';
 
@@ -102,7 +103,7 @@ function choPhep(...vaiTro) {
 }
 
 /**
- * AGENTS.md muc 3.4: QUAN_LY chi duoc dung du lieu chi nhanh cua minh.
+ * AGENTS.md muc 3.4: QUAN_LY (va PHUC_VU, PHA_CHE) chi duoc dung du lieu chi nhanh cua minh.
  * CHU_CHUOI di qua moi chi nhanh. Nem 403 neu sai.
  */
 function kiemTraChiNhanh(req, chiNhanhId) {
@@ -110,9 +111,9 @@ function kiemTraChiNhanh(req, chiNhanhId) {
   if (!nguoiDung) {
     throw new AppError(401, 'UNAUTHORIZED', 'Thieu token');
   }
-  if (nguoiDung.vai_tro === 'QUAN_LY') {
+  if (thuocMotChiNhanh(nguoiDung.vai_tro)) {
     if (chiNhanhId === null || chiNhanhId === undefined) {
-      throw new AppError(403, 'FORBIDDEN', 'Quan ly phai thao tac tren chi nhanh cua minh');
+      throw new AppError(403, 'FORBIDDEN', 'Phai thao tac tren chi nhanh cua minh');
     }
     if (Number(nguoiDung.chi_nhanh_id) !== Number(chiNhanhId)) {
       throw new AppError(403, 'FORBIDDEN', 'Khong duoc truy cap chi nhanh khac');
@@ -127,4 +128,6 @@ module.exports = {
   choPhep,
   kiemTraChiNhanh,
   kyToken,
+  VAI_TRO_THEO_CHI_NHANH,
+  thuocMotChiNhanh,
 };

@@ -1,4 +1,5 @@
 const AppError = require('../utils/AppError');
+const { thuocMotChiNhanh } = require('../utils/vaiTro');
 
 const TRANG_THAI_HOP_LE = ['CHO_PHA', 'DANG_PHA', 'HOAN_TAT', 'HUY'];
 const DA_KET_THUC = ['HOAN_TAT', 'HUY'];
@@ -7,6 +8,14 @@ const DA_KET_THUC = ['HOAN_TAT', 'HUY'];
 const CHUYEN_HOP_LE = {
   CHO_PHA: ['DANG_PHA', 'HUY'],
   DANG_PHA: ['HOAN_TAT', 'HUY'],
+};
+
+// Trang thai dich ma moi vai tro nhan vien duoc phep chuyen sang.
+// QUAN_LY / CHU_CHUOI: moi buoc hop le. PHA_CHE: nhan pha va pha xong.
+// PHUC_VU: giao mon cho khach (HOAN_TAT) hoac huy don khi khach doi y.
+const TRANG_THAI_DICH_THEO_VAI_TRO = {
+  PHA_CHE: ['DANG_PHA', 'HOAN_TAT'],
+  PHUC_VU: ['HOAN_TAT', 'HUY'],
 };
 
 function diemTuDon(don) {
@@ -28,7 +37,8 @@ function lapKeHoachChuyenTrangThai(don, nguoiDung, trangThaiMoi, lyDoHuy) {
   }
 
   const vaiTro = nguoiDung.vai_tro;
-  const laNhanVien = vaiTro === 'QUAN_LY' || vaiTro === 'CHU_CHUOI';
+  const laNhanVien =
+    vaiTro === 'CHU_CHUOI' || thuocMotChiNhanh(vaiTro); // QUAN_LY, PHUC_VU, PHA_CHE
 
   if (vaiTro === 'KHACH') {
     if (
@@ -47,13 +57,17 @@ function lapKeHoachChuyenTrangThai(don, nguoiDung, trangThaiMoi, lyDoHuy) {
     }
   } else if (laNhanVien) {
     if (
-      vaiTro === 'QUAN_LY' &&
+      thuocMotChiNhanh(vaiTro) &&
       Number(nguoiDung.chi_nhanh_id) !== Number(don.chi_nhanh_id)
     ) {
       throw new AppError(403, 'FORBIDDEN', 'Khong duoc thao tac chi nhanh khac');
     }
     if (DA_KET_THUC.includes(don.trang_thai)) {
       throw new AppError(409, 'DON_DA_KET_THUC', 'Don hang da ket thuc');
+    }
+    const duocDich = TRANG_THAI_DICH_THEO_VAI_TRO[vaiTro];
+    if (duocDich && !duocDich.includes(trangThaiMoi)) {
+      throw new AppError(403, 'FORBIDDEN', 'Vai tro cua ban khong duoc chuyen don sang trang thai nay');
     }
     if (!(CHUYEN_HOP_LE[don.trang_thai] || []).includes(trangThaiMoi)) {
       throw new AppError(400, 'TRANSITION_KHONG_HOP_LE', 'Chuyen trang thai khong hop le');
@@ -80,4 +94,4 @@ function lapKeHoachChuyenTrangThai(don, nguoiDung, trangThaiMoi, lyDoHuy) {
   };
 }
 
-module.exports = { lapKeHoachChuyenTrangThai, diemTuDon };
+module.exports = { lapKeHoachChuyenTrangThai, diemTuDon, TRANG_THAI_DICH_THEO_VAI_TRO };

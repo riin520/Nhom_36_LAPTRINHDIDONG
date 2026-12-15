@@ -87,4 +87,32 @@ async function toi(req, res) {
   });
 }
 
-module.exports = { dangKy, dangNhap, toi };
+/**
+ * POST /api/auth/doi-mat-khau  body { mat_khau_cu, mat_khau_moi }
+ * Moi vai tro dang nhap deu tu doi duoc mat khau cua chinh minh (vi du sau khi duoc cap mat khau tam).
+ * Sai mat khau cu tra 400 (khong phai 401) de app khong tu dang xuat nguoi dung.
+ */
+async function doiMatKhau(req, res) {
+  const { mat_khau_cu, mat_khau_moi } = req.body || {};
+  if (typeof mat_khau_cu !== 'string' || mat_khau_cu === '') {
+    throw new AppError(400, 'VALIDATION', 'Phai nhap mat khau hien tai');
+  }
+  if (typeof mat_khau_moi !== 'string' || mat_khau_moi.length < 6 || mat_khau_moi.length > 72) {
+    throw new AppError(400, 'VALIDATION', 'Mat khau moi phai tu 6 den 72 ky tu');
+  }
+  if (mat_khau_moi === mat_khau_cu) {
+    throw new AppError(400, 'VALIDATION', 'Mat khau moi phai khac mat khau hien tai');
+  }
+
+  const r = await truyVan('SELECT mat_khau_hash FROM nguoi_dung WHERE id = $1', [req.nguoiDung.id]);
+  const hash = r.rows[0] && r.rows[0].mat_khau_hash;
+  if (!hash || !(await bcrypt.compare(mat_khau_cu, hash))) {
+    throw new AppError(400, 'MAT_KHAU_CU_SAI', 'Mat khau hien tai khong dung');
+  }
+
+  const moi = await bcrypt.hash(mat_khau_moi, 10);
+  await truyVan('UPDATE nguoi_dung SET mat_khau_hash = $1 WHERE id = $2', [moi, req.nguoiDung.id]);
+  res.json({ da_doi: true });
+}
+
+module.exports = { dangKy, dangNhap, toi, doiMatKhau };

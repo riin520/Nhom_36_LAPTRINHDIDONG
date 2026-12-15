@@ -75,6 +75,8 @@ Vai trò người dùng:
 
 - CHU_CHUOI
 - QUAN_LY
+- PHUC_VU
+- PHA_CHE
 - KHACH
 
 ### 3.3. Lấy thực đơn

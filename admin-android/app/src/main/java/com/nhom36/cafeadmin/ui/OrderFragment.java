@@ -21,6 +21,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.nhom36.cafeadmin.Log;
+import com.nhom36.cafeadmin.VaiTro;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
@@ -400,7 +401,9 @@ public class OrderFragment extends ScreenFragment {
         if (loc == 0) {
             tvTongKet.setText(cho + " chờ pha  •  " + dang + " đang pha");
         } else if (loc == 1) {
-            tvTongKet.setText(dsDon.size() + "/" + tong + " đơn hoàn tất  •  " + Fmt.tien(doanhThu));
+            // Doanh thu chi hien cho chu chuoi / quan ly; phuc vu, pha che chi thay so don.
+            tvTongKet.setText(dsDon.size() + "/" + tong + " đơn hoàn tất"
+                    + (VaiTro.duocXemDoanhThu(vaiTro()) ? "  •  " + Fmt.tien(doanhThu) : ""));
         } else {
             tvTongKet.setText(dsDon.size() + "/" + tong + " đơn");
         }
@@ -543,25 +546,31 @@ public class OrderFragment extends ScreenFragment {
             LinearLayout h4 = AdminUi.row(c);
             h4.setPadding(0, AdminUi.dp(c, 10), 0, 0);
             h4.setGravity(android.view.Gravity.END);
-            Button huy = AdminUi.button(c, "Hủy đơn", AdminUi.NUT_VIEN);
-            huy.setEnabled(!ban);
-            huy.setOnClickListener(v -> hoiLyDoHuy(d));
-            h4.addView(huy);
-            boolean choPha = "CHO_PHA".equals(d.trangThai);
-            Button chinh = AdminUi.button(c, choPha ? "Bắt đầu pha" : "Hoàn tất", AdminUi.NUT_CHINH);
-            chinh.setEnabled(!ban);
-            chinh.setOnClickListener(v -> {
-                if (choPha) {
-                    doiTrangThai(d, "DANG_PHA", null);
-                } else {
-                    AdminUi.confirm(c, "Hoàn tất đơn " + d.maDon + "?",
-                            "Đã thu " + Fmt.tien(d.thanhTien) + " (" + tenThanhToan(d.phuongThucTt)
-                                    + "). Đơn hoàn tất sẽ được tính vào doanh thu.",
-                            "Hoàn tất", false, () -> doiTrangThai(d, "HOAN_TAT", null));
-                }
-            });
-            h4.addView(chinh, AdminUi.lechTrai(c, 8));
-            the.addView(h4);
+            final String vt = vaiTro();
+            if (VaiTro.duocChuyenTrangThai(vt, "HUY")) {
+                Button huy = AdminUi.button(c, "Hủy đơn", AdminUi.NUT_VIEN);
+                huy.setEnabled(!ban);
+                huy.setOnClickListener(v -> hoiLyDoHuy(d));
+                h4.addView(huy);
+            }
+            final boolean choPha = "CHO_PHA".equals(d.trangThai);
+            // Pha che nhan va pha xong; Phuc vu giao mon (sau khi pha) hoac huy: chi hien nut vai tro duoc lam.
+            if (VaiTro.duocChuyenTrangThai(vt, choPha ? "DANG_PHA" : "HOAN_TAT")) {
+                Button chinh = AdminUi.button(c, choPha ? "Bắt đầu pha" : "Hoàn tất", AdminUi.NUT_CHINH);
+                chinh.setEnabled(!ban);
+                chinh.setOnClickListener(v -> {
+                    if (choPha) {
+                        doiTrangThai(d, "DANG_PHA", null);
+                    } else {
+                        AdminUi.confirm(c, "Hoàn tất đơn " + d.maDon + "?",
+                                "Đã thu " + Fmt.tien(d.thanhTien) + " (" + tenThanhToan(d.phuongThucTt)
+                                        + "). Đơn hoàn tất sẽ được tính vào doanh thu.",
+                                "Hoàn tất", false, () -> doiTrangThai(d, "HOAN_TAT", null));
+                    }
+                });
+                h4.addView(chinh, AdminUi.lechTrai(c, 8));
+            }
+            if (h4.getChildCount() > 0) the.addView(h4);
         }
         the.setOnClickListener(v -> hienChiTiet(d));
         return the;

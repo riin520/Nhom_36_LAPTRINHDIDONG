@@ -1,6 +1,7 @@
 const { pool } = require('../db');
 const AppError = require('../utils/AppError');
 const { soNguyenDuong } = require('../utils/ngay');
+const { thuocMotChiNhanh } = require('../utils/vaiTro');
 
 const GIO_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SDT_RE = /^0[0-9]{9,10}$/;
@@ -59,11 +60,11 @@ function chuanHoaChiNhanh(body) {
 }
 
 /**
- * GET /api/chi-nhanh   (QUAN_LY chi thay chi nhanh cua minh)
+ * GET /api/chi-nhanh   (QUAN_LY / PHUC_VU / PHA_CHE chi thay chi nhanh cua minh)
  */
 async function danhSach(req, res) {
   const nd = req.nguoiDung;
-  if (nd.vai_tro === 'QUAN_LY') {
+  if (thuocMotChiNhanh(nd.vai_tro)) {
     const r = await pool.query(`${CAU_CHON} WHERE id = $1`, [Number(nd.chi_nhanh_id)]);
     return res.json(r.rows);
   }

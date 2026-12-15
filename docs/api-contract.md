@@ -38,6 +38,8 @@ Base URL không bao gồm tiền tố `/api`.
 | -------------- | -------------------------------- |
 | CHU_CHUOI      | Quản trị toàn chuỗi              |
 | QUAN_LY        | Quản lý chi nhánh được phân công |
+| PHUC_VU        | Nhân viên phục vụ của một chi nhánh: xem đơn, giao món, hủy đơn |
+| PHA_CHE        | Nhân viên pha chế của một chi nhánh: xem đơn, nhận pha, pha xong |
 | KHACH          | Chức năng dành cho khách hàng    |
 | Khách vãng lai | Sử dụng các API công khai        |
 

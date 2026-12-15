@@ -10,6 +10,8 @@ const NGUOI_DUNG = {
   1: { id: 1, ho_ten: 'Chu Chuoi', sdt: '0900000001', email: null, vai_tro: 'CHU_CHUOI', chi_nhanh_id: null, diem_tich_luy: 0, bi_khoa: false },
   2: { id: 2, ho_ten: 'Quan Ly 1', sdt: '0900000011', email: null, vai_tro: 'QUAN_LY', chi_nhanh_id: 1, diem_tich_luy: 0, bi_khoa: false },
   5: { id: 5, ho_ten: 'Khach', sdt: '0900000101', email: null, vai_tro: 'KHACH', chi_nhanh_id: null, diem_tich_luy: 0, bi_khoa: false },
+  7: { id: 7, ho_ten: 'Phuc Vu 1', sdt: '0900000021', email: null, vai_tro: 'PHUC_VU', chi_nhanh_id: 1, diem_tich_luy: 0, bi_khoa: false },
+  8: { id: 8, ho_ten: 'Pha Che 1', sdt: '0900000022', email: null, vai_tro: 'PHA_CHE', chi_nhanh_id: 1, diem_tich_luy: 0, bi_khoa: false },
 };
 const truyVanGia = async (text, params) => {
   if (/FROM nguoi_dung/.test(text) && /WHERE id = \$1/.test(text) && !/vai_tro = ANY/.test(text)) {
@@ -64,6 +66,8 @@ async function goi(method, path, nguoiDungId, body) {
 const CHU = 1;
 const QL = 2;
 const KHACH = 5;
+const PV = 7;
+const PC = 8;
 
 // ---------------------------------------------------------------------------
 // utils/ngay
@@ -224,6 +228,15 @@ test('docVaiTroVaChiNhanh: khop CHECK cua bang nguoi_dung', () => {
   assert.throws(() => staff.docVaiTroVaChiNhanh('QUAN_LY', '3'), { code: 'VALIDATION' });
 });
 
+test('docVaiTroVaChiNhanh: PHUC_VU va PHA_CHE bat buoc thuoc chi nhanh', () => {
+  assert.deepEqual(staff.docVaiTroVaChiNhanh('PHUC_VU', 1), { vaiTro: 'PHUC_VU', chiNhanhId: 1 });
+  assert.deepEqual(staff.docVaiTroVaChiNhanh('PHA_CHE', 3), { vaiTro: 'PHA_CHE', chiNhanhId: 3 });
+  assert.throws(() => staff.docVaiTroVaChiNhanh('PHUC_VU', null), { code: 'VALIDATION', message: /Phuc vu phai thuoc/ });
+  assert.throws(() => staff.docVaiTroVaChiNhanh('PHA_CHE', undefined), { code: 'VALIDATION', message: /Pha che phai thuoc/ });
+  assert.throws(() => staff.docVaiTroVaChiNhanh('PHA_CHE', '1'), { code: 'VALIDATION' });
+  assert.throws(() => staff.docVaiTroVaChiNhanh('NHAN_VIEN', 1), { code: 'VALIDATION' });
+});
+
 test('docMatKhau: 6 den 72 byte; taoMatKhauTam: 8 ky tu va khac nhau moi lan', () => {
   assert.equal(staff.docMatKhau('abcdef'), 'abcdef');
   assert.throws(() => staff.docMatKhau('abc'), { code: 'VALIDATION' });
@@ -284,6 +297,74 @@ test('API admin: QUAN_LY khong duoc quan ly nhan vien, chi nhanh, ma giam gia (c
   }
 });
 
+test('API admin: PHUC_VU va PHA_CHE khong vao duoc nhan vien, bao cao, ca, voucher, thuc don, ban', async () => {
+  for (const u of [PV, PC]) {
+    for (const [m, p] of [
+      ['GET', '/api/nguoi-dung'], ['POST', '/api/nguoi-dung'], ['PATCH', '/api/nguoi-dung/3/khoa'],
+      ['PUT', '/api/chi-nhanh/1'],
+      ['GET', '/api/bao-cao/tong-quan'], ['GET', '/api/bao-cao/doanh-thu?tu=2026-12-01&den=2026-12-02'],
+      ['GET', '/api/ca-lam/hien-tai'], ['GET', '/api/ca-lam'], ['POST', '/api/ca-lam/mo'], ['PATCH', '/api/ca-lam/1/chot'],
+      ['GET', '/api/ma-giam-gia'], ['POST', '/api/ma-giam-gia'],
+      ['POST', '/api/mon'], ['PUT', '/api/mon/1'], ['PUT', '/api/mon/1/chi-nhanh/1'],
+      ['GET', '/api/chi-nhanh/1/ban'], ['POST', '/api/chi-nhanh/1/ban'], ['DELETE', '/api/ban/1'],
+    ]) {
+      const r = await goi(m, p, u, {});
+      assert.equal(r.status, 403, `vai tro ${NGUOI_DUNG[u].vai_tro}: ${m} ${p} -> ${r.status}`);
+      assert.equal(r.body.error.code, 'FORBIDDEN');
+    }
+  }
+});
+
+test('API admin: PHUC_VU/PHA_CHE qua duoc tang route doi trang thai (id sai -> 400, khong phai 403)', async () => {
+  // Phan quyen theo don va chi nhanh nam trong orderState (da co test rieng); o day chi kiem tra route.
+  // Du lieu sai bi chan 400 truoc khi cham DB.
+  for (const u of [PV, PC]) {
+    const r = await goi('PATCH', '/api/don-hang/abc/trang-thai', u, { trang_thai: 'DANG_PHA' });
+    assert.equal(r.status, 400, `${NGUOI_DUNG[u].vai_tro}`);
+  }
+});
+
+test('API doi mat khau: can dang nhap, du lieu sai bi chan 400 truoc khi cham DB', async () => {
+  const khongToken = await goi('POST', '/api/auth/doi-mat-khau', null, { mat_khau_cu: '123456', mat_khau_moi: 'abcdef' });
+  assert.equal(khongToken.status, 401);
+  for (const u of [CHU, QL, PV, PC, KHACH]) {
+    for (const body of [
+      {},
+      { mat_khau_cu: '', mat_khau_moi: 'abcdef' },
+      { mat_khau_cu: '123456' },
+      { mat_khau_cu: '123456', mat_khau_moi: '12345' },
+      { mat_khau_cu: '123456', mat_khau_moi: 'a'.repeat(73) },
+      { mat_khau_cu: '123456', mat_khau_moi: 123456 },
+      { mat_khau_cu: '123456', mat_khau_moi: '123456' },
+    ]) {
+      const r = await goi('POST', '/api/auth/doi-mat-khau', u, body);
+      assert.equal(r.status, 400, JSON.stringify(body));
+      assert.equal(r.body.error.code, 'VALIDATION');
+    }
+  }
+});
+
+test('API bao het hang: 4 vai tro nhan vien qua phan quyen, khach bi chan, chi nhanh khac bi chan', async () => {
+  const dich = '/api/mon/1/chi-nhanh/1/het-hang';
+  assert.equal((await goi('PATCH', dich, null, { het_hang: true })).status, 401);
+  assert.equal((await goi('PATCH', dich, KHACH, { het_hang: true })).status, 403);
+  // Dung chi nhanh cua minh nhung body sai -> 400 (da qua phan quyen, chua cham DB)
+  for (const u of [QL, PV, PC, CHU]) {
+    const r = await goi('PATCH', dich, u, { het_hang: 'co' });
+    assert.equal(r.status, 400, `vai tro ${NGUOI_DUNG[u].vai_tro}`);
+  }
+  // Chi nhanh khac chi nhanh cua minh -> 403
+  for (const u of [QL, PV, PC]) {
+    const r = await goi('PATCH', '/api/mon/1/chi-nhanh/2/het-hang', u, { het_hang: true });
+    assert.equal(r.status, 403, `vai tro ${NGUOI_DUNG[u].vai_tro}`);
+  }
+});
+
+test('API admin: khach khong vao duoc danh sach don hang cua nhan vien', async () => {
+  const r = await goi('GET', '/api/don-hang', KHACH);
+  assert.equal(r.status, 403);
+});
+
 test('API admin: CHU_CHUOI khong duoc mo/chot ca (chi quan ly)', async () => {
   assert.equal((await goi('POST', '/api/ca-lam/mo', CHU, { tien_dau_ca: 1 })).status, 403);
   assert.equal((await goi('PATCH', '/api/ca-lam/1/chot', CHU, {})).status, 403);
@@ -299,6 +380,12 @@ test('API admin: du lieu sai bi chan 400 truoc khi cham DB', async () => {
     ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '123', mat_khau: '123456', vai_tro: 'QUAN_LY', chi_nhanh_id: 1 }],
     ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123', vai_tro: 'QUAN_LY', chi_nhanh_id: 1 }],
     ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123456', vai_tro: 'QUAN_LY' }],
+    ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123456', vai_tro: 'PHUC_VU' }],
+    ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123456', vai_tro: 'PHA_CHE' }],
+    ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123456', vai_tro: 'PHA_CHE', chi_nhanh_id: '1' }],
+    ['POST', '/api/nguoi-dung', CHU, { ho_ten: 'A', sdt: '0900000099', mat_khau: '123456', vai_tro: 'THU_NGAN', chi_nhanh_id: 1 }],
+    ['GET', '/api/nguoi-dung?vai_tro=KHACH', CHU],
+    ['GET', '/api/nguoi-dung?vai_tro=THU_NGAN', CHU],
     ['PATCH', '/api/nguoi-dung/3/khoa', CHU, { bi_khoa: 'yes' }],
     ['PUT', '/api/chi-nhanh/1', CHU, { ten: 'X' }],
     ['POST', '/api/ca-lam/mo', QL, {}],

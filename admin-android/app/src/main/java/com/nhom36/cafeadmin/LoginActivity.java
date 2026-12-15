@@ -111,7 +111,7 @@ public class LoginActivity extends AppCompatActivity {
                         DangNhapResponse body = response.body();
                         TokenStore.getInstance().saveToken(body.token, body.vai_tro, body.chi_nhanh_id, body.ho_ten);
                         Log.d("LoginActivity", "dang-nhap thành công: role=" + body.vai_tro);
-                        if (!"QUAN_LY".equals(body.vai_tro) && !"CHU_CHUOI".equals(body.vai_tro)) {
+                        if (!VaiTro.laNhanVienApp(body.vai_tro)) {
                             String msg = getString(R.string.loi_truy_cap_admin);
                             // Tài khoản khách không được giữ token trong app quản trị.
                             TokenStore.getInstance().clear();

@@ -83,6 +83,7 @@ public final class ApiErrors {
         switch (code) {
             case "UNAUTHORIZED": return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
             case "TAI_KHOAN_BI_KHOA": return "Tài khoản đã bị khóa.";
+            case "MAT_KHAU_CU_SAI": return "Mật khẩu hiện tại không đúng.";
             case "FORBIDDEN": return "Bạn không có quyền thực hiện thao tác này.";
             case "NOT_FOUND": return "Không tìm thấy dữ liệu (có thể đã bị xóa).";
             case "VALIDATION":

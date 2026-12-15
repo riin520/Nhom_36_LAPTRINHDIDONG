@@ -239,6 +239,24 @@ public final class AdminModels {
         @SerializedName("chi_nhanh_id") public Integer chiNhanhId;
     }
 
+    public static class DoiMatKhauRequest {
+        @SerializedName("mat_khau_cu") public String matKhauCu;
+        @SerializedName("mat_khau_moi") public String matKhauMoi;
+
+        public DoiMatKhauRequest(String matKhauCu, String matKhauMoi) {
+            this.matKhauCu = matKhauCu;
+            this.matKhauMoi = matKhauMoi;
+        }
+    }
+
+    public static class HetHangRequest {
+        @SerializedName("het_hang") public boolean hetHang;
+
+        public HetHangRequest(boolean hetHang) {
+            this.hetHang = hetHang;
+        }
+    }
+
     public static class KhoaRequest {
         @SerializedName("bi_khoa") public boolean biKhoa;
 

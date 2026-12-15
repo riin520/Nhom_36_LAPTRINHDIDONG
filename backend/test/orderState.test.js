@@ -155,3 +155,45 @@ test('vai tro la: 403 FORBIDDEN', () => {
     lapKeHoachChuyenTrangThai(donGoc(), { id: 9, vai_tro: 'LA' }, 'DANG_PHA')
   );
 });
+
+const pv1 = { id: 7, vai_tro: 'PHUC_VU', chi_nhanh_id: 1 };
+const pc1 = { id: 8, vai_tro: 'PHA_CHE', chi_nhanh_id: 1 };
+const pc2 = { id: 10, vai_tro: 'PHA_CHE', chi_nhanh_id: 2 };
+
+test('PHA_CHE cung chi nhanh: nhan pha (DANG_PHA) va pha xong (HOAN_TAT)', () => {
+  assert.equal(lapKeHoachChuyenTrangThai(donGoc(), pc1, 'DANG_PHA').trangThaiMoi, 'DANG_PHA');
+  const kq = lapKeHoachChuyenTrangThai(donGoc({ trang_thai: 'DANG_PHA' }), pc1, 'HOAN_TAT');
+  assert.equal(kq.trangThaiMoi, 'HOAN_TAT');
+  assert.equal(kq.diem, 4);
+});
+
+test('PHA_CHE khong duoc huy don (403)', () => {
+  batLoi(403, 'FORBIDDEN', () => lapKeHoachChuyenTrangThai(donGoc(), pc1, 'HUY', 'het nguyen lieu'));
+});
+
+test('PHA_CHE chi nhanh khac -> 403', () => {
+  batLoi(403, 'FORBIDDEN', () => lapKeHoachChuyenTrangThai(donGoc(), pc2, 'DANG_PHA'));
+});
+
+test('PHUC_VU: giao mon (DANG_PHA -> HOAN_TAT) va huy co ly do', () => {
+  assert.equal(
+    lapKeHoachChuyenTrangThai(donGoc({ trang_thai: 'DANG_PHA' }), pv1, 'HOAN_TAT').trangThaiMoi,
+    'HOAN_TAT'
+  );
+  const huy = lapKeHoachChuyenTrangThai(donGoc(), pv1, 'HUY', 'khach doi y');
+  assert.equal(huy.trangThaiMoi, 'HUY');
+  assert.equal(huy.lyDoHuy, 'khach doi y');
+});
+
+test('PHUC_VU khong duoc nhan pha (CHO_PHA -> DANG_PHA) -> 403', () => {
+  batLoi(403, 'FORBIDDEN', () => lapKeHoachChuyenTrangThai(donGoc(), pv1, 'DANG_PHA'));
+});
+
+test('PHUC_VU huy ma thieu ly do -> 400; don da ket thuc -> 409', () => {
+  batLoi(400, 'VALIDATION', () => lapKeHoachChuyenTrangThai(donGoc(), pv1, 'HUY', ''));
+  batLoi(409, 'DON_DA_KET_THUC', () => lapKeHoachChuyenTrangThai(donGoc({ trang_thai: 'HOAN_TAT' }), pv1, 'HUY', 'x'));
+});
+
+test('PHA_CHE: nhay coc CHO_PHA -> HOAN_TAT bi tu choi (400)', () => {
+  batLoi(400, 'TRANSITION_KHONG_HOP_LE', () => lapKeHoachChuyenTrangThai(donGoc(), pc1, 'HOAN_TAT'));
+});
