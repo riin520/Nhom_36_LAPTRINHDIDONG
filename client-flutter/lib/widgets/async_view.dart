@@ -15,9 +15,9 @@ class AsyncView extends StatelessWidget {
     Widget? builderError,
     Widget? builderData,
     super.key,
-  })  : _builderLoading = builderLoading,
-        _builderError = builderError,
-        _builderData = builderData;
+  }) : _builderLoading = builderLoading,
+       _builderError = builderError,
+       _builderData = builderData;
 
   /// Goi voi trang thai da dinh nghia.
   const AsyncView({
@@ -26,10 +26,10 @@ class AsyncView extends StatelessWidget {
     Widget? builderError,
     Widget? builderData,
     super.key,
-  })  : _trangThai = trangThai,
-        _builderLoading = builderLoading,
-        _builderError = builderError,
-        _builderData = builderData;
+  }) : _trangThai = trangThai,
+       _builderLoading = builderLoading,
+       _builderError = builderError,
+       _builderData = builderData;
 
   @override
   Widget build(BuildContext context) {
@@ -37,30 +37,13 @@ class AsyncView extends StatelessWidget {
       case TrangThai.loading:
         return _builderLoading ?? const CircularProgressIndicator();
       case TrangThai.data:
-        final dynamic data = _layDuLieu();
-        if (data == null) {
-          return _builderLoading ?? const Text('Khong co du lieu');
+        if (_builderData == null) {
+          return const Text('Khong co du lieu');
         }
-        // _builderData la mot Widget duoc tao boi builder, goi dinh dang:
-        // - Neu builderData la Widget => hien thi directly
-        // - Neu builderData la no null => yeu cau phan phu cap
-        if (_builderData is Widget) {
-          return _builderData as Widget;
-        }
-        // Neu builderData la Function, goi no
-        if (_builderData is Function) {
-          final result = _builderData as Function?;
-          return result!(data);
-        }
-        return const Text('Khong co builder data');
+        return _builderData;
       case TrangThai.error:
         return _builderError ?? const Text('Loi xu li du lieu');
     }
-  }
-
-  dynamic _layDuLieu() {
-    // Pha phu: chi dinh o day de demo, thuc te se tu context hoac state quan ly
-    return null;
   }
 }
 
