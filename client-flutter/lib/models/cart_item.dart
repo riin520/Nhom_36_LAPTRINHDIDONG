@@ -1,3 +1,4 @@
+import 'package:uuid/uuid.dart';
 
 /// Model lưu một món ăn trong giỏ hàng.
 ///
@@ -14,6 +15,7 @@
 /// - phu_thu: Tổng phụ thu trên một đơn vị món.
 /// - thanh_tien: (gia + phu_thu) * so_luong.
 class CartItem {
+  final String id;
   final int mon_id;
   final String ten;
   final int? mon_chi_nhanh_id;
@@ -32,6 +34,7 @@ class CartItem {
   final int thanh_tien;
 
   CartItem({
+    String? id,
     required this.mon_id,
     required this.ten,
     required this.mon_chi_nhanh_id,
@@ -44,7 +47,7 @@ class CartItem {
     required this.gia,
     this.phu_thu = 0,
     required this.thanh_tien,
-  });
+  }) : id = id ?? const Uuid().v4();
 
   /// Tạo một CartItem rỗng.
   factory CartItem.rong() {
@@ -66,6 +69,7 @@ class CartItem {
 
   /// Tạo bản sao với các thuộc tính được thay đổi.
   CartItem copyWith({
+    String? id,
     int? mon_id,
     String? ten,
     int? mon_chi_nhanh_id,
@@ -80,6 +84,7 @@ class CartItem {
     int? thanh_tien,
   }) {
     return CartItem(
+      id: id ?? this.id,
       mon_id: mon_id ?? this.mon_id,
       ten: ten ?? this.ten,
       mon_chi_nhanh_id: mon_chi_nhanh_id ?? this.mon_chi_nhanh_id,

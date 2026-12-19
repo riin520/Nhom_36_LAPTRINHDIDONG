@@ -16,8 +16,8 @@ import '../utils/exceptions.dart';
 ///   [MangLoiException] (timeout / mat ket noi), [ApiLoiException] (loi nghiep vu tu server).
 class ApiService {
   ApiService({http.Client? client, String? baseUrl})
-      : _client = client ?? http.Client(),
-        baseUrl = baseUrl ?? apiBaseUrl;
+    : _client = client ?? http.Client(),
+      baseUrl = baseUrl ?? apiBaseUrl;
 
   /// Ghi de khi chay: flutter run --dart-define=API_BASE=http://192.168.1.10:3000
   static const String apiBaseUrl = String.fromEnvironment(
@@ -31,22 +31,37 @@ class ApiService {
   final String baseUrl;
 
   String? _token;
+  int _phienBanToken = 0;
 
-  /// Duoc [AuthState] gan vao de xu ly 401 tap trung (xoa token + thong bao).
+  /// Duoc [AuthState] gan vao de xu ly 401 tap trung.
   Future<void> Function()? khiHetPhien;
 
   bool get daCoToken => _token != null;
 
-  void datToken(String? token) => _token = token;
+  /// Phien ban hien tai, tang moi khi token thay doi.
+  int get phienBanToken => _phienBanToken;
 
-  Future<dynamic> get(String duongDan) => _gui('GET', duongDan);
+  void datToken(String? token) {
+    if (_token == token) return;
+
+    _token = token;
+    _phienBanToken++;
+  }
+
+  Future<dynamic> get(String duongDan, {bool guiKemToken = true}) =>
+      _gui('GET', duongDan, guiKemToken: guiKemToken);
 
   Future<dynamic> post(
     String duongDan, {
     Map<String, dynamic>? duLieu,
     bool guiKemToken = true,
-  }) =>
-      _gui('POST', duongDan, duLieu: duLieu, guiKemToken: guiKemToken);
+  }) => _gui('POST', duongDan, duLieu: duLieu, guiKemToken: guiKemToken);
+
+  Future<dynamic> patch(
+    String duongDan, {
+    Map<String, dynamic>? duLieu,
+    bool guiKemToken = true,
+  }) => _gui('PATCH', duongDan, duLieu: duLieu, guiKemToken: guiKemToken);
 
   Future<dynamic> _gui(
     String phuongThuc,
@@ -56,9 +71,12 @@ class ApiService {
   }) async {
     final uri = Uri.parse('$baseUrl$duongDan');
     final token = guiKemToken ? _token : null;
+    final phienBanLucGui = _phienBanToken;
 
     final headers = <String, String>{'Accept': 'application/json'};
-    if (duLieu != null) headers['Content-Type'] = 'application/json; charset=utf-8';
+    if (duLieu != null) {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+    }
     if (token != null) headers['Authorization'] = 'Bearer $token';
 
     http.Response phanHoi;
@@ -72,19 +90,36 @@ class ApiService {
     } on TimeoutException {
       throw const MangLoiException('Máy chủ không phản hồi. Vui lòng thử lại.');
     } on SocketException {
-      throw const MangLoiException('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+      throw const MangLoiException(
+        'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
     } on http.ClientException {
-      throw const MangLoiException('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+      throw const MangLoiException(
+        'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
     }
 
     final body = _giaiMaBody(phanHoi);
 
     // 401 khi request da gui kem token => phien het han (khong phai sai mat khau).
     if (phanHoi.statusCode == 401 && token != null) {
-      _token = null;
-      final xuLy = khiHetPhien;
-      if (xuLy != null) await xuLy();
-      throw const PhienHetHanException();
+      final laPhienHienTai =
+          _token == token && _phienBanToken == phienBanLucGui;
+
+      if (laPhienHienTai) {
+        datToken(null);
+
+        final xuLy = khiHetPhien;
+        if (xuLy != null) await xuLy();
+
+        throw const PhienHetHanException();
+      }
+
+      throw const ApiLoiException(
+        code: 'PHIEN_CU',
+        message: 'Yêu cầu thuộc phiên đăng nhập cũ.',
+        statusCode: 401,
+      );
     }
 
     if (phanHoi.statusCode >= 200 && phanHoi.statusCode < 300) {
@@ -116,7 +151,10 @@ class ApiService {
       if (error is Map<String, dynamic>) {
         final code = error['code'];
         final message = error['message'];
-        return (code is String ? code : null, message is String ? message : null);
+        return (
+          code is String ? code : null,
+          message is String ? message : null,
+        );
       }
       final message = body['message'];
       if (message is String) return (null, message);
