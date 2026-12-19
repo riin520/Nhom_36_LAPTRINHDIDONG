@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -48,25 +47,19 @@ class _MenuScreenState extends State<MenuScreen> {
     }
 
     try {
-      final data = await ApiService().get(
-        '/api/menu?chi_nhanh_id=$cnId',
-      );
+      final data = await ApiService().get('/api/menu?chi_nhanh_id=$cnId');
 
       if (!mounted) return;
 
       if (data is! Map || data['nhom'] is! List) {
-        throw const FormatException(
-          'Dữ liệu thực đơn không hợp lệ.',
-        );
+        throw const FormatException('Dữ liệu thực đơn không hợp lệ.');
       }
 
       final rawNhom = data['nhom'] as List;
 
       final nhomMoi = rawNhom.map((item) {
         if (item is! Map || item['mon'] is! List) {
-          throw const FormatException(
-            'Dữ liệu nhóm món không hợp lệ.',
-          );
+          throw const FormatException('Dữ liệu nhóm món không hợp lệ.');
         }
 
         return Map<String, dynamic>.from(item);
@@ -77,6 +70,8 @@ class _MenuScreenState extends State<MenuScreen> {
       setState(() {
         _nhomMon = nhomMoi;
       });
+
+      table.capNhatMenu({'nhom': nhomMoi});
     } on ApiLoiException catch (e) {
       if (!mounted) return;
       setState(() => _loi = e.message);
@@ -110,9 +105,7 @@ class _MenuScreenState extends State<MenuScreen> {
             tooltip: 'Quét / Nhập mã bàn',
             onPressed: () async {
               final ok = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => const QrScannerScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const QrScannerScreen()),
               );
 
               if (!mounted) return;
@@ -130,9 +123,7 @@ class _MenuScreenState extends State<MenuScreen> {
 
   Widget _buildBody() {
     if (_dangTai) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_loi != null) {
@@ -148,10 +139,7 @@ class _MenuScreenState extends State<MenuScreen> {
                 style: const TextStyle(color: Colors.red),
               ),
               const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _taiMenu,
-                child: const Text('Thử lại'),
-              ),
+              ElevatedButton(onPressed: _taiMenu, child: const Text('Thử lại')),
             ],
           ),
         ),
@@ -159,9 +147,7 @@ class _MenuScreenState extends State<MenuScreen> {
     }
 
     if (_nhomMon.isEmpty) {
-      return const Center(
-        child: Text('Chưa có món nào.'),
-      );
+      return const Center(child: Text('Chưa có món nào.'));
     }
 
     return ListView.builder(
@@ -173,11 +159,7 @@ class _MenuScreenState extends State<MenuScreen> {
 
         final dsMon = (nhom['mon'] as List<dynamic>? ?? [])
             .whereType<Map>()
-            .map(
-              (item) => Mon.fromJson(
-                Map<String, dynamic>.from(item),
-              ),
-            )
+            .map((item) => Mon.fromJson(Map<String, dynamic>.from(item)))
             .toList();
 
         return Column(
@@ -224,39 +206,25 @@ class _MenuScreenState extends State<MenuScreen> {
                         width: 56,
                         height: 56,
                         child: Center(
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       );
                     },
                     errorBuilder: (context, error, stack) {
-                      return const Icon(
-                        Icons.local_cafe,
-                        size: 40,
-                      );
+                      return const Icon(Icons.local_cafe, size: 40);
                     },
                   ),
                 )
-              : const Icon(
-                  Icons.local_cafe,
-                  size: 40,
-                ),
+              : const Icon(Icons.local_cafe, size: 40),
           title: Text(mon.ten),
-          subtitle: Text(
-            hetHang
-                ? '${mon.gia} đ · Hết hàng'
-                : '${mon.gia} đ',
-          ),
+          subtitle: Text(hetHang ? '${mon.gia} đ · Hết hàng' : '${mon.gia} đ'),
           trailing: const Icon(Icons.chevron_right),
           onTap: hetHang
               ? null
               : () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => ItemOptionsScreen(
-                        mon: mon,
-                      ),
+                      builder: (_) => ItemOptionsScreen(mon: mon),
                     ),
                   );
                 },

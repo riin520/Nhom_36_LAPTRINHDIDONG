@@ -22,7 +22,7 @@ class AuthState extends ChangeNotifier {
     state._vaiTro = authStore.vaiTro;
     state._sdt = authStore.sdt;
     state._chiNhanhId = authStore.chiNhanhId;
-    state._maClient = authStore.maClient;
+    state._maClient = state.daDangNhap ? null : authStore.maClient;
 
     // 401 o bat ky API nao -> xoa token, ve trang thai chua dang nhap.
     apiService.khiHetPhien = state._xuLyHetPhien;
@@ -57,6 +57,37 @@ class AuthState extends ChangeNotifier {
   bool get daDangNhap => _api.daCoToken;
   bool get laKhach => _vaiTro == 'KHACH';
 
+  /// Khoa dinh danh chu the tao don.
+  /// Guest va moi tai khoan thanh vien co khoa rieng.
+  Future<String> layChuTheDatDon() async {
+    if (!daDangNhap) {
+      return 'guest';
+    }
+
+    // Dam bao da co ID tai khoan tu GET /api/auth/toi.
+    if (_nguoiDung == null) {
+      await capNhatThongTin();
+    }
+
+    if (!daDangNhap) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
+
+    final nguoiDung = _nguoiDung;
+
+    if (nguoiDung == null || nguoiDung.id <= 0) {
+      throw StateError('Không xác định được ID tài khoản.');
+    }
+
+    if (nguoiDung.vaiTro != 'KHACH') {
+      throw StateError(
+        'Tài khoản này không được đặt đơn bằng luồng khách hàng.',
+      );
+    }
+
+    return 'member:${nguoiDung.id}';
+  }
+
   Future<void> dangNhap(String sdt, String matKhau) async {
     final body = await _api.post(
       '/api/auth/dang-nhap',
@@ -86,6 +117,7 @@ class AuthState extends ChangeNotifier {
     _diemTichLuy = 0;
     _lichSuDiem = [];
     _nguoiDung = null;
+    _maClient = null;
 
     await _store.luuPhien(
       token: token,
@@ -131,6 +163,24 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Luu yeu cau dat don truoc khi gui len backend.
+  Future<void> luuYeuCauDonCho({
+    required String chuTheKey,
+    required Map<String, dynamic> duLieu,
+  }) {
+    return _store.luuYeuCauDonCho(chuTheKey: chuTheKey, duLieu: duLieu);
+  }
+
+  /// Doc yeu cau dat don dang cho cua chu the hien tai.
+  Future<Map<String, dynamic>?> docYeuCauDonCho({required String chuTheKey}) {
+    return _store.docYeuCauDonCho(chuTheKey: chuTheKey);
+  }
+
+  /// Xoa yeu cau dat don sau khi da xac nhan xu ly thanh cong.
+  Future<void> xoaYeuCauDonCho({required String chuTheKey}) {
+    return _store.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+  }
+
   Future<void> dangXuat() async {
     _api.datToken(null);
     await _store.xoaPhien();
@@ -138,20 +188,41 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lay lai thong tin moi nhat + diem tich luy. Loi mang thi giu du lieu cu.
+  /// Lay lai thong tin moi nhat + diem tich luy.
+  /// Loi mang thi giu du lieu cu.
   Future<void> capNhatThongTin({bool baoLoi = true}) async {
     if (!daDangNhap) return;
+
+    // Ghi lai phien dang nhap tai thoi diem gui request.
+    final phienBanLucGui = _api.phienBanToken;
+
     try {
       final body = await _api.get('/api/auth/toi');
+
+      // Bo qua ket qua neu nguoi dung da doi phien.
+      if (!daDangNhap || _api.phienBanToken != phienBanLucGui) {
+        return;
+      }
+
       if (body is Map<String, dynamic>) {
         final nguoiDung = NguoiDung.tuJson(body);
+
         _nguoiDung = nguoiDung;
         _hoTen = nguoiDung.hoTen;
         _sdt = nguoiDung.sdt;
         _vaiTro = nguoiDung.vaiTro;
         _chiNhanhId = nguoiDung.chiNhanhId;
         _diemTichLuy = nguoiDung.diemTichLuy;
-        if (laKhach) await _taiDiem();
+
+        if (laKhach) {
+          await _taiDiem(phienBanLucGui: phienBanLucGui);
+        }
+
+        // Kiem tra lai sau khi tai diem.
+        if (!daDangNhap || _api.phienBanToken != phienBanLucGui) {
+          return;
+        }
+
         notifyListeners();
       }
     } catch (loi) {
@@ -159,9 +230,19 @@ class AuthState extends ChangeNotifier {
     }
   }
 
-  Future<void> _taiDiem() async {
+  Future<void> _taiDiem({required int phienBanLucGui}) async {
+    // Khong tai diem neu phien da thay doi.
+    if (!daDangNhap || _api.phienBanToken != phienBanLucGui) {
+      return;
+    }
+
     try {
       final body = await _api.get('/api/khach/toi/diem');
+
+      // Khong cho du lieu diem cua phien cu ghi de phien moi.
+      if (!daDangNhap || _api.phienBanToken != phienBanLucGui) {
+        return;
+      }
 
       if (body is Map<String, dynamic>) {
         _diemTichLuy = int.tryParse('${body['diem_tich_luy']}') ?? _diemTichLuy;
@@ -248,6 +329,7 @@ class AuthState extends ChangeNotifier {
     _chiNhanhId = null;
     _diemTichLuy = 0;
     _nguoiDung = null;
+    _maClient = _store.maClientGuest;
     _lichSuDiem = [];
   }
 }

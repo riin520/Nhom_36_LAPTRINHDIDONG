@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/mon_model.dart';
+import 'item_options_screen.dart';
 import 'order_track_screen.dart';
 import '../provider/table_provider.dart';
 import '../state/auth_state.dart';
@@ -116,10 +118,13 @@ class CartBody extends StatefulWidget {
 class _CartBodyState extends State<CartBody> {
   int _phienBanDaGuiBaoGia = -1;
   bool _dangYeuCauBaoGia = false;
+  String? _chiNhanhIdTheoDoi;
 
   @override
   void initState() {
     super.initState();
+
+    _chiNhanhIdTheoDoi = context.read<TableProvider>().chiNhanhId;
 
     widget.cartModel.addListener(_onCartChanged);
     context.read<TableProvider>().addListener(_onTableChanged);
@@ -158,8 +163,37 @@ class _CartBodyState extends State<CartBody> {
   void _onTableChanged() {
     if (!mounted) return;
 
+    final table = context.read<TableProvider>();
+    final chiNhanhMoi = table.chiNhanhId;
+    final chiNhanhCu = _chiNhanhIdTheoDoi;
+
+    // Chỉ xác định đổi chi nhánh khi đã có chi nhánh cũ
+    // và chi nhánh mới hợp lệ.
+    final doiChiNhanh =
+        chiNhanhCu != null && chiNhanhMoi != null && chiNhanhCu != chiNhanhMoi;
+
+    // Không ghi đè chi nhánh đang theo dõi khi thông tin bàn bị xóa.
+    if (chiNhanhMoi != null) {
+      _chiNhanhIdTheoDoi = chiNhanhMoi;
+    }
+
     _phienBanDaGuiBaoGia = -1;
     widget.cartModel.voHieuHoaBaoGia();
+
+    if (doiChiNhanh && widget.cartModel.danhSach.isNotEmpty) {
+      widget.cartModel.xoaGio();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bạn đã chuyển sang chi nhánh khác. Giỏ hàng cũ đã được xóa.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
     _capNhatBaoGia();
   }
 
@@ -257,6 +291,72 @@ class _CartBodyState extends State<CartBody> {
     );
   }
 
+  Future<void> _suaMon(CartItem item) async {
+    final table = context.read<TableProvider>();
+
+    // Kiểm tra đã có chi nhánh và menu hiện tại.
+    if (table.chiNhanhId == null || table.menu['nhom'] is! List) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng quét mã QR để tải thực đơn hiện tại.'),
+        ),
+      );
+      return;
+    }
+
+    Mon? monCanSua;
+
+    // Tìm món theo ID trong menu hiện tại.
+    final nhomMon = table.menu['nhom'] as List;
+
+    for (final nhom in nhomMon) {
+      if (nhom is! Map || nhom['mon'] is! List) {
+        continue;
+      }
+
+      for (final rawMon in nhom['mon']) {
+        if (rawMon is! Map) continue;
+
+        final mon = Mon.fromJson(Map<String, dynamic>.from(rawMon));
+
+        if (mon.id == item.mon_id) {
+          monCanSua = mon;
+          break;
+        }
+      }
+
+      if (monCanSua != null) break;
+    }
+
+    if (!mounted) return;
+
+    if (monCanSua == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Món này không còn trong thực đơn của chi nhánh hiện tại.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (monCanSua.hetHang) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Món hiện đã hết hàng, không thể chỉnh sửa.'),
+        ),
+      );
+      return;
+    }
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ItemOptionsScreen(mon: monCanSua!, itemCanSua: item),
+      ),
+    );
+  }
+
   /// Danh sách items trong giỏ
   Widget _xuLyDanhSach() {
     // Lay cartModel tu context
@@ -278,39 +378,55 @@ class _CartBodyState extends State<CartBody> {
   /// Dong mon trong gio
   Widget _xuLyDongMon(int viTri, CartItem item) {
     return Dismissible(
-      key: ValueKey(item.mon_id),
+      key: ValueKey(item.id),
       direction: DismissDirection.endToStart,
       confirmDismiss: (direction) async {
-        // Hien thi dialog xac nhan
-        return await showDialog(
+        final xacNhan = await showDialog<bool>(
           context: context,
-          builder: (BuildContext dialogContext) {
+          builder: (dialogContext) {
             return AlertDialog(
-              title: const Text('Xoa mon'),
+              title: const Text('Xóa món'),
               content: const Text(
-                'Ban co chac chan muon xoa mon nay khoi gio hang?',
+                'Bạn có chắc chắn muốn xóa món này khỏi giỏ hàng?',
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('Huilly'),
+                  child: const Text('Hủy'),
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: const Text('Xoá'),
+                  child: const Text('Xóa'),
                 ),
               ],
             );
           },
-        ).then((value) {
-          if (value == true) {
-            if (!mounted) return false;
+        );
 
-            context.read<CartModel>().xoaMonKhoiGio(viTri);
-            return true;
-          }
-          return false;
-        });
+        if (xacNhan != true || !mounted) return false;
+
+        final cart = context.read<CartModel>();
+        final itemDaXoa = cart.xoaMonKhoiGio(viTri);
+
+        if (itemDaXoa == null) return false;
+
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Đã xóa "${itemDaXoa.ten}" khỏi giỏ hàng.'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'HOÀN TÁC',
+              onPressed: () {
+                if (!mounted) return;
+
+                context.read<CartModel>().khoiPhucMonVaoGio(itemDaXoa, viTri);
+              },
+            ),
+          ),
+        );
+
+        return true;
       },
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
@@ -429,9 +545,7 @@ class _CartBodyState extends State<CartBody> {
               IconButton(
                 icon: const Icon(Icons.edit),
                 tooltip: 'Chỉnh sửa',
-                onPressed: () {
-                  // TODO: Triển khai chỉnh sửa món ở bước sau.
-                },
+                onPressed: () => _suaMon(item),
               ),
             ],
           ),
@@ -551,7 +665,6 @@ class _CartBodyState extends State<CartBody> {
           title: const Text('Áp dụng mã giảm giá'),
           content: TextField(
             controller: controller,
-            textCapitalization: TextCapitalization.characters,
             decoration: const InputDecoration(hintText: 'Nhập mã giảm giá'),
           ),
           actions: [
@@ -641,8 +754,8 @@ class _CartBodyState extends State<CartBody> {
         return AlertDialog(
           title: const Text('Xác nhận đặt đơn'),
           content: const Text(
-            'Bạn có chắc chắn muốn đặt đơn này? '
-            'Tất cả món trong giỏ sẽ được tạo đơn.',
+            'Ứng dụng sẽ gửi lại yêu cầu đặt đơn đang chờ nếu có. '
+            'Nếu không có yêu cầu chờ, đơn mới sẽ được tạo từ giỏ hàng hiện tại.',
           ),
           actions: [
             TextButton(
@@ -660,48 +773,79 @@ class _CartBodyState extends State<CartBody> {
 
     if (!context.mounted || confirm != true) return;
 
-    // Lấy thông tin bàn hiện tại.
-    final tableProvider = context.read<TableProvider>();
-    final banId = tableProvider.banId;
-
-    if (banId == null || !tableProvider.daDatBan) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Vui lòng quét mã QR bàn hợp lệ trước khi đặt đơn.'),
-        ),
-      );
-      return;
-    }
-
-    // Lấy API dùng chung của toàn ứng dụng.
     final auth = context.read<AuthState>();
 
     try {
+      // Xác định chủ thể đặt đơn: guest hoặc member:ID.
+      final chuTheKey = await auth.layChuTheDatDon();
+
+      if (!context.mounted) return;
+
+      // Lấy thông tin bàn hiện tại.
+      final tableProvider = context.read<TableProvider>();
+      final banId = tableProvider.daDatBan ? tableProvider.banId : null;
+
+      final laGuest = chuTheKey == 'guest';
+
+      // Tạo đơn hoặc gửi lại yêu cầu đang chờ với cùng UUID và payload.
       final ketQua = await cart.datDon(
         api: auth.api,
         banId: banId,
         phuongThucThanhToan: cart.phuongThucThanhToan,
+        chuTheKey: chuTheKey,
+        guiKemToken: !laGuest,
+        docYeuCauDonCho: (key) {
+          return auth.docYeuCauDonCho(chuTheKey: key);
+        },
+        luuYeuCauDonCho: (key, duLieu) {
+          return auth.luuYeuCauDonCho(chuTheKey: key, duLieu: duLieu);
+        },
       );
 
       if (!context.mounted) return;
 
-      final maClient = ketQua['ma_client']?.toString();
+      if (laGuest) {
+        // Guest theo dõi bằng UUID.
+        final maClient = ketQua['ma_client']?.toString();
 
-      if (maClient == null || maClient.isEmpty) {
-        throw const FormatException('Không nhận được mã định danh đơn hàng.');
+        if (maClient == null || maClient.isEmpty) {
+          throw const FormatException('Không nhận được mã UUID của đơn hàng.');
+        }
+
+        await auth.luuMaClient(maClient);
+
+        // Chỉ xóa yêu cầu chờ sau khi đã lưu UUID để theo dõi đơn.
+        await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+
+        if (!context.mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => OrderTrackScreen(maClient: maClient),
+          ),
+        );
+      } else {
+        // Thành viên theo dõi bằng ID và JWT.
+        final idRaw = ketQua['id'];
+        final donHangId = idRaw is int
+            ? idRaw
+            : int.tryParse(idRaw?.toString() ?? '');
+
+        if (donHangId == null || donHangId <= 0) {
+          throw const FormatException(
+            'Không nhận được ID đơn hàng thành viên.',
+          );
+        }
+        // Chỉ xóa yêu cầu chờ sau khi đã xác nhận ID đơn hàng.
+        await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+
+        if (!context.mounted) return;
+
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => OrderTrackScreen(donHangId: donHangId),
+          ),
+        );
       }
-
-      // Lưu UUID để có thể mở lại màn hình theo dõi sau khi khởi động app.
-      await auth.luuMaClient(maClient);
-
-      if (!context.mounted) return;
-
-      // Chuyển sang màn hình theo dõi đơn bằng UUID vừa tạo.
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => OrderTrackScreen(maClient: maClient),
-        ),
-      );
     } catch (e) {
       if (!context.mounted) return;
 

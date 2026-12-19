@@ -3,25 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../state/auth_state.dart';
 import 'lich_su_don_screen.dart';
-import 'login_screen.dart';
+import 'order_track_screen.dart';
 
-/// Tab "Don cua toi". Khach vang lai chua dang nhap thi moi dang nhap.
-class OrdersScreen extends StatefulWidget {
+/// Tab "Don cua toi".
+/// Guest theo doi don bang UUID, thanh vien xem danh sach don bang JWT.
+class OrdersScreen extends StatelessWidget {
   const OrdersScreen({super.key});
-
-  @override
-  State<OrdersScreen> createState() => _OrdersScreenState();
-}
-
-class _OrdersScreenState extends State<OrdersScreen> {
-  /// Tang moi lan dang nhap de LichSuDonBody tao lai Future.
-  int _khoaTaiLai = 0;
-
-  Future<void> _dangNhap() async {
-    final thanhCong = await LoginScreen.mo(context);
-    if (!mounted || thanhCong != true) return;
-    setState(() => _khoaTaiLai++);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,33 +19,29 @@ class _OrdersScreenState extends State<OrdersScreen> {
         title: const Text('Đơn của tôi'),
         automaticallyImplyLeading: false,
       ),
-      body: auth.daDangNhap
-          ? LichSuDonBody(key: ValueKey(_khoaTaiLai))
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long,
-                      size: 64,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Đăng nhập để xem đơn của bạn',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _dangNhap,
-                      child: const Text('Đăng nhập'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      body: _buildNoiDung(context, auth),
+    );
+  }
+
+  Widget _buildNoiDung(BuildContext context, AuthState auth) {
+    // Khach vang lai: theo doi don bang ma_client UUID.
+    if (!auth.daDangNhap) {
+      return const DonCuaToiScreen();
+    }
+
+    // Chi tai khoan KHACH duoc xem don hang cua khach.
+    if (auth.laKhach) {
+      return const LichSuDonBody();
+    }
+
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'Tài khoản này không có quyền xem đơn hàng khách.',
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }

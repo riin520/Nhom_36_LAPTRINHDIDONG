@@ -1,6 +1,8 @@
 import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 
+import 'dart:convert';
+
 import '../api/api_service.dart';
 import '../models/cart_item.dart';
 import '../models/mon_model.dart';
@@ -152,7 +154,7 @@ class CartModel extends ChangeNotifier {
       return 'Đang cập nhật báo giá, vui lòng chờ.';
     }
 
-    final maNhap = ma.trim().toUpperCase();
+    final maNhap = ma.trim();
 
     if (maNhap.isEmpty) {
       return 'Vui lòng nhập mã giảm giá.';
@@ -302,6 +304,57 @@ class CartModel extends ChangeNotifier {
     _capNhatTongTien();
   }
 
+  /// Cập nhật một dòng món trong giỏ theo ID riêng.
+  /// Không gộp với dòng khác, kể cả khi cấu hình sau chỉnh sửa giống nhau.
+  bool capNhatMonTrongGio({
+    required String itemId,
+    required Mon mon,
+    required List<TuyChon> tuyChon,
+    required List<Topping> topping,
+    required int soLuong,
+    required String ghiChu,
+  }) {
+    if (mon.hetHang || soLuong <= 0) return false;
+
+    final viTri = _danhSach.indexWhere((item) => item.id == itemId);
+
+    if (viTri < 0) return false;
+
+    final tuyChonIds = tuyChon.map((item) => item.id).toList();
+    final toppingIds = topping.map((item) => item.id).toList();
+
+    final tuyChonTen = tuyChon.map((item) => item.ten).toList();
+    final toppingTen = topping.map((item) => item.ten).toList();
+
+    final phuThuTuyChon = tuyChon.fold<int>(
+      0,
+      (tong, item) => tong + item.phuThu,
+    );
+
+    final phuThuTopping = topping.fold<int>(0, (tong, item) => tong + item.gia);
+
+    final phuThu = phuThuTuyChon + phuThuTopping;
+    final soLuongMoi = soLuong.clamp(1, 99).toInt();
+    final thanhTien = (mon.gia + phuThu) * soLuongMoi;
+
+    _danhSach[viTri] = _danhSach[viTri].copyWith(
+      mon_id: mon.id,
+      ten: mon.ten,
+      tuy_chon_id: tuyChonIds,
+      topping_id: toppingIds,
+      tuy_chon_ten: tuyChonTen,
+      topping_ten: toppingTen,
+      so_luong: soLuongMoi,
+      ghi_chu: ghiChu.trim(),
+      gia: mon.gia,
+      phu_thu: phuThu,
+      thanh_tien: thanhTien,
+    );
+
+    _capNhatTongTien();
+    return true;
+  }
+
   /// Kiểm tra hai món có cùng cấu hình hay không.
   bool _cungCauHinh(
     CartItem item,
@@ -353,10 +406,20 @@ class CartModel extends ChangeNotifier {
   }
 
   /// Xóa món khỏi giỏ theo vị trí.
-  void xoaMonKhoiGio(int viTri) {
-    if (viTri < 0 || viTri >= _danhSach.length) return;
+  CartItem? xoaMonKhoiGio(int viTri) {
+    if (viTri < 0 || viTri >= _danhSach.length) return null;
 
-    _danhSach.removeAt(viTri);
+    final itemDaXoa = _danhSach.removeAt(viTri);
+    _capNhatTongTien();
+
+    return itemDaXoa;
+  }
+
+  /// Khôi phục món đã xóa về vị trí ban đầu.
+  void khoiPhucMonVaoGio(CartItem item, int viTri) {
+    final viTriChen = viTri.clamp(0, _danhSach.length).toInt();
+
+    _danhSach.insert(viTriChen, item);
     _capNhatTongTien();
   }
 
@@ -378,31 +441,28 @@ class CartModel extends ChangeNotifier {
 
   /// Gửi yêu cầu tạo đơn đến backend.
   /// Chỉ xóa giỏ hàng khi backend xác nhận tạo đơn thành công.
+
+  /// Gửi yêu cầu tạo đơn với cơ chế lưu trước và retry an toàn.
   Future<Map<String, dynamic>> datDon({
     required ApiService api,
-    required int banId,
+    required int? banId,
     required String phuongThucThanhToan,
+    required String chuTheKey,
+    required bool guiKemToken,
+    required Future<Map<String, dynamic>?> Function(String chuTheKey)
+    docYeuCauDonCho,
+    required Future<void> Function(
+      String chuTheKey,
+      Map<String, dynamic> duLieu,
+    )
+    luuYeuCauDonCho,
   }) async {
     if (_dangDatDon) {
       throw StateError('Đang xử lý đặt đơn, vui lòng chờ.');
     }
 
-    if (_danhSach.isEmpty) {
-      throw StateError('Giỏ hàng đang trống.');
-    }
-
-    if (!_baoGiaHopLe || _banIdBaoGia != banId) {
-      throw StateError(
-        'Báo giá không hợp lệ với bàn hiện tại. Vui lòng cập nhật lại.',
-      );
-    }
-
-    if (!_baoGiaHopLe) {
-      throw StateError('Báo giá chưa hợp lệ. Vui lòng cập nhật lại.');
-    }
-
-    if (banId <= 0) {
-      throw ArgumentError('Mã bàn không hợp lệ.');
+    if (chuTheKey.trim().isEmpty) {
+      throw ArgumentError('Không xác định được chủ thể đặt đơn.');
     }
 
     if (phuongThucThanhToan != 'TIEN_MAT' &&
@@ -410,27 +470,88 @@ class CartModel extends ChangeNotifier {
       throw ArgumentError('Phương thức thanh toán không hợp lệ.');
     }
 
-    final maClientDon = _maClient;
-    if (maClientDon == null || maClientDon.isEmpty) {
-      throw StateError('Không tìm thấy mã định danh đơn hàng.');
-    }
-
-    final duLieu = <String, dynamic>{
-      'ban_id': banId,
-      'mon': _taoDuLieuMon(),
-      'ma_client': maClientDon,
-      'phuong_thuc_tt': phuongThucThanhToan,
-    };
-
-    if (_maGiamGia != null) {
-      duLieu['ma_giam_gia'] = _maGiamGia;
-    }
-
     _dangDatDon = true;
     notifyListeners();
 
     try {
-      final response = await api.post('/api/don-hang', duLieu: duLieu);
+      // Kiểm tra yêu cầu cũ trước khi tạo yêu cầu mới.
+      final yeuCauCu = await docYeuCauDonCho(chuTheKey);
+
+      late final Map<String, dynamic> duLieu;
+      var laRetry = false;
+
+      if (yeuCauCu != null) {
+        // Không cho phép gửi yêu cầu thuộc chủ thể khác.
+        if (yeuCauCu['chu_the_key'] != chuTheKey) {
+          throw StateError('Yêu cầu đặt đơn đang chờ thuộc phiên khác.');
+        }
+
+        final payloadCu = yeuCauCu['payload'];
+
+        if (payloadCu is! Map) {
+          throw const FormatException(
+            'Dữ liệu yêu cầu đặt đơn đang chờ không hợp lệ.',
+          );
+        }
+
+        duLieu = Map<String, dynamic>.from(payloadCu);
+
+        final maClientCu = duLieu['ma_client'];
+
+        if (maClientCu is! String || maClientCu.isEmpty) {
+          throw const FormatException('Yêu cầu đặt đơn đang chờ thiếu UUID.');
+        }
+
+        // Retry giữ nguyên payload, không lấy lại dữ liệu giỏ hiện tại.
+        laRetry = true;
+      } else {
+        if (banId == null || banId <= 0) {
+          throw ArgumentError(
+            'Vui lòng quét mã QR bàn hợp lệ trước khi đặt đơn.',
+          );
+        }
+        // Chỉ kiểm tra giỏ và báo giá khi tạo yêu cầu mới.
+        if (_danhSach.isEmpty) {
+          throw StateError('Giỏ hàng đang trống.');
+        }
+
+        if (!_baoGiaHopLe || _banIdBaoGia != banId) {
+          throw StateError(
+            'Báo giá không hợp lệ với bàn hiện tại. '
+            'Vui lòng cập nhật lại.',
+          );
+        }
+
+        final maClientDon = _maClient;
+
+        if (maClientDon == null || maClientDon.isEmpty) {
+          throw StateError('Không tìm thấy mã định danh đơn hàng.');
+        }
+
+        duLieu = <String, dynamic>{
+          'ban_id': banId,
+          'mon': _taoDuLieuMon(),
+          'ma_client': maClientDon,
+          'phuong_thuc_tt': phuongThucThanhToan,
+        };
+
+        if (_maGiamGia != null) {
+          duLieu['ma_giam_gia'] = _maGiamGia;
+        }
+
+        // Phải lưu thành công trước khi gửi POST.
+        await luuYeuCauDonCho(chuTheKey, {
+          'chu_the_key': chuTheKey,
+          'payload': duLieu,
+          'tao_luc': DateTime.now().toIso8601String(),
+        });
+      }
+
+      final response = await api.post(
+        '/api/don-hang',
+        duLieu: duLieu,
+        guiKemToken: guiKemToken,
+      );
 
       if (response is! Map) {
         throw const FormatException(
@@ -439,12 +560,30 @@ class CartModel extends ChangeNotifier {
       }
 
       final ketQua = Map<String, dynamic>.from(response);
+      ketQua['ma_client'] = duLieu['ma_client'];
 
-      // Lưu UUID của đơn vừa tạo trước khi xóa giỏ.
-      ketQua['ma_client'] = maClientDon;
+      if (!laRetry) {
+        xoaGio();
+      } else {
+        // Chỉ xóa giỏ nếu toàn bộ dữ liệu hiện tại khớp yêu cầu retry.
+        final monCu = duLieu['mon'];
+        final banCu = duLieu['ban_id'];
+        final phuongThucCu = duLieu['phuong_thuc_tt'];
+        final maGiamGiaCu = duLieu['ma_giam_gia'];
 
-      // Chỉ xóa giỏ sau khi nhận được phản hồi thành công.
-      xoaGio();
+        final gioKhop =
+            monCu is List &&
+            _danhSach.isNotEmpty &&
+            _baoGiaHopLe &&
+            banCu == _banIdBaoGia &&
+            phuongThucCu == _phuongThucThanhToan &&
+            maGiamGiaCu == _maGiamGia &&
+            jsonEncode(_taoDuLieuMon()) == jsonEncode(monCu);
+
+        if (gioKhop) {
+          xoaGio();
+        }
+      }
 
       return ketQua;
     } finally {
@@ -454,8 +593,12 @@ class CartModel extends ChangeNotifier {
   }
 
   void voHieuHoaBaoGia() {
+    // Tăng phiên bản để vô hiệu hóa mọi phản hồi báo giá đang chạy.
+    _phienBanGio++;
+
     _baoGiaHopLe = false;
     _banIdBaoGia = null;
+
     notifyListeners();
   }
 }

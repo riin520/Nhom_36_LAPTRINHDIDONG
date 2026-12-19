@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'order_track_screen.dart';
 import '../utils/exceptions.dart';
 import '../models/don_hang_tom_tat.dart';
 import '../state/auth_state.dart';
@@ -378,11 +379,18 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
               final don = danhSach[index];
 
               return ListTile(
-                leading: Icon(Icons.receipt),
+                leading: const Icon(Icons.receipt),
                 title: Text('Đơn ${don.maDon}'),
                 subtitle: Text(
                   '${dinhDangThoiGian(don.taoLuc)} • ${don.trangThai}',
                 ),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => OrderTrackScreen(donHangId: don.id),
+                    ),
+                  );
+                },
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

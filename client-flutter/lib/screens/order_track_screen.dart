@@ -19,10 +19,16 @@ import '../utils/exceptions.dart';
 /// - Mất mạng: hiện banner nhưng không văng
 /// - Nút "Huỷ đơn" chỉ hiện khi CHO_PHA
 class OrderTrackScreen extends StatefulWidget {
-  const OrderTrackScreen({super.key, required this.maClient});
+  const OrderTrackScreen({super.key, this.maClient, this.donHangId})
+    : assert(maClient != null || donHangId != null);
 
-  /// Ma client UUID để theo dõi đơn
-  final String maClient;
+  /// UUID dùng để theo dõi đơn guest.
+  final String? maClient;
+
+  /// ID dùng để theo dõi đơn của thành viên.
+  final int? donHangId;
+
+  bool get laDonThanhVien => donHangId != null;
 
   @override
   State<OrderTrackScreen> createState() => _OrderTrackScreenState();
@@ -102,9 +108,18 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
     final auth = context.read<AuthState>();
 
     try {
-      final body = await auth.api.get(
-        '/api/don-hang/ma-client/${widget.maClient}',
-      );
+      final String duongDan;
+      final bool guiKemToken;
+
+      if (widget.laDonThanhVien) {
+        duongDan = '/api/don-hang/${widget.donHangId}';
+        guiKemToken = true;
+      } else {
+        duongDan = '/api/don-hang/ma-client/${widget.maClient}';
+        guiKemToken = false;
+      }
+
+      final body = await auth.api.get(duongDan, guiKemToken: guiKemToken);
 
       if (!mounted) return;
 
@@ -673,11 +688,19 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
 
       final auth = context.read<AuthState>();
 
-      await auth.api.post(
-        '/api/don-hang/ma-client/${widget.maClient}/huy',
-        duLieu: {'ly_do_huy': lyDo},
-        guiKemToken: false,
-      );
+      if (widget.laDonThanhVien) {
+        await auth.api.patch(
+          '/api/don-hang/${widget.donHangId}/trang-thai',
+          duLieu: {'trang_thai': 'HUY', 'ly_do_huy': lyDo},
+          guiKemToken: true,
+        );
+      } else {
+        await auth.api.post(
+          '/api/don-hang/ma-client/${widget.maClient}/huy',
+          duLieu: {'ly_do_huy': lyDo},
+          guiKemToken: false,
+        );
+      }
 
       if (!mounted) return;
 
@@ -687,6 +710,32 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
 
       // Tải lại trạng thái mới nhất từ backend.
       await _taiDonHang();
+    } on ApiLoiException catch (e) {
+      if (!mounted) return;
+
+      if (e.statusCode == 409) {
+        // Trạng thái đơn đã thay đổi trên backend.
+        await _taiDonHang();
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Đơn hàng đã thay đổi trạng thái. '
+              'Thông tin mới nhất đã được cập nhật.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thể hủy đơn: ${e.message}'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 
