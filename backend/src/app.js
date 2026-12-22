@@ -4,6 +4,7 @@ const AppError = require('./utils/AppError');
 const { errorHandler } = require('./middleware/errorHandler');
 const caLam = require('./routes/caLam');
 const orders = require('./routes/orders');
+const auth = require('./routes/auth');
 
 const app = express();
 
@@ -17,11 +18,12 @@ app.use('/api/ca-lam', caLam.routeMoCa);
 app.use('/api/don-hang', orders.routeDatMon);
 app.use('/api/don-hang', orders.routeHuyCongKhai);
 app.use('/api/don-hang', orders.routeTrangThai);
+app.use('/api/auth', auth.routeDoiMatKhau);
 app.use(express.json());
 
 app.use('/health', require('./routes/health'));
 
-app.use('/api/auth', require('./routes/auth'));
+app.use('/api/auth', auth);
 app.use('/api/menu', require('./routes/menu'));
 app.use('/api/don-hang', orders);
 app.use('/api/ca-lam', caLam);

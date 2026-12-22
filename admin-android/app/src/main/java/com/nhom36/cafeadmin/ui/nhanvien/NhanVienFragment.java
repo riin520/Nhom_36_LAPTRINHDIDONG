@@ -8,6 +8,8 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -15,6 +17,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.AdminModels.NhanVien;
 import com.nhom36.cafeadmin.api.ApiClient;
@@ -46,6 +49,7 @@ public class NhanVienFragment extends ScreenFragment {
     private String tuKhoa = "";
     private TextView tvTongKet;
     private LinearLayout ds;
+    private AlertDialog hopMatKhauTam;
 
     @Override
     public void onCreate(@Nullable Bundle saved) {
@@ -65,6 +69,8 @@ public class NhanVienFragment extends ScreenFragment {
 
     @Override
     public void onDestroyView() {
+        if (hopMatKhauTam != null) hopMatKhauTam.dismiss();
+        dangLam.clear();
         tvTongKet = null;
         ds = null;
         super.onDestroyView();
@@ -213,6 +219,14 @@ public class NhanVienFragment extends ScreenFragment {
         });
         khoa.setEnabled(!ban);
         a.addView(khoa, AdminUi.lechTrai(c, 8));
+        if (laChuChuoi() && "QUAN_LY".equals(n.vaiTro)) {
+            Button reset = AdminUi.button(c, "Đặt lại mật khẩu", AdminUi.NUT_VIEN);
+            reset.setEnabled(!ban);
+            reset.setOnClickListener(v -> AdminUi.confirm(c, "Đặt lại mật khẩu của " + n.hoTen + "?",
+                    "Máy chủ sẽ tạo mật khẩu tạm. Mật khẩu hiện tại sẽ mất hiệu lực khi đăng nhập.",
+                    "Đặt lại", false, () -> datLaiMatKhau(n)));
+            a.addView(reset, AdminUi.lechTrai(c, 8));
+        }
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(a);
@@ -221,6 +235,67 @@ public class NhanVienFragment extends ScreenFragment {
     }
 
     // ------------------------------------------------------------------ Thao tac
+
+    private void datLaiMatKhau(NhanVien nhanVien) {
+        if (!isCurrentScreen() || !laChuChuoi() || !"QUAN_LY".equals(nhanVien.vaiTro)
+                || dangLam.contains(nhanVien.id)) return;
+        dangLam.add(nhanVien.id);
+        ve();
+        run(ApiClient.service().nhanVienDatLaiMatKhau(nhanVien.id, new AdminModels.DatLaiMatKhauRequest()),
+                new Net<AdminModels.DatLaiMatKhauResponse>(this) {
+            @Override protected void ok(AdminModels.DatLaiMatKhauResponse response) {
+                dangLam.remove(Long.valueOf(nhanVien.id));
+                ve();
+                if (response != null && response.daDatLai && response.id == nhanVien.id
+                        && response.matKhauTam != null && !response.matKhauTam.isEmpty()) {
+                    hienMatKhauTam(response.matKhauTam);
+                    response.matKhauTam = null;
+                } else {
+                    toast("Không nhận được mật khẩu tạm. Hãy kiểm tra trước khi đặt lại lần nữa.");
+                }
+            }
+
+            @Override protected void loi(ApiErrors.Err e) {
+                dangLam.remove(Long.valueOf(nhanVien.id));
+                ve();
+                toast(e.http == 0 || e.http >= 500
+                        ? "Chưa xác định kết quả. Hãy kiểm tra trước khi đặt lại lần nữa." : e.message);
+            }
+        });
+    }
+
+    private void hienMatKhauTam(String matKhau) {
+        if (hopMatKhauTam != null) hopMatKhauTam.dismiss();
+        Context c = requireContext();
+        LinearLayout noiDung = new LinearLayout(c);
+        noiDung.setOrientation(LinearLayout.VERTICAL);
+        int pad = AdminUi.dp(c, 20);
+        noiDung.setPadding(pad, pad, pad, 0);
+        TextView giaTri = AdminUi.text(c, matKhau, 22, true, AdminUi.TEXT);
+        giaTri.setSaveEnabled(false);
+        noiDung.addView(giaTri);
+        AdminUi.gap(c, noiDung, 12);
+        noiDung.addView(AdminUi.muted(c, "Mật khẩu chỉ hiển thị ở đây. Gửi riêng cho nhân viên và nhắc họ đổi sau khi đăng nhập."));
+
+        AlertDialog dlg = new AlertDialog.Builder(c)
+                .setTitle("Mật khẩu tạm")
+                .setView(noiDung)
+                .setPositiveButton("Đóng", null)
+                .create();
+        Window window = dlg.getWindow();
+        if (window == null) {
+            giaTri.setText("");
+            toast("Không mở được hộp thoại bảo mật để hiển thị mật khẩu tạm.");
+            return;
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dlg.setOnDismissListener(dismissed -> {
+            giaTri.setText("");
+            if (hopMatKhauTam == dlg) hopMatKhauTam = null;
+        });
+        hopMatKhauTam = dlg;
+        dlg.show();
+    }
 
     private void datKhoa(final NhanVien n, final boolean khoa) {
         dangLam.add(n.id);

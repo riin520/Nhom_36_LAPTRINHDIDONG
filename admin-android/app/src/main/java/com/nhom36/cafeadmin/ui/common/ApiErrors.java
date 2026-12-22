@@ -110,6 +110,8 @@ public final class ApiErrors {
             // nhan vien
             case "SDT_DA_TON_TAI": return "Số điện thoại đã được sử dụng.";
             case "EMAIL_DA_TON_TAI": return "Email đã được sử dụng.";
+            case "MAT_KHAU_CU_SAI": return "Mật khẩu hiện tại không đúng.";
+            case "MAT_KHAU_DA_THAY_DOI": return "Mật khẩu hoặc trạng thái tài khoản vừa thay đổi. Hãy kiểm tra lại.";
             case "NHAN_VIEN_DANG_CO_CA_MO": return "Nhân viên đang có ca mở, hãy chốt ca trước.";
             case "KHONG_THE_TU_KHOA": return "Không thể tự khóa tài khoản của chính mình.";
             case "KHONG_THE_TU_DOI_QUYEN": return "Không thể tự đổi vai trò của chính mình.";

@@ -194,4 +194,85 @@ public class AdminContractTest {
             }
         }
     }
+
+    @Test public void staffLockAndResetHaveIndependentRoutesAndBodies() throws IOException {
+        server(200, "{\"id\":3,\"bi_khoa\":true}")
+                .nhanVienKhoa(3, new AdminModels.KhoaRequest(true)).execute();
+        assertEquals("PATCH", request.method());
+        assertEquals("/api/nguoi-dung/3/khoa", request.url().encodedPath());
+        assertEquals("{\"bi_khoa\":true}", body().toString());
+
+        AdminModels.DatLaiMatKhauResponse reset = server(200,
+                "{\"id\":3,\"da_dat_lai\":true,\"mat_khau_tam\":\"fixture-only\"}")
+                .nhanVienDatLaiMatKhau(3, new AdminModels.DatLaiMatKhauRequest()).execute().body();
+        assertNotNull(reset);
+        assertTrue(reset.daDatLai);
+        assertEquals(3L, reset.id);
+        assertEquals("fixture-only", reset.matKhauTam);
+        assertEquals("POST", request.method());
+        assertEquals("/api/nguoi-dung/3/dat-lai-mat-khau", request.url().encodedPath());
+        assertEquals("{}", body().toString());
+    }
+
+    @Test public void changePasswordUsesExplicitFieldsAndReadsConflict() throws IOException {
+        AdminModels.DoiMatKhauRequest change = new AdminModels.DoiMatKhauRequest("fixture-cu", "fixture-moi");
+        AdminModels.DoiMatKhauResponse changed = server(200, "{\"da_doi\":true}").doiMatKhau(change).execute().body();
+        assertNotNull(changed);
+        assertTrue(changed.daDoi);
+        assertEquals("POST", request.method());
+        assertEquals("/api/auth/doi-mat-khau", request.url().encodedPath());
+        assertEquals("fixture-cu", body().get("mat_khau_cu").getAsString());
+        assertEquals("fixture-moi", body().get("mat_khau_moi").getAsString());
+        assertEquals(2, body().size());
+
+        ApiErrors.Err conflict = ApiErrors.tuPhanHoi(server(409,
+                "{\"error\":{\"code\":\"MAT_KHAU_DA_THAY_DOI\",\"message\":\"fixture\"}}")
+                .doiMatKhau(change).execute());
+        assertEquals(409, conflict.http);
+        assertEquals("MAT_KHAU_DA_THAY_DOI", conflict.code);
+    }
+
+    @Test public void dashboardDecodesLongValuesAndUsesOptionalBranchScope() throws IOException {
+        AdminModels.TongQuan row = server(200,
+                "{\"chi_nhanh_id\":2,\"hom_nay\":{\"so_don\":3000000000,\"doanh_thu\":5000000000},"
+                        + "\"hom_qua\":{\"so_don\":1,\"doanh_thu\":12000},\"dang_xu_ly\":{\"cho_pha\":4}}")
+                .tongQuan(2).execute().body();
+        assertNotNull(row);
+        assertEquals(Integer.valueOf(2), row.chiNhanhId);
+        assertEquals(3000000000L, row.homNay.soDon);
+        assertEquals(5000000000L, row.homNay.doanhThu);
+        assertEquals(12000L, row.homQua.doanhThu);
+        assertEquals(4L, row.dangXuLy.choPha);
+        assertEquals("GET", request.method());
+        assertEquals("/api/bao-cao/tong-quan", request.url().encodedPath());
+        assertEquals("2", request.url().queryParameter("chi_nhanh_id"));
+
+        server(200, "{\"chi_nhanh_id\":null}").tongQuan(null).execute();
+        assertNull(request.url().queryParameter("chi_nhanh_id"));
+    }
+
+    @Test public void branchUpdatePreservesSecondPrecisionAndOmitsUnchangedActivity() throws IOException {
+        AdminModels.CapNhatChiNhanhRequest update = new AdminModels.CapNhatChiNhanhRequest(
+                "Fixture", "Địa chỉ", "Quận", null, "07:10:15", "22:05:25", null);
+        AdminModels.ChiNhanh row = server(200,
+                "{\"id\":2,\"gio_mo\":\"07:10:15\",\"gio_dong\":\"22:05:25\",\"sdt\":null,\"dang_hoat_dong\":true}")
+                .chiNhanhUpdate(2, update).execute().body();
+        assertNotNull(row);
+        assertEquals("07:10:15", row.gioMo);
+        assertEquals("22:05:25", row.gioDong);
+        assertTrue(row.dangHoatDong);
+        assertNull(row.sdt);
+        assertEquals("PUT", request.method());
+        assertEquals("/api/chi-nhanh/2", request.url().encodedPath());
+        assertFalse(body().has("dang_hoat_dong"));
+        assertEquals("07:10:15", body().get("gio_mo").getAsString());
+
+        AdminModels.CapNhatChiNhanhRequest pause = new AdminModels.CapNhatChiNhanhRequest(
+                "Fixture", "Địa chỉ", "Quận", null, "07:10:15", "22:05:25", false);
+        ApiErrors.Err conflict = ApiErrors.tuPhanHoi(server(409,
+                "{\"error\":{\"code\":\"CHI_NHANH_DANG_CO_CA_MO\",\"message\":\"fixture\"}}")
+                .chiNhanhUpdate(2, pause).execute());
+        assertFalse(body().get("dang_hoat_dong").getAsBoolean());
+        assertEquals("CHI_NHANH_DANG_CO_CA_MO", conflict.code);
+    }
 }

@@ -44,4 +44,6 @@
     <string name="huy">Huỷ</string>
     <string name="mo_menu">Mở menu</string>
     <string name="dong_menu">Đóng menu</string>
+    <string name="menu_het_hang">Báo hết hàng</string>
+    <string name="menu_doi_mat_khau">Đổi mật khẩu</string>
 </resources>

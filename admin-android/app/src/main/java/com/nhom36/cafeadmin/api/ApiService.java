@@ -40,6 +40,9 @@ public interface ApiService {
     @GET("api/chi-nhanh")
     Call<List<AdminModels.ChiNhanh>> chiNhanhList();
 
+    @PUT("api/chi-nhanh/{id}")
+    Call<AdminModels.ChiNhanh> chiNhanhUpdate(@Path("id") int id, @Body AdminModels.CapNhatChiNhanhRequest body);
+
     // ---- Ban & QR
     @GET("api/chi-nhanh/{id}/ban")
     Call<List<BanResponse>> banList(@Path("id") int chiNhanhId);
@@ -100,6 +103,10 @@ public interface ApiService {
     Call<AdminModels.NhanVien> nhanVienKhoa(
         @Path("id") long id, @Body AdminModels.KhoaRequest body);
 
+    @POST("api/nguoi-dung/{id}/dat-lai-mat-khau")
+    Call<AdminModels.DatLaiMatKhauResponse> nhanVienDatLaiMatKhau(
+        @Path("id") long id, @Body AdminModels.DatLaiMatKhauRequest body);
+
     // ---- Bao cao
     @GET("api/bao-cao/doanh-thu")
     Call<List<DoanhThuResponse>> doanhThu(
@@ -122,6 +129,12 @@ public interface ApiService {
 
     @POST("api/auth/dang-nhap")
     Call<DangNhapResponse> login(@Body DangNhapRequest body);
+
+    @POST("api/auth/doi-mat-khau")
+    Call<AdminModels.DoiMatKhauResponse> doiMatKhau(@Body AdminModels.DoiMatKhauRequest body);
+
+    @GET("api/bao-cao/tong-quan")
+    Call<AdminModels.TongQuan> tongQuan(@Query("chi_nhanh_id") Integer chiNhanhId);
 
     @GET("api/nhom-mon")
     Call<List<MenuModels.NhomMonItem>> nhomMonList();

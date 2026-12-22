@@ -1,6 +1,9 @@
+const { randomBytes } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { truyVan, trongGiaoDich } = require('../db');
 const AppError = require('../utils/AppError');
+const { docBody } = require('../utils/catalogInput');
+const { docTaiKhoanKhiGhi } = require('../services/catalogAuthorization');
 
 const TRUONG_TAO = ['ho_ten', 'sdt', 'email', 'mat_khau', 'chi_nhanh_id'];
 const SDT_RE = /^0[0-9]{9,10}$/;
@@ -66,15 +69,19 @@ const DOC_TRUONG_CAP_NHAT = {
   chi_nhanh_id: docChiNhanhId,
 };
 
+function docMatKhau(value) {
+  if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 72 || [...value].length < 6) {
+    throw loiDuLieu('mat_khau');
+  }
+  return value;
+}
+
 function docThongTinTao(body) {
   kiemTraBody(body, TRUONG_TAO);
   const hoTen = docHoTen(body.ho_ten);
   const sdt = docSdt(body.sdt);
   const email = docEmail(body.email ?? null);
-  const { mat_khau: matKhau } = body;
-  if (typeof matKhau !== 'string' || Buffer.byteLength(matKhau, 'utf8') > 72 || [...matKhau].length < 6) {
-    throw loiDuLieu('mat_khau');
-  }
+  const matKhau = docMatKhau(body.mat_khau);
   const chiNhanhId = docChiNhanhId(body.chi_nhanh_id);
 
   return { hoTen, sdt, email, matKhau, chiNhanhId };
@@ -193,4 +200,40 @@ async function datKhoa(req, res) {
   res.json(await ghiCapNhat(id, { bi_khoa }));
 }
 
-module.exports = { danhSach, tao, capNhat, datKhoa };
+async function datLaiMatKhau(req, res) {
+  const actorId = req.nguoiDung.id;
+  if (!Number.isSafeInteger(actorId) || actorId < 1) {
+    throw new AppError(403, 'FORBIDDEN', 'Khong xac dinh duoc tai khoan');
+  }
+  const id = docId(req.params.id);
+  const body = docBody(req.body ?? {});
+  if (Object.keys(body).some(k => k !== 'mat_khau')) throw loiDuLieu('body');
+  const tuSinh = body.mat_khau === undefined || body.mat_khau === null || body.mat_khau === '';
+
+  const { rows: [nhanVien] } = await truyVan(
+    "SELECT mat_khau_hash FROM nguoi_dung WHERE id = $1 AND vai_tro = 'QUAN_LY'", [id]
+  );
+  if (!nhanVien) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay nhan vien');
+
+  const matKhau = tuSinh ? randomBytes(12).toString('base64url') : docMatKhau(body.mat_khau);
+  const hash = await bcrypt.hash(matKhau, 10);
+  await trongGiaoDich(async client => {
+    const actor = await docTaiKhoanKhiGhi(client, actorId);
+    if (actor.vai_tro !== 'CHU_CHUOI') throw new AppError(403, 'FORBIDDEN', 'Khong du quyen');
+    const kq = await client.query(
+      `UPDATE nguoi_dung SET mat_khau_hash = $1
+        WHERE id = $2 AND vai_tro = 'QUAN_LY' AND mat_khau_hash = $3`,
+      [hash, id, nhanVien.mat_khau_hash]
+    );
+    if (!kq.rowCount) {
+      throw new AppError(409, 'MAT_KHAU_DA_THAY_DOI', 'Mat khau hoac trang thai tai khoan da thay doi');
+    }
+  });
+
+  res.set('Cache-Control', 'no-store');
+  const ketQua = { id, da_dat_lai: true };
+  if (tuSinh) ketQua.mat_khau_tam = matKhau;
+  res.json(ketQua);
+}
+
+module.exports = { danhSach, tao, capNhat, datKhoa, datLaiMatKhau };

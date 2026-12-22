@@ -1,18 +1,23 @@
 package com.nhom36.cafeadmin.ui;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import com.nhom36.cafeadmin.api.AdminModels;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import com.nhom36.cafeadmin.MainActivity;
 import com.nhom36.cafeadmin.api.AdminModels.TongQuan;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
 import com.nhom36.cafeadmin.ui.common.Fmt;
 import com.nhom36.cafeadmin.ui.common.Net;
 import com.nhom36.cafeadmin.ui.common.ScreenFragment;
+import java.util.Objects;
+import retrofit2.Call;
 
 /**
  * Tong quan: doanh thu hom nay so voi hom qua, don dang xu ly, ca dang mo, mon het hang,
@@ -26,10 +31,24 @@ public class TongQuanFragment extends ScreenFragment {
 
     private boolean caChuoi;
     private LinearLayout khung;
+    private Call<TongQuan> dangTai;
+
+    @Override
+    public void onCreate(@Nullable Bundle saved) {
+        super.onCreate(saved);
+        caChuoi = laChuChuoi() && (chiNhanhId == null || (saved != null && saved.getBoolean("caChuoi")));
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("caChuoi", caChuoi);
+    }
 
     @Override
     public void onDestroyView() {
         khung = null;
+        dangTai = null;
         super.onDestroyView();
     }
 
@@ -46,7 +65,32 @@ public class TongQuanFragment extends ScreenFragment {
 
     @Override
     protected void load() {
-        showError("Tổng quan chưa có dữ liệu từ máy chủ.");
+        if (!laChuChuoi() && chiNhanhId == null) {
+            showError("Chưa xác định được chi nhánh của quản lý.");
+            return;
+        }
+
+        final Integer scope = caChuoi ? null : chiNhanhId;
+        if (dangTai != null) dangTai.cancel();
+        dangTai = run(ApiClient.service().tongQuan(scope), new Net<TongQuan>(this) {
+            @Override protected void ok(TongQuan t) {
+                dangTai = null;
+                if (t == null || t.homNay == null || !Objects.equals(t.chiNhanhId, scope)) {
+                    showError("Không xác minh được phạm vi dữ liệu tổng quan.");
+                    return;
+                }
+                ve(t);
+                showContent();
+            }
+
+            @Override protected void loi(ApiErrors.Err e) {
+                dangTai = null;
+                showError(e.message);
+                if (e.http == 403 && laQuanLy() && getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).taiPhamVi();
+                }
+            }
+        });
     }
 
     private static String chenh(long nay, long qua) {
@@ -80,7 +124,7 @@ public class TongQuanFragment extends ScreenFragment {
         LinearLayout dau = AdminUi.row(c);
         String pv = caChuoi ? "Cả chuỗi" : tenChiNhanh();
         dau.addView(AdminUi.text(c, pv, 18, true, AdminUi.TEXT), AdminUi.chiaDeu());
-        if (laChuChuoi()) {
+        if (laChuChuoi() && chiNhanhId != null) {
             Button doi = AdminUi.button(c, caChuoi ? "Xem chi nhánh đang chọn" : "Xem cả chuỗi", AdminUi.NUT_VIEN);
             doi.setOnClickListener(v -> {
                 caChuoi = !caChuoi;
@@ -106,8 +150,8 @@ public class TongQuanFragment extends ScreenFragment {
         o(c, h2, "Tiền mặt", Fmt.tien(t.homNay.tienMat), AdminUi.TEXT);
         o(c, h2, "Chuyển khoản", Fmt.tien(t.homNay.chuyenKhoan), AdminUi.TEXT);
         LinearLayout h3 = hang(c);
-        int cho = t.dangXuLy == null ? 0 : t.dangXuLy.choPha;
-        int pha = t.dangXuLy == null ? 0 : t.dangXuLy.dangPha;
+        long cho = t.dangXuLy == null ? 0 : t.dangXuLy.choPha;
+        long pha = t.dangXuLy == null ? 0 : t.dangXuLy.dangPha;
         o(c, h3, "Đơn chờ pha", String.valueOf(cho), cho > 0 ? AdminUi.WARN : AdminUi.TEXT);
         o(c, h3, "Đang pha", String.valueOf(pha), pha > 0 ? AdminUi.INFO : AdminUi.TEXT);
         LinearLayout h4 = hang(c);
@@ -127,7 +171,7 @@ public class TongQuanFragment extends ScreenFragment {
 
         AdminUi.gap(c, khung, 10);
         Button lamMoi = AdminUi.button(c, "Làm mới", AdminUi.NUT_VIEN);
-        lamMoi.setOnClickListener(v -> load());
+        lamMoi.setOnClickListener(v -> taiLai());
         khung.addView(lamMoi);
     }
 }
