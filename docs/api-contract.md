@@ -396,7 +396,7 @@ Hai dòng đầu của response toàn chuỗi.
 
 ## 9. API quản trị khuyến mãi tuần 12
 
-Bốn API đã được kiểm thử HTTP với PostgreSQL local qua DB adapter. Tất cả yêu cầu `Authorization: Bearer <token>` của tài khoản `CHU_CHUOI`. POST, PUT và PATCH gửi JSON với `Content-Type: application/json`. [Bằng chứng nghiệm thu](week12/evidence/W12-P4-voucher-api.md)
+Bốn API đã được kiểm thử HTTP với PostgreSQL local qua DB adapter. GET yêu cầu JWT `CHU_CHUOI` hoặc `QUAN_LY`. POST, PUT và PATCH chỉ dành cho `CHU_CHUOI`. POST, PUT và PATCH gửi JSON với `Content-Type: application/json`. [Bằng chứng nghiệm thu](week12/evidence/W12-P4-voucher-api.md)
 
 ### 9.1. Trường dữ liệu và validation
 
@@ -413,17 +413,18 @@ Mỗi bản ghi response có đủ các trường sau. Tiền là số nguyên �
 | `tu_luc`, `den_luc` | Timestamp có múi giờ tường minh, với `den_luc > tu_luc` | Bắt buộc | Bắt buộc |
 | `so_luot_toi_da` | Số nguyên từ 1 đến `2147483647` | Bắt buộc | Bắt buộc |
 | `da_dung` | Số nguyên không âm, số lượt đã sử dụng | Server khởi tạo `0` | Chỉ đọc |
-| `chi_nhanh_id` | `null` cho toàn chuỗi hoặc ID nguyên dương của chi nhánh tồn tại. Chấp nhận chi nhánh đang tạm nghỉ | Mặc định `null` | Bắt buộc, chấp nhận `null` |
+| `chi_nhanh_id` | Trường tương thích cũ. `null` dành cho toàn chuỗi. Với phạm vi riêng, trả ID mốc của tập chi nhánh. | Tùy chọn khi dùng định dạng cũ | Dùng khi PUT theo định dạng cũ cho mã một chi nhánh hoặc toàn chuỗi |
+| `pham_vi`, `chi_nhanh_ids` | DTO mới. `TOAN_CHUOI` trả `[]`, `CHI_NHANH` trả toàn bộ ID được áp dụng. | Chọn định dạng mới hoặc cũ | Dùng định dạng mới để cập nhật mã nhiều chi nhánh |
 | `dang_bat` | Boolean cấu hình bật/tắt | Mặc định `true` | Cập nhật qua PATCH |
 | `tao_luc` | Timestamp UTC do server ghi | Server cấp | Chỉ đọc |
 
 - `tu_luc` và `den_luc` nhận ngày giờ ISO-8601 hợp lệ có `Z` hoặc offset tường minh, ví dụ `+07:00`, `+0700` hoặc `+07`. Phần giây có tối đa 3 chữ số thập phân. Response chuẩn hóa về UTC dạng `YYYY-MM-DDTHH:mm:ss.sssZ`. Hai timestamp biểu diễn cùng một thời điểm không thỏa điều kiện `den_luc > tu_luc`. Có thể cấu hình khoảng thời gian trong quá khứ.
-- ID trên URL phải gồm chữ số thập phân và biểu diễn được thành số nguyên dương an toàn trong JavaScript. Body chỉ được chứa trường được phép cho thao tác. Với PUT, gửi đầy đủ 8 trường cấu hình, gồm cả hai trường nullable. Các trường `ma`, `id`, `tao_luc`, `da_dung` và `dang_bat` trong body PUT trả `400 VALIDATION`. Muốn đổi chuỗi mã, tắt mã cũ và tạo mã mới.
-- PUT kiểm tra lượt trên dòng đã khóa. Giới hạn mới có thể bằng `da_dung` nếu vẫn dương. Khi đó mã đã hết lượt. `dang_bat` là cờ cấu hình, nên một mã đang bật vẫn có thể hết hạn, chưa đến hạn hoặc hết lượt.
+- ID trên URL phải gồm chữ số thập phân và biểu diễn được thành số nguyên dương an toàn trong JavaScript. Body chỉ được chứa trường được phép cho thao tác. Với PUT, gửi đủ cấu hình, gồm trần giảm và một cách khai báo phạm vi duy nhất. Xem mục 20. Các trường `ma`, `id`, `tao_luc`, `da_dung` và `dang_bat` trong body PUT trả `400 VALIDATION`. Muốn đổi chuỗi mã, tắt mã cũ và tạo mã mới.
+- PUT kiểm tra lượt và trạng thái trên dòng đã khóa. Mã đang bật, trong hạn và còn lượt trả 409 MA_DANG_AP_DUNG. Có thể sửa mã chưa bắt đầu, hết hạn, hết lượt hoặc đang tắt. Giới hạn mới có thể bằng `da_dung` nếu vẫn dương. Khi đó mã đã hết lượt. `dang_bat` là cờ cấu hình, nên một mã đang bật vẫn có thể hết hạn, chưa đến hạn hoặc hết lượt.
 
 ### 9.2. Danh sách khuyến mãi
 
-`GET /api/ma-giam-gia`, không cần query hoặc body. Trả `200` với mảng sắp xếp theo `id` giảm dần, gồm cả mã tắt, chưa đến hạn, hết hạn hoặc hết lượt. Danh sách rỗng trả `[]`.
+`GET /api/ma-giam-gia`, không cần query hoặc body. Trả `200` với mảng sắp xếp theo `id` giảm dần, gồm cả mã tắt, chưa đến hạn, hết hạn hoặc hết lượt. Danh sách rỗng trả `[]`. Quản lý chỉ nhận mã toàn chuỗi và mã áp dụng tại chi nhánh hiện hành lấy từ DB.
 
 Ví dụ response `200`.
 
@@ -556,12 +557,13 @@ Ví dụ response `200`, với duy nhất cờ `dang_bat` thay đổi so với b
 | --- | --- | --- |
 | `400` | `VALIDATION` | JSON sai cú pháp, body hoặc ID sai, trường lạ hoặc giá trị vi phạm validation. |
 | `401` | `UNAUTHORIZED` | Thiếu token, token sai hoặc hết hạn, hoặc tài khoản trong token không tồn tại. |
-| `403` | `FORBIDDEN` | Người dùng đã xác thực có vai trò khác `CHU_CHUOI`. |
+| `403` | `FORBIDDEN` | Quyền không phù hợp với route hoặc quản lý thiếu phạm vi chi nhánh hợp lệ. |
 | `403` | `TAI_KHOAN_BI_KHOA` | Tài khoản đang bị khóa. |
 | `404` | `NOT_FOUND` | ID mã hợp lệ nhưng bản ghi không tồn tại khi PUT hoặc PATCH. |
 | `404` | `CHI_NHANH_KHONG_TON_TAI` | ID chi nhánh hợp lệ nhưng không tồn tại khi POST hoặc PUT. |
 | `409` | `DU_LIEU_DA_TON_TAI` | Tạo mã trùng. |
 | `409` | `SO_LUOT_NHO_HON_DA_DUNG` | Giới hạn lượt trong PUT thấp hơn số lượt đã dùng. |
+| `409` | `MA_DANG_AP_DUNG` | Mã đang bật, trong hạn và còn lượt. |
 | `500` | `INTERNAL`, `CAU_HINH_SAI` | Lỗi ngoài dự kiến hoặc cấu hình xác thực không hợp lệ. |
 
 Ví dụ `409` khi PUT giảm giới hạn dưới số lượt đã dùng.
@@ -570,7 +572,7 @@ Ví dụ `409` khi PUT giảm giới hạn dưới số lượt đã dùng.
 {
   "error": {
     "code": "SO_LUOT_NHO_HON_DA_DUNG",
-    "message": "So luot toi da nho hon so luot da dung"
+    "message": "Số lượt tối đa nhỏ hơn số lượt đã dùng"
   }
 }
 ```
@@ -581,7 +583,7 @@ Ví dụ `409` khi PUT giảm giới hạn dưới số lượt đã dùng.
 
 Engine tính `PHAN_TRAM` từ tổng tiền hàng và áp mức trần nếu có. Với `SO_TIEN`, engine lấy mức cố định. Tiền giảm được làm tròn xuống bội 1.000 đ và giới hạn bằng tổng tiền hàng. [Engine tính giảm giá](../backend/src/services/pricing.js#L242)
 
-Kiểm tra mã chỉ báo giá. Tạo đơn tính lại và tăng lượt trong transaction hiện có. PUT và PATCH khuyến mãi giữ nguyên tiền đã lưu trên đơn lịch sử. Đơn đang xử lý có thể dùng cấu hình khuyến mãi đã đọc trước khi chủ chuỗi cập nhật nếu vẫn thỏa điều kiện kiểm tra cuối transaction. [Luồng tạo đơn](../backend/src/controllers/orderController.js#L307)
+Kiểm tra mã chỉ báo giá. Tạo đơn tính lại và tăng lượt trong transaction hiện có. PUT và PATCH khuyến mãi giữ nguyên tiền đã lưu trên đơn lịch sử. UPDATE tăng lượt kiểm tra phiên bản cấu hình đã dùng để tính tiền. Thay đổi cấu hình hoặc phạm vi trong lúc tạo đơn trả `409 BAO_GIA_DA_THAY_DOI` và rollback. [Luồng tạo đơn](../backend/src/controllers/orderController.js#L307)
 
 ## 10. API quản trị nhân viên tuần 13
 
@@ -1216,7 +1218,7 @@ Dùng snapshot hiện có. Nếu phát hiện thiếu chi tiết hoặc liên k�
 {"error":{"code":"MA_CLIENT_XUNG_DOT","message":"Ma yeu cau dat don da duoc su dung"}}
 ```
 
-Đơn mới dùng một client `READ COMMITTED`. Kiểm bàn/chi nhánh, khóa ca mở `FOR UPDATE`, kiểm lại UUID, đọc giá, ghi đơn `CHO_PHA`, chi tiết, snapshot lựa chọn, log và tăng lượt có điều kiện trước COMMIT. Không gửi 201 trước khi COMMIT hoàn tất. Cả bước kiểm hạn voucher của create và bước UPDATE cuối dùng so sánh TIMESTAMPTZ tại `now()` của transaction PostgreSQL. Cờ bật, khoảng hiệu lực và lượt được kiểm ở UPDATE cuối. Cấu hình thương mại đã đọc có thể tiếp tục dùng khi guard cuối đạt. UPDATE 0 dòng trả 400 `MA_HET_LUOT` và rollback. Transaction có thể kết thúc sau lúc voucher hết hạn nếu mốc bắt đầu còn trong hạn. Hai phương thức thanh toán là ghi nhận thủ công. [Transaction create](../backend/src/controllers/orderController.js#L201) · [Guard voucher](../backend/src/services/pricingService.js#L23)
+Đơn mới dùng một client `READ COMMITTED`. Kiểm bàn/chi nhánh, khóa ca mở `FOR UPDATE`, kiểm lại UUID, đọc giá, ghi đơn `CHO_PHA`, chi tiết, snapshot lựa chọn, log và tăng lượt có điều kiện trước COMMIT. Không gửi 201 trước khi COMMIT hoàn tất. Cả bước kiểm hạn voucher của create và bước UPDATE cuối dùng so sánh TIMESTAMPTZ tại `now()` của transaction PostgreSQL. Cờ bật, khoảng hiệu lực và lượt được kiểm ở UPDATE cuối. UPDATE cuối còn so phiên bản cấu hình đã đọc. UPDATE 0 dòng rollback và trả `409 BAO_GIA_DA_THAY_DOI` nếu phiên bản đã khác, hoặc `400 MA_HET_LUOT` nếu guard lượt/hiệu lực thất bại với cùng phiên bản. Transaction có thể kết thúc sau lúc voucher hết hạn nếu mốc bắt đầu còn trong hạn. Hai phương thức thanh toán là ghi nhận thủ công. [Transaction create](../backend/src/controllers/orderController.js#L201) · [Guard voucher](../backend/src/services/pricingService.js#L23)
 
 Mất kết nối trong COMMIT có thể chưa biết kết quả. App giữ UUID, payload và principal của intent để xác minh hoặc replay. 03.06 đã kiểm trường hợp hủy nhận HTTP và replay sau COMMIT, chưa kiểm ngắt kết nối PostgreSQL đúng COMMIT. SQL đọc xác nhận `LPAD` có thể trùng hậu tố mã đơn sau sequence 9.999. Scope này giữ nguyên schema, ca làm và các endpoint đọc/trạng thái/hủy đơn. [Evidence runtime và cleanup](week13/evidence/W13-FINAL-03-pricing-orders.md#u-w13-final-0306--postgresql-integration-và-concurrency-qa)
 
@@ -1562,3 +1564,14 @@ Giới hạn 72 byte UTF-8 áp dụng cho mật khẩu đăng ký mới. Đăng 
 ## Cập nhật Rev10 — mã đơn và QA (14/12/2026)
 
 Ghi chú LPAD ở §03.06 là kết quả lịch sử trước T01. T01 đã sửa DEFAULT tại hai schema để hậu tố có ít nhất 4 chữ số, không cắt khi vượt 9999; giữ tiền tố, mã cũ, kiểu VARCHAR(20) và UNIQUE. Migration trên QA 55433 và mốc 9999/10000/10001 PASS; không đổi API/DTO. Supabase chưa migration; cần thực hiện tại 07.07. Các giới hạn QA và kết quả T07 xem [biên bản Rev10](week13/evidence/W13-FINAL-07-release-acceptance.md).
+
+
+## 20. Final Backend Completion · BE-01 đến BE-06
+
+[Mẫu request/response, quy trình triển khai và hướng dẫn cho P2/P3](week13/HANDOVER-FINAL-BACKEND-COMPLETION.md).
+
+- `POST/PUT /api/ma-giam-gia` nhận phạm vi mới `pham_vi` bằng `TOAN_CHUOI` hoặc `CHI_NHANH`. Với `CHI_NHANH`, gửi `chi_nhanh_ids` là mảng số nguyên dương, không rỗng, không trùng, các chi nhánh phải tồn tại. Chọn cách gửi cũ `chi_nhanh_id` hoặc cách gửi mới. GET, POST, PUT, PATCH trả thêm `pham_vi` và `chi_nhanh_ids`. Mã nhiều chi nhánh yêu cầu PUT dùng định dạng mới.
+- Yêu cầu giỏ hàng tại check, quote và create nhận `topping: [{id, so_luong}]` hoặc `topping_id: [id]`. Định dạng cũ tương đương mỗi topping một phần. Không gửi cả hai trường. Không gửi lựa chọn số lượng 0. Snapshot và DTO chi tiết trả `so_luong`, `gia` vẫn là giá mỗi phần. Công thức nhân số phần với đơn giá topping trước khi nhân số lượng món. Lịch sử danh sách giữ dạng tóm tắt. Chi tiết đơn đọc snapshot.
+- Quote trả `bao_gia_du_kien` có `tong_tien_hang`, `tien_giam` và `thanh_tien`. Create nhận object tùy chọn cùng tên để đối chiếu với giá CSDL tính lại. Chênh lệch trả `409 BAO_GIA_DA_THAY_DOI` trước bước ghi đơn. Client lấy báo giá mới và yêu cầu xác nhận lại. Client cũ bỏ qua trường này. Replay đúng ý định vẫn trả đơn đã lưu.
+- `POST /api/mon` nhận tùy chọn `cau_hinh_gia`. `PUT /api/mon/:id/gia-chi-nhanh` nhận cấu hình giá hàng loạt với `pham_vi`, `gia_mac_dinh`, `chi_nhanh_ids` nếu chọn tập riêng và `gia_ngoai_le` nếu có. POST trả thêm `gia_chi_nhanh` khi gửi cấu hình. PUT trả `{mon_id, gia_chi_nhanh}`. Giá nguyên từ 0 đến 10.000.000đ. Hai route chỉ dành cho chủ chuỗi. PUT bảo toàn cờ `het_hang` và cấu hình các chi nhánh khác. Chế độ toàn chuỗi lấy những chi nhánh đang tồn tại khi truy vấn.
+- BE-05 sửa câu chữ trong `message` bằng tiếng Việt UTF-8. Client tiếp tục phân nhánh dựa trên HTTP status và `code`.

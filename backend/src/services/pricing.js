@@ -1,10 +1,10 @@
 const AppError = require('../utils/AppError');
-const { laId, docCacDong } = require('../utils/orderInput');
+const { laId, docCacDong, cacTopping } = require('../utils/orderInput');
 
 const SO_LON_NHAT = BigInt(Number.MAX_SAFE_INTEGER);
 
 function loiSoLieu() {
-  return new AppError(500, 'INTERNAL', 'Loi he thong');
+  return new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
 }
 
 // Chuyen text PostgreSQL sang so nguyen chinh xac truoc khi kiem mien JSON.
@@ -141,19 +141,19 @@ function tinhTien(dsMon, items) {
   const dongMon = [];
 
   for (const item of cacDong) {
-    const { mon_id: monId, so_luong: soLuong, tuy_chon_id: tcIds, topping_id: topIds } = item;
+    const { mon_id: monId, so_luong: soLuong, tuy_chon_id: tcIds } = item;
     const mon = monTheoId.get(monId);
     if (!mon || !mon.dang_ban || mon.gia_co_ban === null || mon.gia_co_ban === undefined) {
-      throw new AppError(400, 'MON_KHONG_BAN_TAI_CN', 'Chi nhanh khong ban mon nay');
+      throw new AppError(400, 'MON_KHONG_BAN_TAI_CN', 'Chi nhánh không bán món này');
     }
     if (mon.het_hang) {
-      throw new AppError(400, 'MON_HET_HANG', 'Mon da het hang');
+      throw new AppError(400, 'MON_HET_HANG', 'Món đã hết hàng');
     }
 
     const tcChon = tcIds.map((id) => {
       const tc = mon.tuy_chon.find((x) => x.id === id && x.dang_dung);
       if (!tc) {
-        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', 'Tuy chon khong thuoc mon hoac da ngung dung');
+        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', 'Tùy chọn không thuộc món hoặc đã ngừng sử dụng');
       }
       return tc;
     });
@@ -165,23 +165,23 @@ function tinhTien(dsMon, items) {
     for (const nhom of mon.nhom_tuy_chon || []) {
       const soChon = demTheoNhom.get(nhom.id) || 0;
       if (nhom.bat_buoc && soChon === 0) {
-        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhom "${nhom.ten}" phai chon it nhat 1`);
+        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhóm "${nhom.ten}" phải chọn ít nhất một tùy chọn`);
       }
       if (!nhom.chon_nhieu && soChon > 1) {
-        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhom "${nhom.ten}" chi duoc chon 1`);
+        throw new AppError(400, 'TUY_CHON_KHONG_HOP_LE', `Nhóm "${nhom.ten}" chỉ được chọn một tùy chọn`);
       }
     }
 
-    const topChon = topIds.map((id) => {
+    const topChon = cacTopping(item).map(({ id, so_luong }) => {
       const tp = (mon.topping || []).find((x) => x.id === id && x.dang_dung);
       if (!tp) {
-        throw new AppError(400, 'TOPPING_KHONG_HOP_LE', 'Topping khong thuoc mon hoac da ngung dung');
+        throw new AppError(400, 'TOPPING_KHONG_HOP_LE', 'Topping không thuộc món hoặc đã ngừng sử dụng');
       }
-      return tp;
+      return { ...tp, so_luong };
     });
 
     const phuThu = tcChon.reduce((tong, tc) => tong + docSoNguyen(tc.phu_thu), 0n) +
-      topChon.reduce((tong, tp) => tong + docSoNguyen(tp.gia), 0n);
+      topChon.reduce((tong, tp) => tong + docSoNguyen(tp.gia) * BigInt(tp.so_luong), 0n);
     const donGia = docSoNguyen(mon.gia_co_ban);
     const thanhTien = (donGia + phuThu) * BigInt(soLuong);
 
@@ -203,6 +203,7 @@ function tinhTien(dsMon, items) {
         id: tp.id,
         ten: tp.ten,
         gia: soJson(tp.gia),
+        so_luong: tp.so_luong,
       })),
     });
   }
@@ -219,7 +220,7 @@ function tinhGiamGia(maRow, tongTienHang, chiNhanhId, bayGio) {
   if (!maRow) return { tienGiam: 0, thanhTien: soJson(tong) };
 
   if (!maRow.dang_bat) {
-    throw new AppError(400, 'MA_TAT', 'Ma giam gia da tat');
+    throw new AppError(400, 'MA_TAT', 'Mã giảm giá đã tắt');
   }
 
   // Create dùng kết quả so TIMESTAMPTZ tại DB để giữ độ chính xác microsecond.
@@ -229,18 +230,19 @@ function tinhGiamGia(maRow, tongTienHang, chiNhanhId, bayGio) {
     trongHan = now >= new Date(maRow.tu_luc) && now <= new Date(maRow.den_luc);
   }
   if (!trongHan) {
-    throw new AppError(400, 'MA_HET_HAN', 'Ma giam gia da het han');
+    throw new AppError(400, 'MA_HET_HAN', 'Mã giảm giá ngoài thời gian hiệu lực');
   }
   if (maRow.chi_nhanh_id !== null && maRow.chi_nhanh_id !== undefined) {
-    if (docIdDb(maRow.chi_nhanh_id) !== docIdDb(chiNhanhId)) {
-      throw new AppError(400, 'MA_KHONG_AP_DUNG', 'Ma giam gia khong ap dung cho chi nhanh nay');
+    const ids = [maRow.chi_nhanh_id, ...(maRow.chi_nhanh_bo_sung || [])].map(docIdDb);
+    if (!ids.includes(docIdDb(chiNhanhId))) {
+      throw new AppError(400, 'MA_KHONG_AP_DUNG', 'Mã giảm giá không áp dụng cho chi nhánh này');
     }
   }
   if (docSoNguyen(maRow.da_dung) >= docSoNguyen(maRow.so_luot_toi_da)) {
-    throw new AppError(400, 'MA_HET_LUOT', 'Ma giam gia da het luot');
+    throw new AppError(400, 'MA_HET_LUOT', 'Mã giảm giá đã hết lượt');
   }
   if (tong < docSoNguyen(maRow.don_toi_thieu)) {
-    throw new AppError(400, 'CHUA_DU_DIEU_KIEN', 'Don hang chua dat gia tri toi thieu');
+    throw new AppError(400, 'CHUA_DU_DIEU_KIEN', 'Đơn hàng chưa đạt giá trị tối thiểu');
   }
 
   const giaTri = docSoNguyen(maRow.gia_tri);

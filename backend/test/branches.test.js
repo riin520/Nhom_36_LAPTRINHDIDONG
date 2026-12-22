@@ -177,7 +177,7 @@ test('CN-13 · Lỗi database trả 500 INTERNAL với envelope an toàn', async
   loiDb = new Error('N36_FIXTURE_SQL_CONNECTION_DETAIL');
   const r = await goi();
   kiemTraLoi(r, 500, 'INTERNAL');
-  assert.equal(r.body.error.message, 'Loi he thong');
+  assert.equal(r.body.error.message, 'Lỗi hệ thống');
   assert.equal(JSON.stringify(r.body).includes(loiDb.message), false);
 });
 

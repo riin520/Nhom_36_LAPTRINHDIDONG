@@ -233,9 +233,9 @@ ca('C14-SQL-07 · PUT FK thật, giới hạn quyền và validation không làm
   const missingMon = await put(thieu, f.a, { gia_co_ban: 30000 });
   const missingBranch = await put(f.match.id, thieu, { gia_co_ban: 30000 });
   kiemTraLoi(missingMon, 404, 'NOT_FOUND');
-  assert.equal(missingMon.body.error.message, 'Mon khong ton tai');
+  assert.equal(missingMon.body.error.message, 'Món không tồn tại');
   kiemTraLoi(missingBranch, 404, 'NOT_FOUND');
-  assert.equal(missingBranch.body.error.message, 'Chi nhanh khong ton tai');
+  assert.equal(missingBranch.body.error.message, 'Chi nhánh không tồn tại');
   const truoc = await docCauHinh(f.match.id, f.a);
   for (const token of [managerA, customer]) {
     for (const cn of [f.a, f.b]) kiemTraLoi(await put(f.match.id, cn, { gia_co_ban: 30000 }, token), 403, 'FORBIDDEN');

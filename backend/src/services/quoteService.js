@@ -15,14 +15,14 @@ async function docBan(executor, banId) {
     [banId]
   );
   if (r.rows.length === 0) {
-    throw new AppError(400, 'BAN_KHONG_HOP_LE', 'Ban khong ton tai');
+    throw new AppError(400, 'BAN_KHONG_HOP_LE', 'Bàn không tồn tại');
   }
   const ban = r.rows[0];
   if (!ban.dang_dung) {
-    throw new AppError(400, 'BAN_KHONG_HOP_LE', 'Ban dang khong su dung');
+    throw new AppError(400, 'BAN_KHONG_HOP_LE', 'Bàn đang ngừng sử dụng');
   }
   if (!ban.dang_hoat_dong) {
-    throw new AppError(409, 'CHI_NHANH_TAM_NGHI', 'Chi nhanh dang tam nghi');
+    throw new AppError(409, 'CHI_NHANH_TAM_NGHI', 'Chi nhánh đang tạm nghỉ');
   }
   return { ...ban, id: docIdDb(ban.id), chi_nhanh_id: docIdDb(ban.chi_nhanh_id) };
 }

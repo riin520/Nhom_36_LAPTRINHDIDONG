@@ -12,7 +12,7 @@ const PHU_THU_MAX = 1000000;
 function docGia(value, ten, max) {
   const so = docSoNguyen(value, ten);
   if (so < 0 || so > max) {
-    throw new AppError(400, 'GIA_KHONG_HOP_LE', ten + ' phai trong khoang 0..' + max);
+    throw new AppError(400, 'GIA_KHONG_HOP_LE', ten + ' phải trong khoảng 0..' + max);
   }
   return so;
 }
@@ -75,7 +75,7 @@ async function nhomMonCrud(req, res) {
   const id = docIdDuong(req.params.id, 'id');
   if (req.method === 'DELETE') {
     const r = await pool.query('DELETE FROM nhom_mon WHERE id=$1 RETURNING id', [id]);
-    banGhi(r, 'Nhom mon khong ton tai');
+    banGhi(r, 'Nhóm món không tồn tại');
     res.json({ deleted: true, id });
     return;
   }
@@ -85,14 +85,14 @@ async function nhomMonCrud(req, res) {
     [id, truong(body, 'ten', v => docTen(v, 'ten', 60), null),
       truong(body, 'thu_tu', docThuTu, null), truong(body, 'dang_hien', docBool, null)]
   );
-  res.json(taNhomMon(banGhi(r, 'Nhom mon khong ton tai')));
+  res.json(taNhomMon(banGhi(r, 'Nhóm món không tồn tại')));
 }
 
 function phamViChiNhanh(req, cnId) {
   if (req.nguoiDung.vai_tro !== 'QUAN_LY') return cnId;
   const hienTai = req.nguoiDung.chi_nhanh_id;
   if (!Number.isSafeInteger(hienTai) || hienTai < 1) {
-    throw new AppError(403, 'FORBIDDEN', 'Quan ly chua duoc gan chi nhanh hop le');
+    throw new AppError(403, 'FORBIDDEN', 'Quản lý chưa được gán chi nhánh hợp lệ');
   }
   const id = cnId ?? hienTai;
   kiemTraChiNhanh(req, id);
@@ -110,13 +110,13 @@ async function monGet(req, res) {
   }
   if (q.dang_ban !== undefined && q.dang_ban !== '') {
     if (typeof q.dang_ban !== 'string' || !['true', 'false'].includes(q.dang_ban.toLowerCase())) {
-      throw validation('dang_ban phai la true hoac false');
+      throw validation('dang_ban phải là true hoặc false');
     }
     params.push(q.dang_ban.toLowerCase() === 'true');
     dk.push('m.dang_ban = $' + params.length);
   }
   if (q.q !== undefined && (typeof q.q !== 'string' || q.q.includes('\0'))) {
-    throw validation('q phai la chuoi hop le');
+    throw validation('q phải là chuỗi hợp lệ');
   }
   if (q.q) {
     params.push('%' + q.q + '%');
@@ -136,16 +136,84 @@ function docNhomId(value, ten) {
   return docIdDuong(value, ten, true);
 }
 
+const THEM_MON = 'INSERT INTO mon (nhom_mon_id, ten, mo_ta, anh_url, dang_ban) VALUES ($1,$2,$3,$4,$5) RETURNING *';
+
+function docGiaHangLoat(value) {
+  const body = docBodyMonChiNhanh(value, ['pham_vi', 'chi_nhanh_ids', 'gia_mac_dinh', 'gia_ngoai_le']);
+  const toanChuoi = body.pham_vi === 'TOAN_CHUOI';
+  const ids = toanChuoi ? [] : body.chi_nhanh_ids;
+  if (toanChuoi ? Object.hasOwn(body, 'chi_nhanh_ids')
+      : body.pham_vi !== 'CHI_NHANH' || !Array.isArray(ids) || !ids.length ||
+        !ids.every(id => Number.isSafeInteger(id) && id > 0) || new Set(ids).size !== ids.length) {
+    throw validation('Phạm vi cấu hình giá không hợp lệ');
+  }
+  function giaJson(gia, ten) {
+    if (!Number.isSafeInteger(gia)) throw validation(ten + ' phải là số nguyên JSON');
+    return docGia(gia, ten, GIA_MAX);
+  }
+  const macDinh = giaJson(body.gia_mac_dinh, 'gia_mac_dinh');
+  const ngoaiLe = Object.hasOwn(body, 'gia_ngoai_le') ? body.gia_ngoai_le : [];
+  if (!Array.isArray(ngoaiLe)) throw validation('gia_ngoai_le phải là mảng');
+  const giaTheoId = new Map();
+  for (const entry of ngoaiLe) {
+    const { chi_nhanh_id: id, gia_co_ban: gia } = docBodyMonChiNhanh(entry, ['chi_nhanh_id', 'gia_co_ban']);
+    if (!Number.isSafeInteger(id) || id <= 0 || giaTheoId.has(id)) throw validation('Chi nhánh ngoại lệ không hợp lệ hoặc bị trùng');
+    giaTheoId.set(id, giaJson(gia, 'gia_co_ban'));
+  }
+  return { toanChuoi, ids, macDinh, giaTheoId };
+}
+
+async function capNhatGiaHangLoat(client, monId, { toanChuoi, ids, macDinh, giaTheoId }) {
+  const { rows } = await client.query(
+    'SELECT id FROM chi_nhanh WHERE ($1::boolean OR id = ANY($2::bigint[])) ORDER BY id FOR KEY SHARE',
+    [toanChuoi, ids]
+  );
+  if (!toanChuoi && rows.length !== ids.length) throw khongTimThay('Chi nhánh không tồn tại');
+  if (!rows.length) throw validation('Chưa có chi nhánh để cấu hình giá');
+  const phamVi = new Set(rows.map(row => row.id));
+  if ([...giaTheoId.keys()].some(id => !phamVi.has(id))) throw validation('Chi nhánh ngoại lệ nằm ngoài phạm vi cấu hình');
+  const chiNhanhIds = [...phamVi];
+  const result = await client.query(
+    `INSERT INTO mon_chi_nhanh (mon_id, chi_nhanh_id, gia_co_ban)
+     SELECT $1, cn.id, cn.gia FROM unnest($2::bigint[], $3::bigint[]) AS cn(id, gia) ORDER BY cn.id
+     ON CONFLICT (mon_id, chi_nhanh_id) DO UPDATE SET gia_co_ban = EXCLUDED.gia_co_ban
+     RETURNING mon_id, chi_nhanh_id, gia_co_ban, het_hang`,
+    [monId, chiNhanhIds, chiNhanhIds.map(id => giaTheoId.get(id) ?? macDinh)]
+  );
+  return result.rows;
+}
+
 async function monPost(req, res) {
   const body = docBody(req.body);
-  const r = await ghiCoCha(
-    'INSERT INTO mon (nhom_mon_id, ten, mo_ta, anh_url, dang_ban) VALUES ($1,$2,$3,$4,$5) RETURNING *',
-    [docNhomId(body.nhom_mon_id, 'nhom_mon_id'), docTen(body.ten, 'ten', 120),
-      truong(body, 'mo_ta', docChuoiNullable, null), truong(body, 'anh_url', docAnhUrl, null),
-      truong(body, 'dang_ban', docBool, true)],
-    'fk_mon_nhom_mon', 'Nhom mon khong ton tai'
-  );
-  res.status(201).json(r.rows[0]);
+  const thamSo = [docNhomId(body.nhom_mon_id, 'nhom_mon_id'), docTen(body.ten, 'ten', 120),
+    truong(body, 'mo_ta', docChuoiNullable, null), truong(body, 'anh_url', docAnhUrl, null),
+    truong(body, 'dang_ban', docBool, true)];
+  if (!Object.hasOwn(body, 'cau_hinh_gia')) {
+    const r = await ghiCoCha(THEM_MON, thamSo, 'fk_mon_nhom_mon', 'Nhóm món không tồn tại');
+    return res.status(201).json(r.rows[0]);
+  }
+  const cauHinh = docGiaHangLoat(body.cau_hinh_gia);
+  try {
+    const mon = await trongGiaoDich(async client => {
+      const { rows: [moi] } = await client.query(THEM_MON, thamSo);
+      const bangGia = await capNhatGiaHangLoat(client, moi.id, cauHinh);
+      return { ...moi, gia_chi_nhanh: bangGia };
+    });
+    res.status(201).json(mon);
+  } catch (err) {
+    if (err.code === '23503' && err.constraint === 'fk_mon_nhom_mon') throw khongTimThay('Nhóm món không tồn tại');
+    throw err;
+  }
+}
+
+async function monPutGiaHangLoat(req, res) {
+  const id = docIdDuong(req.params.id, 'id');
+  const cauHinh = docGiaHangLoat(req.body);
+  const bangGia = await trongGiaoDich(async client => {
+    banGhi(await client.query('SELECT id FROM mon WHERE id = $1 FOR NO KEY UPDATE', [id]), 'Món không tồn tại');
+    return capNhatGiaHangLoat(client, id, cauHinh);
+  });
+  res.json({ mon_id: id, gia_chi_nhanh: bangGia });
 }
 
 async function monPut(req, res) {
@@ -159,15 +227,15 @@ async function monPut(req, res) {
       Object.hasOwn(body, 'mo_ta'), truong(body, 'mo_ta', docChuoiNullable, null),
       Object.hasOwn(body, 'anh_url'), truong(body, 'anh_url', docAnhUrl, null),
       truong(body, 'dang_ban', docBool, null)],
-    'fk_mon_nhom_mon', 'Nhom mon khong ton tai'
+    'fk_mon_nhom_mon', 'Nhóm món không tồn tại'
   );
-  res.json(banGhi(r, 'Mon khong ton tai'));
+  res.json(banGhi(r, 'Món không tồn tại'));
 }
 
 function docBodyMonChiNhanh(body, truongChoPhep) {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
       Object.keys(body).some((key) => !truongChoPhep.includes(key))) {
-    throw new AppError(400, 'VALIDATION', 'Body khong hop le');
+    throw new AppError(400, 'VALIDATION', 'Dữ liệu yêu cầu không hợp lệ');
   }
   return body;
 }
@@ -177,7 +245,7 @@ async function monPutChiNhanh(req, res) {
   const cnId = docIdDuong(req.params.cnid, 'cnid');
   const body = docBodyMonChiNhanh(req.body, ['gia_co_ban', 'het_hang']);
   if (!Number.isInteger(body.gia_co_ban)) {
-    throw new AppError(400, 'VALIDATION', 'gia_co_ban phai la so nguyen JSON');
+    throw new AppError(400, 'VALIDATION', 'gia_co_ban phải là số nguyên JSON');
   }
   const giaCoBan = docGia(body.gia_co_ban, 'gia_co_ban', GIA_MAX);
   const hetHang = Object.hasOwn(body, 'het_hang') ? docBool(body.het_hang, 'het_hang') : null;
@@ -195,10 +263,10 @@ async function monPutChiNhanh(req, res) {
     res.json(r.rows[0]);
   } catch (err) {
     if (err.code === '23503' && err.constraint === 'fk_mcn_mon') {
-      throw new AppError(404, 'NOT_FOUND', 'Mon khong ton tai');
+      throw new AppError(404, 'NOT_FOUND', 'Món không tồn tại');
     }
     if (err.code === '23503' && err.constraint === 'fk_mcn_chi_nhanh') {
-      throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
+      throw new AppError(404, 'NOT_FOUND', 'Chi nhánh không tồn tại');
     }
     throw err;
   }
@@ -218,7 +286,7 @@ async function monPatchHetHang(req, res) {
       [id, cnId, hetHang]
     );
   });
-  if (!r.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Mon chua co cau hinh tai chi nhanh');
+  if (!r.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Món chưa có cấu hình tại chi nhánh');
   res.json(r.rows[0]);
 }
 
@@ -228,7 +296,7 @@ const THIET_LAP = {
     kiem: 'SELECT id FROM nhom_tuy_chon WHERE id=ANY($1::bigint[]) ORDER BY id FOR KEY SHARE',
     xoa: 'DELETE FROM mon_tuy_chon WHERE mon_id=$1',
     them: 'INSERT INTO mon_tuy_chon (mon_id, nhom_tuy_chon_id) SELECT $1, id FROM unnest($2::bigint[]) AS ref(id)',
-    message: 'Nhom tuy chon khong ton tai',
+    message: 'Nhóm tùy chọn không tồn tại',
   },
   topping: {
     keys: ['topping_ids', 'topping_id', 'topping'],
@@ -236,7 +304,7 @@ const THIET_LAP = {
     kiem: 'SELECT id FROM topping WHERE id=ANY($1::bigint[]) ORDER BY id FOR KEY SHARE',
     xoa: 'DELETE FROM mon_topping WHERE mon_id=$1',
     them: 'INSERT INTO mon_topping (mon_id, topping_id) SELECT $1, id FROM unnest($2::bigint[]) AS ref(id)',
-    message: 'Topping khong ton tai',
+    message: 'Topping không tồn tại',
   },
 };
 
@@ -244,16 +312,16 @@ async function ganDanhSach(req, res, cauHinh) {
   const id = docIdDuong(req.params.id, 'id');
   const body = docBody(req.body);
   const keys = cauHinh.keys.filter(key => Object.hasOwn(body, key));
-  if (keys.length !== 1) throw validation('Gui dung mot truong danh sach ID');
+  if (keys.length !== 1) throw validation('Gửi đúng một trường danh sách ID');
   const key = keys[0];
   const value = body[key];
   const ids = Array.isArray(value) ? value : key === cauHinh.scalar ? [value] : null;
-  if (!ids) throw validation(key + ' phai la mang ID');
+  if (!ids) throw validation(key + ' phải là mảng ID');
   const unique = [...new Set(ids.map(value => docIdDuong(value, key, true)))];
 
   const result = await trongGiaoDich(async (client) => {
     // Hai lượt thay toàn bộ liên kết của cùng món phải tuần tự trên khóa dòng món.
-    banGhi(await client.query('SELECT id FROM mon WHERE id=$1 FOR UPDATE', [id]), 'Mon khong ton tai');
+    banGhi(await client.query('SELECT id FROM mon WHERE id=$1 FOR UPDATE', [id]), 'Món không tồn tại');
     if (unique.length) {
       const { rowCount } = await client.query(cauHinh.kiem, [unique]);
       if (rowCount !== unique.length) throw khongTimThay(cauHinh.message);
@@ -275,7 +343,7 @@ function monPutTopping(req, res) {
 
 async function monDelete(req, res) {
   const id = docIdDuong(req.params.id, 'id');
-  banGhi(await pool.query('DELETE FROM mon WHERE id=$1 RETURNING id', [id]), 'Mon khong ton tai');
+  banGhi(await pool.query('DELETE FROM mon WHERE id=$1 RETURNING id', [id]), 'Món không tồn tại');
   res.json({ deleted: true, id });
 }
 
@@ -305,7 +373,7 @@ async function nhomTuyChonPut(req, res) {
     [id, truong(body, 'ten', v => docTen(v, 'ten', 50), null), truong(body, 'bat_buoc', docBool, null),
       truong(body, 'chon_nhieu', docBool, null), truong(body, 'thu_tu', docThuTu, null)]
   );
-  res.json(taNhomTC(banGhi(r, 'Nhom tuy chon khong ton tai')));
+  res.json(taNhomTC(banGhi(r, 'Nhóm tùy chọn không tồn tại')));
 }
 
 // ---------------- tuy-chon ----------------
@@ -326,7 +394,7 @@ async function tuyChonPost(req, res) {
     [docNhomId(body.nhom_tuy_chon_id, 'nhom_tuy_chon_id'), docTen(body.ten, 'ten', 50),
       truong(body, 'phu_thu', docPhuThu, 0), truong(body, 'mac_dinh', docBool, false),
       truong(body, 'dang_dung', docBool, true)],
-    'fk_tuy_chon_nhom', 'Nhom tuy chon khong ton tai'
+    'fk_tuy_chon_nhom', 'Nhóm tùy chọn không tồn tại'
   );
   res.status(201).json(taTC(r.rows[0]));
 }
@@ -341,9 +409,9 @@ async function tuyChonPut(req, res) {
     [id, truong(body, 'nhom_tuy_chon_id', docNhomId, null), truong(body, 'ten', v => docTen(v, 'ten', 50), null),
       truong(body, 'phu_thu', docPhuThu, null), truong(body, 'mac_dinh', docBool, null),
       truong(body, 'dang_dung', docBool, null)],
-    'fk_tuy_chon_nhom', 'Nhom tuy chon khong ton tai'
+    'fk_tuy_chon_nhom', 'Nhóm tùy chọn không tồn tại'
   );
-  res.json(taTC(banGhi(r, 'Tuy chon khong ton tai')));
+  res.json(taTC(banGhi(r, 'Tùy chọn không tồn tại')));
 }
 
 // ---------------- topping ----------------
@@ -371,7 +439,7 @@ async function toppingPut(req, res) {
     [id, truong(body, 'ten', v => docTen(v, 'ten', 60), null), truong(body, 'gia', docPhuThu, null),
       truong(body, 'dang_dung', docBool, null)]
   );
-  res.json(taTopping(banGhi(r, 'Topping khong ton tai')));
+  res.json(taTopping(banGhi(r, 'Topping không tồn tại')));
 }
 
 module.exports = {
@@ -380,6 +448,7 @@ module.exports = {
   monPost,
   monPut,
   monPutChiNhanh,
+  monPutGiaHangLoat,
   monPatchHetHang,
   monPutTuyChon,
   monPutTopping,

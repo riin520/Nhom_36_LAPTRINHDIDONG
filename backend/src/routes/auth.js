@@ -14,11 +14,11 @@ const docJson = express.json();
 
 routeDoiMatKhau.post('/doi-mat-khau', xacThuc, (req, res, next) => {
   docJson(req, res, err => {
-    if (err) return next(new AppError(err.status || 400, 'VALIDATION', 'Body khong hop le'));
+    if (err) return next(new AppError(err.status || 400, 'VALIDATION', 'Dữ liệu yêu cầu không hợp lệ'));
     next();
   });
 }, asyncHandler(c.doiMatKhau), (err, req, res, next) => {
-  next(err instanceof AppError ? err : new AppError(500, 'INTERNAL', 'Loi he thong'));
+  next(err instanceof AppError ? err : new AppError(500, 'INTERNAL', 'Lỗi hệ thống'));
 });
 
 module.exports = router;

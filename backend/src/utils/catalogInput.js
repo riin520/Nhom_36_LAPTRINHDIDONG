@@ -8,7 +8,7 @@ function validation(message) {
 
 function docBody(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw validation('Body phai la object JSON');
+    throw validation('Dữ liệu yêu cầu phải là đối tượng JSON');
   }
   return value;
 }
@@ -18,7 +18,7 @@ function docIdDuong(value, ten, chapNhanSo = false) {
     ? Number(value)
     : chapNhanSo && typeof value === 'number' ? value : NaN;
   if (!Number.isSafeInteger(id) || id < 1) {
-    throw validation(ten + ' phai la so nguyen duong hop le');
+    throw validation(ten + ' phải là số nguyên dương hợp lệ');
   }
   return id;
 }
@@ -26,25 +26,25 @@ function docIdDuong(value, ten, chapNhanSo = false) {
 function docSoNguyen(value, ten) {
   const khop = typeof value === 'string' ? /^-?\d+$/.exec(value) : null;
   const so = khop?.[0] === value ? Number(value) : value;
-  if (!Number.isSafeInteger(so)) throw validation(ten + ' phai la so nguyen');
+  if (!Number.isSafeInteger(so)) throw validation(ten + ' phải là số nguyên');
   return so;
 }
 
 function docThuTu(value) {
   const so = docSoNguyen(value, 'thu_tu');
-  if (so < -32768 || so > 32767) throw validation('thu_tu ngoai gioi han');
+  if (so < -32768 || so > 32767) throw validation('thu_tu ngoài giới hạn');
   return so;
 }
 
 function docBool(value, ten) {
-  if (typeof value !== 'boolean') throw validation(ten + ' phai la boolean');
+  if (typeof value !== 'boolean') throw validation(ten + ' phải là boolean');
   return value;
 }
 
 function docTen(value, ten, max) {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || [...text].length > max || /[\0\uD800-\uDFFF]/u.test(text)) {
-    throw validation(ten + ' khong hop le');
+    throw validation(ten + ' không hợp lệ');
   }
   return text;
 }
@@ -52,7 +52,7 @@ function docTen(value, ten, max) {
 function docChuoiNullable(value, ten) {
   if (value === null) return value;
   if (typeof value !== 'string' || /[\0\uD800-\uDFFF]/u.test(value)) {
-    throw validation(ten + ' phai la chuoi hoac null');
+    throw validation(ten + ' phải là chuỗi hoặc null');
   }
   return value;
 }
@@ -65,7 +65,7 @@ function docAnhUrl(value) {
   } catch {
     // Quy về cùng mã lỗi cho URL không hợp lệ.
   }
-  throw validation('anh_url phai la URL HTTP hoac HTTPS');
+  throw validation('anh_url phải là URL HTTP hoặc HTTPS');
 }
 
 module.exports = { validation, docBody, docIdDuong, docSoNguyen, docThuTu, docBool, docTen, docChuoiNullable, docAnhUrl };

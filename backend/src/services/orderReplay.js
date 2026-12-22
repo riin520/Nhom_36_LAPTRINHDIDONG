@@ -1,8 +1,8 @@
 const AppError = require('../utils/AppError');
-const { laId, docGhiChu } = require('../utils/orderInput');
+const { laId, docGhiChu, cacTopping } = require('../utils/orderInput');
 
 function xungDot() {
-  return new AppError(409, 'MA_CLIENT_XUNG_DOT', 'Ma yeu cau dat don da duoc su dung');
+  return new AppError(409, 'MA_CLIENT_XUNG_DOT', 'Mã yêu cầu đặt đơn đã được sử dụng');
 }
 
 function idSnapshot(value) {
@@ -24,7 +24,7 @@ function ghiChuSnapshot(value) {
 function canonical(items) {
   const sapId = (ids) => [...ids].sort((a, b) => a - b);
   return items.map((item) => JSON.stringify([
-    item.mon_id, item.so_luong, item.ghi_chu, sapId(item.tuy_chon_id), sapId(item.topping_id),
+    item.mon_id, item.so_luong, item.ghi_chu, sapId(item.tuy_chon_id), cacTopping(item).map(tp => [tp.id, tp.so_luong]).sort((a, b) => a[0] - b[0]),
   ])).sort();
 }
 
@@ -39,17 +39,23 @@ function docCacDongSnapshot(rows) {
         so_luong: row.so_luong,
         ghi_chu: ghiChuSnapshot(row.ghi_chu),
         tuy_chon_id: [],
-        topping_id: [],
+        topping: [],
       });
     }
     if (row.lua_chon_id === null && row.tuy_chon_id === null && row.topping_id === null) continue;
     if (row.lua_chon_id == null || (row.tuy_chon_id === null) === (row.topping_id === null)) throw xungDot();
     const dong = dongTheoId.get(id);
     const laTuyChon = row.tuy_chon_id !== null;
-    const ids = laTuyChon ? dong.tuy_chon_id : dong.topping_id;
     const luaChonId = idSnapshot(laTuyChon ? row.tuy_chon_id : row.topping_id);
-    if (ids.includes(luaChonId)) throw xungDot();
-    ids.push(luaChonId);
+    if (laTuyChon) {
+      if (dong.tuy_chon_id.includes(luaChonId)) throw xungDot();
+      dong.tuy_chon_id.push(luaChonId);
+    } else {
+      const soLuong = row.so_luong_topping ?? 1;
+      if (!Number.isInteger(soLuong) || soLuong < 1 || soLuong > 5 ||
+          dong.topping.some(tp => tp.id === luaChonId)) throw xungDot();
+      dong.topping.push({ id: luaChonId, so_luong: soLuong });
+    }
   }
   return Array.from(dongTheoId.values());
 }
@@ -87,7 +93,7 @@ async function timDonReplay(executor, yeuCau) {
   const { rows } = await executor.query(
     `SELECT c.id::text AS id, c.mon_id::text AS mon_id, c.so_luong, c.ghi_chu,
             l.id::text AS lua_chon_id, l.tuy_chon_id::text AS tuy_chon_id,
-            l.topping_id::text AS topping_id
+            l.topping_id::text AS topping_id, l.so_luong_topping
        FROM chi_tiet_don c
        LEFT JOIN chi_tiet_don_tuy_chon l ON l.chi_tiet_don_id = c.id
       WHERE c.don_hang_id = $1`,

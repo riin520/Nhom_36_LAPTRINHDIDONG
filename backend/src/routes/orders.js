@@ -14,7 +14,7 @@ routeDatMon.post('/tam-tinh', docJsonDatMon, asyncHandler(c.tamTinh));
 function kiemHeaderDatDon(req, res, next) {
   const header = req.headers.authorization;
   if (header !== undefined && !/^Bearer +[^,\s]+$/.test(header)) {
-    return next(new AppError(401, 'UNAUTHORIZED', 'Token khong hop le'));
+    return next(new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ'));
   }
   next();
 }

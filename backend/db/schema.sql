@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS danh_gia            CASCADE;
 DROP TABLE IF EXISTS chi_tiet_don_tuy_chon CASCADE;
 DROP TABLE IF EXISTS chi_tiet_don        CASCADE;
 DROP TABLE IF EXISTS don_hang            CASCADE;
+DROP TABLE IF EXISTS ma_giam_gia_chi_nhanh CASCADE;
 DROP TABLE IF EXISTS ma_giam_gia         CASCADE;
 DROP TABLE IF EXISTS ca_lam              CASCADE;
 DROP TABLE IF EXISTS ban                 CASCADE;
@@ -349,10 +350,23 @@ CREATE TABLE ma_giam_gia (
         CHECK (don_toi_thieu >= 0),
     CONSTRAINT ck_ma_giam_gia_giam_toi_da
         CHECK (giam_toi_da IS NULL OR giam_toi_da > 0),
+    phien_ban_cau_hinh BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uq_voucher_cn_moc UNIQUE (id, chi_nhanh_id),
     CONSTRAINT uq_ma_giam_gia_ma UNIQUE (ma)
 );
 
 CREATE INDEX idx_ma_giam_gia_chi_nhanh ON ma_giam_gia (chi_nhanh_id);
+
+CREATE TABLE ma_giam_gia_chi_nhanh (
+    ma_giam_gia_id BIGINT NOT NULL,
+    chi_nhanh_moc_id BIGINT NOT NULL,
+    chi_nhanh_id BIGINT NOT NULL REFERENCES chi_nhanh(id),
+    PRIMARY KEY (ma_giam_gia_id, chi_nhanh_id),
+    CONSTRAINT fk_voucher_cn_moc FOREIGN KEY (ma_giam_gia_id, chi_nhanh_moc_id)
+        REFERENCES ma_giam_gia(id, chi_nhanh_id) ON DELETE CASCADE,
+    CONSTRAINT ck_voucher_cn_bo_sung CHECK (chi_nhanh_id <> chi_nhanh_moc_id)
+);
+CREATE INDEX idx_voucher_cn_bo_sung ON ma_giam_gia_chi_nhanh (chi_nhanh_id);
 
 COMMENT ON TABLE ma_giam_gia IS 'Khuyến mãi. da_dung được tăng trong cùng transaction tạo đơn để không vượt số lượt.';
 
@@ -467,6 +481,7 @@ CREATE TABLE chi_tiet_don_tuy_chon (
     topping_id       BIGINT,                           -- có giá trị nếu là topping
     ten_snapshot     VARCHAR(60)  NOT NULL,
     phu_thu_snapshot BIGINT       NOT NULL DEFAULT 0,
+    so_luong_topping SMALLINT     NOT NULL DEFAULT 1,
 
     CONSTRAINT fk_ctdtc_chi_tiet
         FOREIGN KEY (chi_tiet_don_id) REFERENCES chi_tiet_don(id) ON DELETE CASCADE,
@@ -478,7 +493,11 @@ CREATE TABLE chi_tiet_don_tuy_chon (
     -- Đúng một trong hai khoá ngoại được set (XOR)
     CONSTRAINT ck_ctdtc_xor
         CHECK ((tuy_chon_id IS NULL) <> (topping_id IS NULL)),
-    CONSTRAINT ck_ctdtc_phu_thu CHECK (phu_thu_snapshot >= 0)
+    CONSTRAINT ck_ctdtc_phu_thu CHECK (phu_thu_snapshot >= 0),
+    CONSTRAINT ck_ctdtc_so_luong_topping CHECK (
+        so_luong_topping BETWEEN 1 AND 5
+        AND (topping_id IS NOT NULL OR so_luong_topping = 1)
+    )
 );
 
 CREATE INDEX idx_ctdtc_chi_tiet ON chi_tiet_don_tuy_chon (chi_tiet_don_id);

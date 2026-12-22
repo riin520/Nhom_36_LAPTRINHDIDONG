@@ -111,24 +111,24 @@ test('03.05 uses the transaction clock in both voucher checks, including a micro
     assert.deepEqual(params, [code, true]);
   }
   const guard = ctx.calls.find(({ query }) => query.startsWith('UPDATE ma_giam_gia '));
-  assert.match(guard.query, /WHERE id = \$1 AND dang_bat AND now\(\) BETWEEN tu_luc AND den_luc AND da_dung < so_luot_toi_da RETURNING id$/);
-  assert.deepEqual(guard.params, [5]);
+  assert.match(guard.query, /WHERE id = \$1 AND dang_bat AND now\(\) BETWEEN tu_luc AND den_luc AND da_dung < so_luot_toi_da AND phien_ban_cau_hinh = \$2::bigint RETURNING id$/);
+  assert.deepEqual(guard.params, [5, '0']);
   assert.equal(ctx.state.used, 1);
 });
 
-test('03.05 allows earlier voucher configuration and keeps conditional last guard', async (t) => {
+test('03.05 BE-01 rejects changed configuration and preserves the conditional guard', async (t) => {
   const ctx = orderFixture();
   const post = await serve(t, ctx);
   ctx.before = ({ query }) => {
     if (query.startsWith('UPDATE ma_giam_gia ')) {
-      Object.assign(ctx.voucher, { gia_tri: '100', don_toi_thieu: '100000', chi_nhanh_id: '9' });
+      Object.assign(ctx.voucher, { gia_tri: '100', don_toi_thieu: '100000', chi_nhanh_id: '9', phien_ban_cau_hinh: '1' });
     }
   };
-  const ok = await post(endpoint, { body: original });
-  assert.equal(ok.status, 201);
-  assert.equal(ok.body.tien_giam, 3000);
-  assert.equal(ctx.state.orders[0].tien_giam, '3000');
-  assert.equal(ctx.state.used, 1);
+  const changed = await post(endpoint, { body: original });
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error.code, 'BAO_GIA_DA_THAY_DOI');
+  assert.deepEqual(ctx.state, keys());
+  assert.equal(ctx.calls.at(-1).query, 'ROLLBACK');
   Object.assign(ctx.voucher, { gia_tri: '10', don_toi_thieu: '0', chi_nhanh_id: null });
   const stored = structuredClone(ctx.state);
   ctx.before = ({ query }) => {

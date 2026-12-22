@@ -13,7 +13,7 @@ const app = require('../src/app');
 const SAFE = '9007199254740991';
 const UNSAFE = '9007199254740992';
 const COLLISION = '9007199254740993';
-const INTERNAL = { error: { code: 'INTERNAL', message: 'Loi he thong' } };
+const INTERNAL = { error: { code: 'INTERNAL', message: 'Lỗi hệ thống' } };
 const REASON = 'QA reason';
 
 function qa(name, run, setup) {
@@ -72,7 +72,7 @@ function applyExpected(state, order, newState, actor, reason, points) {
     const customer = Number(order.khach_id);
     state.users[customer].diem_tich_luy += points;
     state.ledger.push({
-      khach_id: customer, don_hang_id: Number(order.id), thay_doi: points, ly_do: 'Hoan tat don',
+      khach_id: customer, don_hang_id: Number(order.id), thay_doi: points, ly_do: 'Hoàn tất đơn',
     });
   }
   state.log.push({
@@ -449,7 +449,7 @@ qa('PATCH-T06 public UUID cannot cancel a member while owner PATCH holds the ord
   try {
     await expectBlocked(held.reached, pending);
     const pub = await send(publicPath(member), { method: 'POST', headers: header(A), body: { ly_do_huy: REASON } });
-    assert.deepEqual(pub, { status: 404, body: { error: { code: 'NOT_FOUND', message: 'Khong tim thay don hang' } } });
+    assert.deepEqual(pub, { status: 404, body: { error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn hàng' } } });
     assert.deepEqual(ctx.waits, []);
     rolledBack(ctx, before, [], 2);
   } finally {

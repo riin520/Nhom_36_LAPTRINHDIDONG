@@ -19,18 +19,18 @@ function docNgayLich(giaTri) {
 function docKhoangNgay(req) {
   const { tu, den } = req.query;
   if (!tu || !den) {
-    throw new AppError(400, 'VALIDATION', 'Thieu tham so tu/den');
+    throw new AppError(400, 'VALIDATION', 'Thiếu tham số tu hoặc den');
   }
   const tuNgay = docNgayLich(tu);
   const denNgay = docNgayLich(den);
   if (Number.isNaN(tuNgay) || Number.isNaN(denNgay)) {
-    throw new AppError(400, 'VALIDATION', 'tu/den khong dung dinh dang ngay');
+    throw new AppError(400, 'VALIDATION', 'tu hoặc den sai định dạng ngày');
   }
   if (denNgay < tuNgay) {
-    throw new AppError(400, 'VALIDATION', 'den phai lon hon hoac bang tu');
+    throw new AppError(400, 'VALIDATION', 'den phải lớn hơn hoặc bằng tu');
   }
   if ((denNgay - tuNgay) / 86400000 > TOI_DA_NGAY) {
-    throw new AppError(400, 'VALIDATION', 'Khoang thoi gian toi da 366 ngay');
+    throw new AppError(400, 'VALIDATION', 'Khoảng thời gian tối đa 366 ngày');
   }
   return { tu, den };
 }
@@ -38,11 +38,11 @@ function docKhoangNgay(req) {
 function docChiNhanhId(thamSo) {
   if (thamSo === undefined) return null;
   if (typeof thamSo !== 'string' || !thamSo || /\D/.test(thamSo)) {
-    throw new AppError(400, 'VALIDATION', 'chi_nhanh_id khong hop le');
+    throw new AppError(400, 'VALIDATION', 'chi_nhanh_id không hợp lệ');
   }
   const id = BigInt(thamSo);
   if (id < 1n || id > ID_TOI_DA) {
-    throw new AppError(400, 'VALIDATION', 'chi_nhanh_id khong hop le');
+    throw new AppError(400, 'VALIDATION', 'chi_nhanh_id không hợp lệ');
   }
   return id.toString();
 }
@@ -58,7 +58,7 @@ function xacDinhChiNhanh(req, thamSo) {
   // db.js doc BIGINT thanh Number. Chi loc theo ID quan ly khi Number con chinh xac.
   const idQuanLy = nguoiDung.chi_nhanh_id;
   if (!Number.isSafeInteger(idQuanLy) || idQuanLy < 1) {
-    throw new AppError(403, 'FORBIDDEN', 'Khong xac dinh duoc chi nhanh cua quan ly');
+    throw new AppError(403, 'FORBIDDEN', 'Không xác định được chi nhánh của quản lý');
   }
   if (yeuCau !== null) kiemTraChiNhanh(req, yeuCau);
   return idQuanLy;
@@ -75,7 +75,7 @@ async function doanhThu(req, res) {
 
   if (theo === 'chi_nhanh') {
     if (req.nguoiDung.vai_tro !== 'CHU_CHUOI') {
-      throw new AppError(403, 'FORBIDDEN', 'Chi chu chuoi duoc xem bao cao theo chi nhanh');
+      throw new AppError(403, 'FORBIDDEN', 'Chỉ chủ chuỗi được xem báo cáo theo chi nhánh');
     }
     const r = await truyVan(
       `SELECT cn.id AS chi_nhanh_id, cn.ten AS chi_nhanh_ten,
@@ -95,7 +95,7 @@ async function doanhThu(req, res) {
   }
 
   if (!['ngay', 'tuan'].includes(theo)) {
-    throw new AppError(400, 'VALIDATION', 'theo chi nhan gia tri ngay, tuan hoac chi_nhanh');
+    throw new AppError(400, 'VALIDATION', 'theo chỉ nhận giá trị ngay, tuan hoặc chi_nhanh');
   }
 
   const donVi = theo === 'tuan' ? 'week' : 'day';
@@ -159,6 +159,8 @@ async function gioCaoDiem(req, res) {
   res.json(r.rows);
 }
 
+const { AP_DUNG_CHI_NHANH } = require('../services/voucherScope');
+
 async function tongQuan(req, res) {
   const scope = xacDinhChiNhanh(req, req.query.chi_nhanh_id);
   const chiNhanhId = scope === null ? null : docIdDuong(scope, 'chi_nhanh_id', true);
@@ -217,7 +219,7 @@ async function tongQuan(req, res) {
               WHERE m.dang_ban AND mc.het_hang AND ($1::bigint IS NULL OR mc.chi_nhanh_id = $1)) AS so_mon_het_hang,
             (SELECT count(*)::text FROM ma_giam_gia CROSS JOIN moc
               WHERE dang_bat AND moc.luc BETWEEN tu_luc AND den_luc AND da_dung < so_luot_toi_da
-                AND ($1::bigint IS NULL OR chi_nhanh_id IS NULL OR chi_nhanh_id = $1)) AS so_ma_dang_ap_dung
+                AND ($1::bigint IS NULL OR ${AP_DUNG_CHI_NHANH})) AS so_ma_dang_ap_dung
        FROM tong_don CROSS JOIN tong_ban`,
     [chiNhanhId]
   );

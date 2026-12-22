@@ -166,13 +166,13 @@ Chủ chuỗi lọc CN1 theo chi nhánh với `GET /api/bao-cao/doanh-thu?tu=202
 
 ## 8. API quản trị khuyến mãi tuần 12
 
-Bốn API quản trị yêu cầu Bearer JWT của `CHU_CHUOI`. Kết quả đã được kiểm chứng bằng HTTP với PostgreSQL local.
+GET chấp nhận Bearer JWT của `CHU_CHUOI` và `QUAN_LY`. Ba API ghi chỉ dành cho `CHU_CHUOI`. Kết quả đã được kiểm chứng bằng HTTP với PostgreSQL local.
 
 | Phương thức và endpoint | Request | Thành công |
 | --- | --- | --- |
-| `GET /api/ma-giam-gia` | Không cần query hoặc body | `200` mảng toàn bộ mã theo ID giảm dần, `[]` khi rỗng |
+| `GET /api/ma-giam-gia` | Không cần query hoặc body | `200` mảng mã trong phạm vi tài khoản theo ID giảm dần, `[]` khi rỗng |
 | `POST /api/ma-giam-gia` | Chuỗi mã và cấu hình `PHAN_TRAM` hoặc `SO_TIEN` | `201` bản ghi mới, `da_dung=0` |
-| `PUT /api/ma-giam-gia/:id` | Đủ 8 trường cấu hình, gồm giá trị `null` tường minh cho trường nullable | `200` bản ghi cập nhật, giữ chuỗi mã, lượt đã dùng, cờ bật và thời điểm tạo |
+| `PUT /api/ma-giam-gia/:id` | Cấu hình đầy đủ và phạm vi, mã đang áp dụng trả 409 MA_DANG_AP_DUNG | `200` bản ghi cập nhật, giữ chuỗi mã, lượt đã dùng, cờ bật và thời điểm tạo |
 | `PATCH /api/ma-giam-gia/:id/bat-tat` | `{"dang_bat": true}` hoặc `{"dang_bat": false}` | `200` bản ghi sau khi đặt cờ. Gửi lặp lại cùng giá trị giữ nguyên trạng thái |
 
 Chuỗi mã phân biệt hoa/thường, duy nhất toàn bảng và bất biến sau khi tạo. `tu_luc` và `den_luc` yêu cầu múi giờ tường minh, tối đa millisecond và trả UTC. Giới hạn mới không được thấp hơn lượt đã dùng. Mã trùng trả `409 DU_LIEU_DA_TON_TAI`. ID chi nhánh hợp lệ nhưng không tồn tại trả `404 CHI_NHANH_KHONG_TON_TAI`.
@@ -184,3 +184,7 @@ Chuỗi mã phân biệt hoa/thường, duy nhất toàn bảng và bất biến
 ## Ứng viên Backend tuần 13
 
 Inventory ứng viên W13-FINAL-07 ghi **59 API đang mount** cùng method, đường dẫn, xác thực, role, request, response, HTTP status và coverage. Menu công khai dùng GET /api/menu. GET /api/mon là truy vấn quản trị. QR bàn trả thông tin bàn và cờ trạng thái, menu gọi riêng. [Inventory](docs/week13/BACKEND-API-INVENTORY.md) · [Hợp đồng chi tiết](docs/api-contract.md)
+
+## Final Backend Completion
+
+Xem [contract BE-01–BE-06](docs/api-contract.md#20-final-backend-completion--be-01-đến-be-06) và [bàn giao P2/P3](docs/week13/HANDOVER-FINAL-BACKEND-COMPLETION.md) cho phạm vi voucher, topping có số lượng, bảo vệ báo giá và thiết lập giá hàng loạt.

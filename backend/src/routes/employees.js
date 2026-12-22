@@ -19,7 +19,7 @@ const STATUS_LOI_JSON = {
 function docJsonQuanTri(req, res, next) {
   docJson(req, res, (err) => {
     const status = err && STATUS_LOI_JSON[err.type];
-    if (status) return next(new AppError(status, 'VALIDATION', 'body khong hop le'));
+    if (status) return next(new AppError(status, 'VALIDATION', 'Dữ liệu yêu cầu không hợp lệ'));
     next(err);
   });
 }
@@ -32,7 +32,7 @@ router.post('/:id/dat-lai-mat-khau', ...quyenQuanTri, docJsonQuanTri, asyncHandl
 
 // Chỉ chuyển lỗi đã chuẩn hóa sang errorHandler vì logger chung có thể in lỗi gốc.
 router.use((err, req, res, next) => {
-  next(err instanceof AppError ? err : new AppError(500, 'INTERNAL', 'Loi he thong'));
+  next(err instanceof AppError ? err : new AppError(500, 'INTERNAL', 'Lỗi hệ thống'));
 });
 
 module.exports = router;

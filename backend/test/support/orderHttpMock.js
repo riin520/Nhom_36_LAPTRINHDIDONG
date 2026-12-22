@@ -48,7 +48,7 @@ function fixture() {
     product: { id: '7', ten: 'QA drink', dang_ban: true, gia_co_ban: '29000', het_hang: false },
     voucher: { id: '5', ma: code, loai_giam: 'PHAN_TRAM', gia_tri: '10', giam_toi_da: null,
       don_toi_thieu: '0', dang_bat: true, chi_nhanh_id: null, da_dung: 0,
-      so_luot_toi_da: 5, tu_luc: '2000-01-01T00:00:00Z', den_luc: '2100-01-01T00:00:00Z' },
+      so_luot_toi_da: 5, phien_ban_cau_hinh: '0', tu_luc: '2000-01-01T00:00:00Z', den_luc: '2100-01-01T00:00:00Z' },
     read(query, params) {
       if (query.includes('FROM ban b')) return ctx.board && params[0] === 1 ? rows(ctx.board) : rows();
       if (query.includes('FROM mon m')) return ctx.product && params[0].includes(7) ? rows(ctx.product) : rows();
@@ -61,6 +61,9 @@ function fixture() {
       }
       if (query.includes('FROM ma_giam_gia WHERE ma = $1')) {
         return ctx.voucher?.ma === params[0] ? rows(ctx.voucher) : rows();
+      }
+      if (query.startsWith('SELECT phien_ban_cau_hinh::text')) {
+        return ctx.voucher ? rows({ phien_ban_cau_hinh: ctx.voucher.phien_ban_cau_hinh }) : rows();
       }
       throw new Error('Unexpected mock SQL operation');
     },
@@ -237,10 +240,10 @@ function orderFixture() {
       return rows({ id });
     }
     if (query.startsWith('INSERT INTO chi_tiet_don_tuy_chon ')) {
-      const [chi_tiet_don_id, chosen, ten_snapshot, phu_thu_snapshot] = params;
+      const [chi_tiet_don_id, chosen, ten_snapshot, phu_thu_snapshot, so_luong_topping = 1] = params;
       const option = query.includes(', tuy_chon_id,');
       state.choices.push({ lua_chon_id: String(++recordId), chi_tiet_don_id,
-        tuy_chon_id: option ? chosen : null, topping_id: option ? null : chosen, ten_snapshot, phu_thu_snapshot });
+        tuy_chon_id: option ? chosen : null, topping_id: option ? null : chosen, ten_snapshot, phu_thu_snapshot, so_luong_topping });
       return rows();
     }
     if (query.startsWith('INSERT INTO don_hang_log ')) {
@@ -249,7 +252,7 @@ function orderFixture() {
     }
     if (query.startsWith('UPDATE ma_giam_gia ')) {
       if (ctx.guardVoucher === false || !ctx.voucher?.dang_bat || !trongHan(ctx.voucher, moc) ||
-          ctx.state.used >= ctx.voucher.so_luot_toi_da) return rows();
+          ctx.state.used >= ctx.voucher.so_luot_toi_da || params[1] !== ctx.voucher.phien_ban_cau_hinh) return rows();
       state.used = ctx.state.used + 1;
       return rows({ id: params[0] });
     }
