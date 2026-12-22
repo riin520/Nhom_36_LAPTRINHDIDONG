@@ -24,7 +24,8 @@ test('03.03 quote DTO and price oracle, ignores prices and accepts public reques
     ban: { id: 1, ten_ban: 'QA board', chi_nhanh_id: 4, chi_nhanh_ten: 'QA branch' },
     chi_tiet: [{ mon_id: 7, ten_mon: 'QA drink', don_gia: 29000, phu_thu: 7000, so_luong: 2,
       thanh_tien: 72000, ghi_chu: 'note', tuy_chon: [{ id: 2, ten: 'L', phu_thu: 6000 }],
-      topping: [{ id: 3, ten: 'QA topping', gia: 1000 }] }],
+      topping: [{ id: 3, ten: 'QA topping', gia: 1000, so_luong: 1 }] }],
+    bao_gia_du_kien: { tong_tien_hang: 72000, tien_giam: 7000, thanh_tien: 65000 },
     tong_tien_hang: 72000, tien_giam: 7000, thanh_tien: 65000,
     ma_giam_gia: { ma: code, loai_giam: 'PHAN_TRAM', gia_tri: 10 },
   };

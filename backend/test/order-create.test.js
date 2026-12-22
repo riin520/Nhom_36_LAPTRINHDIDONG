@@ -5,7 +5,7 @@ const { orderFixture, serve, rows, bearer, deferred, item, giaGia, code } = requ
 const endpoint = '/api/don-hang';
 const uuid = 'aaaaaaaa-1111-4111-8111-111111111111';
 const original = { ban_id: 1, mon: [item], ma_client: uuid, ma_giam_gia: code };
-const conflict = { error: { code: 'MA_CLIENT_XUNG_DOT', message: 'Ma yeu cau dat don da duoc su dung' } };
+const conflict = { error: { code: 'MA_CLIENT_XUNG_DOT', message: 'Mã yêu cầu đặt đơn đã được sử dụng' } };
 const write = /^INSERT |^UPDATE /;
 const pricing = /FROM (?:mon m|mon_tuy_chon|mon_topping|ma_giam_gia WHERE ma)/;
 

@@ -289,7 +289,7 @@ async function expectBlocked(checkpoint, request) {
 }
 
 function internalFault() {
-  return new AppError(500, 'INTERNAL', 'Loi he thong');
+  return new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
 }
 
 module.exports = {

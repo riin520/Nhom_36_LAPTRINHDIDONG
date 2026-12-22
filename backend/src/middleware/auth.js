@@ -14,7 +14,7 @@ function layToken(req) {
 function biMatJwt() {
   const secret = process.env.JWT_SECRET;
   if (!secret || secret.length < 32) {
-    throw new AppError(500, 'CAU_HINH_SAI', 'JWT_SECRET phai co it nhat 32 ky tu');
+    throw new AppError(500, 'CAU_HINH_SAI', 'JWT_SECRET phải có ít nhất 32 ký tự');
   }
   return secret;
 }
@@ -40,7 +40,7 @@ async function docNguoiDungTuToken(token) {
     payload = jwt.verify(token, biMatJwt());
   } catch (err) {
     if (err instanceof AppError) throw err;
-    throw new AppError(401, 'UNAUTHORIZED', 'Token khong hop le hoac da het han');
+    throw new AppError(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
   }
 
   const r = await truyVan(
@@ -50,13 +50,13 @@ async function docNguoiDungTuToken(token) {
     [payload.sub]
   );
   if (r.rows.length === 0) {
-    throw new AppError(401, 'UNAUTHORIZED', 'Tai khoan khong ton tai');
+    throw new AppError(401, 'UNAUTHORIZED', 'Tài khoản không tồn tại');
   }
 
   const nguoiDung = r.rows[0];
   // AGENTS.md muc 5: token cu cua tai khoan bi khoa phai bi chan o moi request.
   if (nguoiDung.bi_khoa) {
-    throw new AppError(403, 'TAI_KHOAN_BI_KHOA', 'Tai khoan da bi khoa');
+    throw new AppError(403, 'TAI_KHOAN_BI_KHOA', 'Tài khoản đã bị khóa');
   }
   return nguoiDung;
 }
@@ -67,7 +67,7 @@ async function docNguoiDungTuToken(token) {
 async function xacThuc(req, res, next) {
   try {
     const token = layToken(req);
-    if (!token) throw new AppError(401, 'UNAUTHORIZED', 'Thieu token');
+    if (!token) throw new AppError(401, 'UNAUTHORIZED', 'Yêu cầu đăng nhập');
     req.nguoiDung = await docNguoiDungTuToken(token);
     next();
   } catch (err) {
@@ -95,7 +95,7 @@ async function xacThucTuyChon(req, res, next) {
 function choPhep(...vaiTro) {
   return (req, res, next) => {
     if (!req.nguoiDung || !vaiTro.includes(req.nguoiDung.vai_tro)) {
-      return next(new AppError(403, 'FORBIDDEN', 'Khong du quyen'));
+      return next(new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này'));
     }
     next();
   };
@@ -108,14 +108,14 @@ function choPhep(...vaiTro) {
 function kiemTraChiNhanh(req, chiNhanhId) {
   const nguoiDung = req.nguoiDung;
   if (!nguoiDung) {
-    throw new AppError(401, 'UNAUTHORIZED', 'Thieu token');
+    throw new AppError(401, 'UNAUTHORIZED', 'Yêu cầu đăng nhập');
   }
   if (nguoiDung.vai_tro === 'QUAN_LY') {
     if (chiNhanhId === null || chiNhanhId === undefined) {
-      throw new AppError(403, 'FORBIDDEN', 'Quan ly phai thao tac tren chi nhanh cua minh');
+      throw new AppError(403, 'FORBIDDEN', 'Quản lý chỉ được thao tác tại chi nhánh của mình');
     }
     if (Number(nguoiDung.chi_nhanh_id) !== Number(chiNhanhId)) {
-      throw new AppError(403, 'FORBIDDEN', 'Khong duoc truy cap chi nhanh khac');
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không được truy cập chi nhánh khác');
     }
   }
   return true;

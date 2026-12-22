@@ -16,7 +16,7 @@ const SQL_NHAN_VIEN = `SELECT nd.id, nd.ho_ten, nd.sdt, nd.email, nd.vai_tro, nd
       WHERE nd.vai_tro = $1`;
 
 function loiDuLieu(truong) {
-  return new AppError(400, 'VALIDATION', `${truong} khong hop le`);
+  return new AppError(400, 'VALIDATION', `${truong} không hợp lệ`);
 }
 
 function docChuoi(value, truong, doDaiToiDa) {
@@ -94,20 +94,20 @@ async function khoaChiNhanhHoatDong(client, id) {
     [id]
   );
   if (!chiNhanh) {
-    throw new AppError(404, 'CHI_NHANH_KHONG_TON_TAI', 'Chi nhanh khong ton tai');
+    throw new AppError(404, 'CHI_NHANH_KHONG_TON_TAI', 'Chi nhánh không tồn tại');
   }
   if (!chiNhanh.dang_hoat_dong) {
-    throw new AppError(409, 'CHI_NHANH_TAM_NGHI', 'Chi nhanh dang tam nghi');
+    throw new AppError(409, 'CHI_NHANH_TAM_NGHI', 'Chi nhánh đang tạm nghỉ');
   }
   return chiNhanh;
 }
 
 function nemLoiGhi(err) {
   if (err.code === '23505' && err.constraint === 'uq_nguoi_dung_sdt') {
-    throw new AppError(409, 'SDT_DA_TON_TAI', 'So dien thoai da duoc dang ky');
+    throw new AppError(409, 'SDT_DA_TON_TAI', 'Số điện thoại đã được đăng ký');
   }
   if (err.code === '23505' && err.constraint === 'uq_nguoi_dung_email') {
-    throw new AppError(409, 'EMAIL_DA_TON_TAI', 'Email da duoc dang ky');
+    throw new AppError(409, 'EMAIL_DA_TON_TAI', 'Email đã được đăng ký');
   }
   throw err;
 }
@@ -149,7 +149,7 @@ async function kiemTraCaMo(client, id) {
     [id]
   );
   if (rows.length) {
-    throw new AppError(409, 'NHAN_VIEN_DANG_CO_CA_MO', 'Nhan vien dang co ca mo');
+    throw new AppError(409, 'NHAN_VIEN_DANG_CO_CA_MO', 'Nhân viên đang có ca mở');
   }
 }
 
@@ -162,7 +162,7 @@ async function ghiCapNhat(id, thayDoi) {
           WHERE id = $1 AND vai_tro = $2 FOR UPDATE`,
         [id, 'QUAN_LY']
       );
-      if (!hienTai) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay nhan vien');
+      if (!hienTai) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy nhân viên');
 
       const dieuChuyen = thayDoi.chi_nhanh_id !== undefined && thayDoi.chi_nhanh_id !== hienTai.chi_nhanh_id;
       if (thayDoi.bi_khoa === true || dieuChuyen) await kiemTraCaMo(client, id);
@@ -203,7 +203,7 @@ async function datKhoa(req, res) {
 async function datLaiMatKhau(req, res) {
   const actorId = req.nguoiDung.id;
   if (!Number.isSafeInteger(actorId) || actorId < 1) {
-    throw new AppError(403, 'FORBIDDEN', 'Khong xac dinh duoc tai khoan');
+    throw new AppError(403, 'FORBIDDEN', 'Không xác định được tài khoản');
   }
   const id = docId(req.params.id);
   const body = docBody(req.body ?? {});
@@ -213,20 +213,20 @@ async function datLaiMatKhau(req, res) {
   const { rows: [nhanVien] } = await truyVan(
     "SELECT mat_khau_hash FROM nguoi_dung WHERE id = $1 AND vai_tro = 'QUAN_LY'", [id]
   );
-  if (!nhanVien) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay nhan vien');
+  if (!nhanVien) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy nhân viên');
 
   const matKhau = tuSinh ? randomBytes(12).toString('base64url') : docMatKhau(body.mat_khau);
   const hash = await bcrypt.hash(matKhau, 10);
   await trongGiaoDich(async client => {
     const actor = await docTaiKhoanKhiGhi(client, actorId);
-    if (actor.vai_tro !== 'CHU_CHUOI') throw new AppError(403, 'FORBIDDEN', 'Khong du quyen');
+    if (actor.vai_tro !== 'CHU_CHUOI') throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này');
     const kq = await client.query(
       `UPDATE nguoi_dung SET mat_khau_hash = $1
         WHERE id = $2 AND vai_tro = 'QUAN_LY' AND mat_khau_hash = $3`,
       [hash, id, nhanVien.mat_khau_hash]
     );
     if (!kq.rowCount) {
-      throw new AppError(409, 'MAT_KHAU_DA_THAY_DOI', 'Mat khau hoac trang thai tai khoan da thay doi');
+      throw new AppError(409, 'MAT_KHAU_DA_THAY_DOI', 'Mật khẩu hoặc trạng thái tài khoản đã thay đổi');
     }
   });
 

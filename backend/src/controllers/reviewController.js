@@ -5,7 +5,7 @@ const { docIdDuong, docSoNguyen, docChuoiNullable } = require('../utils/catalogI
 function docKhachId(req) {
   const id = req.nguoiDung.id;
   if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new AppError(403, 'FORBIDDEN', 'Khong the xac minh pham vi truy cap');
+    throw new AppError(403, 'FORBIDDEN', 'Không thể xác minh phạm vi truy cập');
   }
   return id;
 }
@@ -16,12 +16,12 @@ async function docDonHoanTat(donHangId, khachId) {
     [donHangId]
   );
   const don = r.rows[0];
-  if (!don) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
+  if (!don) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
   if (don.khach_id !== String(khachId)) {
-    throw new AppError(403, 'FORBIDDEN', 'Khong duoc danh gia don khach khac');
+    throw new AppError(403, 'FORBIDDEN', 'Bạn không được đánh giá đơn của khách khác');
   }
   if (don.trang_thai !== 'HOAN_TAT') {
-    throw new AppError(400, 'DON_CHUA_HOAN_TAT', 'Danh gia chi cho don HOAN_TAT');
+    throw new AppError(400, 'DON_CHUA_HOAN_TAT', 'Chỉ được đánh giá đơn đã hoàn tất');
   }
 }
 
@@ -30,7 +30,7 @@ function kiemTraNhanXet(value) {
   const nhanXet = text?.trim();
   if (!nhanXet) return null;
   if ([...nhanXet].length > 500) {
-    throw new AppError(400, 'VALIDATION', 'nhan_xet phai chuoi <= 500 ky tu');
+    throw new AppError(400, 'VALIDATION', 'nhan_xet phải là chuỗi tối đa 500 ký tự');
   }
   return nhanXet;
 }
@@ -43,7 +43,7 @@ async function danhGia(req, res) {
   const khachId = docKhachId(req);
 
   if (soSao < 1 || soSao > 5) {
-    throw new AppError(400, 'VALIDATION', 'so_sao phai la 1..5');
+    throw new AppError(400, 'VALIDATION', 'so_sao phải là số nguyên từ 1 đến 5');
   }
   const nhanXet = kiemTraNhanXet(body.nhan_xet);
 
@@ -54,7 +54,7 @@ async function danhGia(req, res) {
     [donHangId, monId]
   );
   if (ctR.rows.length === 0) {
-    throw new AppError(400, 'MON_KHONG_IN_DON', 'Mon khong thuoc don hang nay');
+    throw new AppError(400, 'MON_KHONG_IN_DON', 'Món không thuộc đơn hàng này');
   }
 
   try {
@@ -70,7 +70,7 @@ async function danhGia(req, res) {
     });
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'uq_danh_gia_mot_lan') {
-      throw new AppError(409, 'DA_DANH_GIA', 'Mon nay da danh gia');
+      throw new AppError(409, 'DA_DANH_GIA', 'Món này đã được đánh giá');
     }
     throw error;
   }
@@ -99,9 +99,9 @@ async function diemTbMonFromChoices(monIds) {
 }
 
 async function layDiemTb(req, res) {
-  const id = docIdDuong(req.params.id, 'id mon');
+  const id = docIdDuong(req.params.id, 'ID món');
   const r = await pool.query(`SELECT id FROM mon WHERE id=$1`, [id]);
-  if (r.rows.length === 0) throw new AppError(404, 'NOT_FOUND', 'Mon khong ton tai');
+  if (r.rows.length === 0) throw new AppError(404, 'NOT_FOUND', 'Món không tồn tại');
   const map = await layDiemTbMon([id]);
   const got = map.get(id);
   res.json({ id, diem_tb: got ? Number(got.diem) : 0, so_luot_danh_gia: got ? got.so_luot : 0 });
@@ -125,7 +125,7 @@ async function diemCuaKhach(req, res) {
       `SELECT id, diem_tich_luy FROM nguoi_dung WHERE id=$1`,
       [khachId]
     );
-    if (!u) throw new AppError(404, 'NOT_FOUND', 'Khong tim thay tai khoan');
+    if (!u) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài khoản');
     const { rows } = await client.query(
       `SELECT id, khach_id, don_hang_id, thay_doi, ly_do, tao_luc FROM lich_su_diem
         WHERE khach_id=$1 ORDER BY tao_luc DESC LIMIT 50`,

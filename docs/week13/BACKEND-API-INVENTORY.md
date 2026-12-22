@@ -1,6 +1,6 @@
 # Backend API inventory · W13-FINAL-07 Round 1/2
 
-Inventory khớp **59 cặp method/path** trong các router thực sự mount từ app Express của ứng viên. Middleware giá, ca và đơn có nhiều mount theo thứ tự parser, đã đếm từng route một lần. Method liệt kê là các route khai báo tường minh. [App](../../backend/src/app.js) · [Hợp đồng chi tiết](../api-contract.md)
+Ứng viên Final Backend Completion có **64 cặp method/path**. Inventory lịch sử tại giai đoạn 07 khớp **59 cặp method/path** trong các router thực sự mount từ app Express của ứng viên. Middleware giá, ca và đơn có nhiều mount theo thứ tự parser, đã đếm từng route một lần. Method liệt kê là các route khai báo tường minh. [App](../../backend/src/app.js) · [Hợp đồng chi tiết](../api-contract.md)
 
 **Quyền.** P công khai. T bắt buộc JWT của tài khoản hiện hành. C chỉ CHU_CHUOI. M chỉ QUAN_LY trong scope DB. A là CHU_CHUOI hoặc QUAN_LY trong scope DB. K là KHACH. A/K giới hạn tài nguyên theo chủ đơn và trạng thái. O là guest hoặc KHACH với JWT hợp lệ nếu có gửi. Route có JWT dùng 401 thiếu/sai token và 403 sai quyền hoặc tài khoản khóa. Các mã ứng dụng chung và lỗi 500 xem hợp đồng.
 
@@ -9,7 +9,7 @@ Inventory khớp **59 cặp method/path** trong các router thực sự mount t�
 | Method/path | Auth | Request chính | Response thành công | HTTP chính | Coverage | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | `POST /api/ma-giam-gia/kiem-tra` | P | ma, ban_id, mon hoặc items | hop_le, so_tien_giam, thanh_tien, loi? | 200 kể cả mã không áp dụng, 400/409 lỗi giỏ/bàn | N18, giá và tạo đơn §14 | [vouchers.js:11](../../backend/src/routes/vouchers.js#L11) |
-| `GET /api/ma-giam-gia` | C | — | VoucherAdmin[] | 200 | N16–17, vouchers.test | [vouchers.js:23](../../backend/src/routes/vouchers.js#L23) |
+| `GET /api/ma-giam-gia` | A | — | VoucherAdmin[] theo chi nhánh thực của quản lý | 200 | N16–17, vouchers.test | [vouchers.js:23](../../backend/src/routes/vouchers.js#L23) |
 | `POST /api/ma-giam-gia` | C | ma, loai_giam, gia_tri, hạn hiệu lực, lượt, ngưỡng, chi nhánh, cờ | VoucherAdmin | 201, 400, 409 | vouchers.test, SQL11 lịch sử | [vouchers.js:24](../../backend/src/routes/vouchers.js#L24) |
 | `PUT /api/ma-giam-gia/:id` | C | id, cấu hình voucher chỉnh sửa; ma bất biến | VoucherAdmin | 200, 400, 404, 409 | vouchers.test, SQL11 lịch sử | [vouchers.js:25](../../backend/src/routes/vouchers.js#L25) |
 | `PATCH /api/ma-giam-gia/:id/bat-tat` | C | id, dang_bat | VoucherAdmin | 200, 400, 404 | vouchers.test, SQL11 lịch sử | [vouchers.js:26](../../backend/src/routes/vouchers.js#L26) |
@@ -24,7 +24,7 @@ Inventory khớp **59 cặp method/path** trong các router thực sự mount t�
 | `PUT /api/nhom-mon/:id` | C | id, các trường nhóm cần cập nhật | Nhóm món | 200, 400, 404, 409 | products-rbac.test, 05 catalog QA | [products.js:44](../../backend/src/routes/products.js#L44) |
 | `DELETE /api/nhom-mon/:id` | C | id | deleted, id | 200, 400, 404, 409 | 05 catalog QA, FK | [products.js:45](../../backend/src/routes/products.js#L45) |
 | `GET /api/mon` | A | chi_nhanh_id?, nhom_mon_id?, dang_ban?, q? | Món[] có CN/giá/cờ nếu cấu hình | 200, 400 | products-rbac.test, 05 catalog QA | [products.js:48](../../backend/src/routes/products.js#L48) |
-| `POST /api/mon` | C | nhom_mon_id, ten, mo_ta?, anh_url?, dang_ban? | Món gốc | 201, 400, 404, 409 | 05 catalog QA | [products.js:49](../../backend/src/routes/products.js#L49) |
+| `POST /api/mon` | C | nhom_mon_id, ten, mo_ta?, anh_url?, dang_ban?, cau_hinh_gia? | Món gốc và giá nếu yêu cầu | 201, 400, 404, 409 | 05 catalog QA | [products.js:49](../../backend/src/routes/products.js#L49) |
 | `PUT /api/mon/:id` | C | id, các trường món cần cập nhật | Món gốc | 200, 400, 404, 409 | 05 catalog QA | [products.js:50](../../backend/src/routes/products.js#L50) |
 | `PUT /api/mon/:id/tuy-chon` | C | id, nhom_tuy_chon_ids | inserted, deleted | 200, 400, 404 | 05 catalog PG assignment | [products.js:51](../../backend/src/routes/products.js#L51) |
 | `PUT /api/mon/:id/topping` | C | id, topping_ids | inserted, deleted | 200, 400, 404 | 05 catalog PG assignment | [products.js:52](../../backend/src/routes/products.js#L52) |
@@ -43,8 +43,8 @@ Inventory khớp **59 cặp method/path** trong các router thực sự mount t�
 | `POST /api/chi-nhanh/:id/ban` | A | id chi nhánh, ten_ban, dang_dung? | Bàn và ma_qr | 201, 400, 404, 409 | 05 catalog QA race | [boards.js:10](../../backend/src/routes/boards.js#L10) |
 | `PATCH /api/ban/:id` | A | id, ten_ban?, dang_dung? | Bàn và ma_qr | 200, 400, 404, 409 | 05 catalog QA, 05 R2 khóa | [boards.js:11](../../backend/src/routes/boards.js#L11) |
 | `POST /api/ban/:id/doi-qr` | A | id | Bàn và ma_qr mới | 200, 400, 404 | 05 catalog QA | [boards.js:12](../../backend/src/routes/boards.js#L12) |
-| `POST /api/don-hang/tam-tinh` | P | ban_id, mon hoặc items, ma_giam_gia? | Các dòng, tong_tien_hang, tien_giam, thanh_tien | 200, 400, 409 | order-quote.test, F7-PG01 | [orders.js:12](../../backend/src/routes/orders.js#L12) |
-| `POST /api/don-hang` | O | ban_id, mon, ma_client, ma_giam_gia?, phuong_thuc_tt?, ghi_chu? | Sáu trường tóm tắt tạo đơn/replay | 201 mới, 200 replay, 400, 401, 403, 409 | order-create/transaction.test, F7-PG01–03; 50 acceptance chưa tái chạy | [orders.js:28](../../backend/src/routes/orders.js#L28) |
+| `POST /api/don-hang/tam-tinh` | P | ban_id, mon hoặc items, ma_giam_gia? | Các dòng, tổng tiền và bao_gia_du_kien | 200, 400, 409 | order-quote.test, F7-PG01 | [orders.js:12](../../backend/src/routes/orders.js#L12) |
+| `POST /api/don-hang` | O | ban_id, mon, ma_client, ma_giam_gia?, phuong_thuc_tt?, ghi_chu?, bao_gia_du_kien? | Sáu trường tóm tắt tạo đơn/replay | 201 mới, 200 replay, 400, 401, 403, 409 | order-create/transaction.test, F7-PG01–03; 50 acceptance chưa tái chạy | [orders.js:28](../../backend/src/routes/orders.js#L28) |
 | `POST /api/don-hang/ma-client/:maClient/huy` | P | UUID guest, ly_do_huy | Sáu trường tóm tắt đơn | 200, 400, 404, 409 | order-public.test, 04 PG; R1-QA-04 OPEN | [orders.js:32](../../backend/src/routes/orders.js#L32) |
 | `PATCH /api/don-hang/:id/trang-thai` | A/K | id, trang_thai, ly_do_huy? | Sáu trường tóm tắt đơn | 200, 400, 404, 409 | order-status.test, 04 PG, 05 R2, 06 PG | [orders.js:42](../../backend/src/routes/orders.js#L42) |
 | `GET /health` | P | — | status, db | 200, 503 | N01, core.test | [health.js:6](../../backend/src/routes/health.js#L6) |
@@ -67,6 +67,11 @@ Inventory khớp **59 cặp method/path** trong các router thực sự mount t�
 | `GET /api/bao-cao/doanh-thu` | A | tu, den, chi_nhanh_id?, theo?; theo chi nhánh chỉ C | Mảng ngay/tuan/CN, so_don, doanh_thu, gia_tri_tb | 200, 400 | N06–13, REPORT-SQL | [reports.js:9](../../backend/src/routes/reports.js#L9) |
 | `GET /api/bao-cao/top-mon` | A | tu, den, chi_nhanh_id? | Mảng mon_id, ten_mon, so_luong_ban, doanh_thu | 200, 400 | N14, REPORT-SQL | [reports.js:10](../../backend/src/routes/reports.js#L10) |
 | `GET /api/bao-cao/gio-cao-diem` | A | tu, den, chi_nhanh_id? | Mảng gio, so_don | 200, 400 | N15, REPORT-SQL | [reports.js:11](../../backend/src/routes/reports.js#L11) |
+| `POST /api/nguoi-dung/:id/dat-lai-mat-khau` | C | id, mat_khau? | id, da_dat_lai và mat_khau_tam khi tự sinh | 200, 400, 403, 404, 409 | Baseline PR17 | [employees.js](../../backend/src/routes/employees.js) |
+| `POST /api/auth/doi-mat-khau` | T | mat_khau_cu, mat_khau_moi | da_doi | 200, 400, 401, 403, 409 | Baseline PR17 | [auth.js](../../backend/src/routes/auth.js) |
+| `PUT /api/chi-nhanh/:id` | C | id và trường chi nhánh cần đổi | Chi nhánh | 200, 400, 403, 404, 409 | Baseline PR17 | [branches.js](../../backend/src/routes/branches.js) |
+| `GET /api/bao-cao/tong-quan` | A | chi_nhanh_id? | Chỉ số Tổng quan gồm số mã đang áp dụng | 200, 400, 403 | PR17 và BE-01 | [reports.js](../../backend/src/routes/reports.js) |
+| `PUT /api/mon/:id/gia-chi-nhanh` | C | Phạm vi, giá mặc định và ngoại lệ | mon_id, gia_chi_nhanh | 200, 400, 403, 404 | BE-04 | [products.js](../../backend/src/routes/products.js) |
 
 ## Bắt buộc theo đề, khoản hỗ trợ và phần chưa xác minh
 

@@ -1,6 +1,7 @@
 const { pool } = require('../db');
 const AppError = require('../utils/AppError');
 const { tinhBaoGia } = require('../services/quoteService');
+const { CHI_NHANH_BO_SUNG } = require('../services/voucherScope');
 const { tinhGiamGia } = require('../services/pricing');
 const { docGioHang, docMaGiamGia } = require('../utils/orderInput');
 
@@ -20,17 +21,18 @@ const MA_LOI_MA_GIAM_GIA = new Set([
 async function kiemTra(req, res) {
   const { banId, dsMon } = docGioHang(req.body);
   const ma = docMaGiamGia(req.body.ma);
-  if (!ma) throw new AppError(400, 'VALIDATION', 'Thieu ma giam gia');
+  if (!ma) throw new AppError(400, 'VALIDATION', 'Thiếu mã giảm giá');
 
   const { ban, tongTienHang } = await tinhBaoGia(pool, banId, dsMon, null);
 
-  const r = await pool.query('SELECT * FROM ma_giam_gia WHERE ma = $1', [ma]);
+  const r = await pool.query(`SELECT ma_giam_gia.*, ${CHI_NHANH_BO_SUNG},
+    now() BETWEEN tu_luc AND den_luc AS trong_han FROM ma_giam_gia WHERE ma = $1`, [ma]);
   if (r.rows.length === 0) {
     return res.json({
       hop_le: false,
       so_tien_giam: 0,
       thanh_tien: tongTienHang,
-      loi: { code: 'MA_KHONG_TON_TAI', message: 'Ma giam gia khong ton tai' },
+      loi: { code: 'MA_KHONG_TON_TAI', message: 'Mã giảm giá không tồn tại' },
     });
   }
 

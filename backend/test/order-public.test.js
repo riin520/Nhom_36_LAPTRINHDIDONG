@@ -30,8 +30,8 @@ const SIX = ['id', 'ma_don', 'trang_thai', ...MONEY];
 const HEADER_NUMBERS = ['id', 'chi_nhanh_id', 'ban_id', 'khach_id', 'ca_lam_id', 'ma_giam_gia_id', ...MONEY];
 const LINE_NUMBERS = ['id', 'don_hang_id', 'mon_id', 'don_gia', 'phu_thu', 'thanh_tien'];
 const CHOICE_NUMBERS = ['chi_tiet_don_id', 'tuy_chon_id', 'topping_id', 'phu_thu_snapshot'];
-const MISS = { error: { code: 'NOT_FOUND', message: 'Khong tim thay don hang' } };
-const INTERNAL = { error: { code: 'INTERNAL', message: 'Loi he thong' } };
+const MISS = { error: { code: 'NOT_FOUND', message: 'Không tìm thấy đơn hàng' } };
+const INTERNAL = { error: { code: 'INTERNAL', message: 'Lỗi hệ thống' } };
 
 function makeOrder(id, customer, branch = '1') {
   return {
@@ -86,8 +86,8 @@ function model() {
     choices: orders.flatMap(({ id }) => {
       const line = String(BigInt(id) + 1000n);
       return [
-        { chi_tiet_don_id: line, tuy_chon_id: '31', topping_id: null, ten_snapshot: 'QA option', phu_thu_snapshot: '5000' },
-        { chi_tiet_don_id: line, tuy_chon_id: null, topping_id: '61', ten_snapshot: 'QA topping', phu_thu_snapshot: '1300' },
+        { chi_tiet_don_id: line, tuy_chon_id: '31', topping_id: null, so_luong_topping: 1, ten_snapshot: 'QA option', phu_thu_snapshot: '5000' },
+        { chi_tiet_don_id: line, tuy_chon_id: null, topping_id: '61', so_luong_topping: 1, ten_snapshot: 'QA topping', phu_thu_snapshot: '1300' },
       ];
     }),
     users: {
@@ -307,7 +307,7 @@ function assertDetail(r, order, before, capability) {
     chi_tiet: [{
       ...asNumbers(line, LINE_NUMBERS),
       tuy_chon: [{ id: 31, ten: 'QA option', phu_thu: 5000 }],
-      topping: [{ id: 61, ten: 'QA topping', gia: 1300 }],
+      topping: [{ id: 61, ten: 'QA topping', gia: 1300, so_luong: 1 }],
     }],
   });
 }
@@ -479,17 +479,17 @@ qa('PUBLIC-A05 UUID trim and lowercase still work for guest', async ({ ctx, send
 });
 
 for (const [label, raw, headers, n, message] of [
-  ['malformed', '{', {}, 400, 'Body khong hop le'],
-  ['null', 'null', {}, 400, 'Body khong hop le'],
-  ['primitive string', '"reason"', {}, 400, 'Body khong hop le'],
-  ['primitive number', '1', {}, 400, 'Body khong hop le'],
-  ['primitive boolean', 'false', {}, 400, 'Body khong hop le'],
-  ['array', '[{"ly_do_huy":"reason"}]', {}, 400, 'Phai co ly_do_huy khi huy don'],
-  ['empty', '', {}, 400, 'Phai co ly_do_huy khi huy don'],
-  ['empty object', '{}', {}, 400, 'Phai co ly_do_huy khi huy don'],
-  ['too large', JSON.stringify({ ly_do_huy: 'a'.repeat(102400) }), {}, 413, 'Body khong hop le'],
-  ['charset', '{}', { 'Content-Type': 'application/json; charset=iso-8859-1' }, 415, 'Body khong hop le'],
-  ['encoding', '{}', { 'Content-Encoding': 'unsupported-encoding' }, 415, 'Body khong hop le'],
+  ['malformed', '{', {}, 400, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['null', 'null', {}, 400, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['primitive string', '"reason"', {}, 400, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['primitive number', '1', {}, 400, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['primitive boolean', 'false', {}, 400, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['array', '[{"ly_do_huy":"reason"}]', {}, 400, 'Cần cung cấp ly_do_huy khi hủy đơn'],
+  ['empty', '', {}, 400, 'Cần cung cấp ly_do_huy khi hủy đơn'],
+  ['empty object', '{}', {}, 400, 'Cần cung cấp ly_do_huy khi hủy đơn'],
+  ['too large', JSON.stringify({ ly_do_huy: 'a'.repeat(102400) }), {}, 413, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['charset', '{}', { 'Content-Type': 'application/json; charset=iso-8859-1' }, 415, 'Dữ liệu yêu cầu không hợp lệ'],
+  ['encoding', '{}', { 'Content-Encoding': 'unsupported-encoding' }, 415, 'Dữ liệu yêu cầu không hợp lệ'],
 ]) {
   qa('PUBLIC-P01 parser and body ' + label, async ({ ctx, before, send, guest }) => {
     const r = await send(pathFor(guest) + '/huy', { method: 'POST', raw, headers });
@@ -503,12 +503,12 @@ for (const [label, raw, headers, n, message] of [
 // signal abort while the socket remains writable, or supply mismatched framing
 // to the real body-parser stream. No production middleware is replaced.
 for (const [label, setup, after, haveContentType, expected] of [
-  ['aborted', () => {}, (req) => req.emit('aborted'), true, { status: 400, body: { error: { code: 'VALIDATION', message: 'Body khong hop le' } } }],
+  ['aborted', () => {}, (req) => req.emit('aborted'), true, { status: 400, body: { error: { code: 'VALIDATION', message: 'Dữ liệu yêu cầu không hợp lệ' } } }],
   ['size mismatch', (req) => { req.headers['content-length'] = String(Number(req.headers['content-length']) + 1); },
-    () => {}, true, { status: 400, body: { error: { code: 'VALIDATION', message: 'Body khong hop le' } } }],
+    () => {}, true, { status: 400, body: { error: { code: 'VALIDATION', message: 'Dữ liệu yêu cầu không hợp lệ' } } }],
   ['unexpected parser error', (req) => req.setEncoding('utf8'), () => {}, true, { status: 500, body: INTERNAL }],
   ['missing Content-Type', () => {}, () => {}, false,
-    { status: 400, body: { error: { code: 'VALIDATION', message: 'Phai co ly_do_huy khi huy don' } } }],
+    { status: 400, body: { error: { code: 'VALIDATION', message: 'Cần cung cấp ly_do_huy khi hủy đơn' } } }],
 ]) {
   test('PUBLIC-P02 transport ' + label, async (t) => {
     const server = createServer((req, res) => {
@@ -533,8 +533,8 @@ qa('PUBLIC-P03 parser then UUID then reason before lookup', async ({ ctx, before
   const path = ROOT + '/ma-client/invalid-fixture-key/huy';
   const malformed = await send(path, { method: 'POST', raw: '{' });
   const invalidUuid = await send(path, { method: 'POST', body: {} });
-  assert.equal(malformed.body.error.message, 'Body khong hop le');
-  assert.equal(invalidUuid.body.error.message, 'ma_client phai la UUID hop le');
+  assert.equal(malformed.body.error.message, 'Dữ liệu yêu cầu không hợp lệ');
+  assert.equal(invalidUuid.body.error.message, 'ma_client phải là UUID hợp lệ');
   assert.equal(malformed.status, 400);
   assert.equal(invalidUuid.status, 400);
   assertReadOnly(ctx, before);
@@ -625,7 +625,7 @@ for (const [label, stmt, phase, writes] of [
 ]) {
   qa('PUBLIC-T01 fault ' + label, async ({ ctx, before, send, guest }) => {
     ctx[phase] = (sql) => {
-      if (sql.startsWith(stmt)) throw new AppError(500, 'INTERNAL', 'Loi he thong');
+      if (sql.startsWith(stmt)) throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
     };
     assert.deepEqual(await send(pathFor(guest) + '/huy', cancel()), { status: 500, body: INTERNAL });
     if (stmt === 'COMMIT') {

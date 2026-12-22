@@ -103,8 +103,8 @@ function model() {
       chiTiet(20, 12, 'Tên riêng của đơn khác', '7000'),
     ],
     choices: [
-      { chi_tiet_don_id: '2', tuy_chon_id: '51', topping_id: null, ten_snapshot: 'Size cũ', phu_thu_snapshot: '0' },
-      { chi_tiet_don_id: '10', tuy_chon_id: null, topping_id: '61', ten_snapshot: 'Topping cũ', phu_thu_snapshot: '1000' },
+      { chi_tiet_don_id: '2', tuy_chon_id: '51', topping_id: null, so_luong_topping: 1, ten_snapshot: 'Size cũ', phu_thu_snapshot: '0' },
+      { chi_tiet_don_id: '10', tuy_chon_id: null, topping_id: '61', so_luong_topping: 1, ten_snapshot: 'Topping cũ', phu_thu_snapshot: '1000' },
     ],
   };
   ctx.data.orders[0].ca_lam_id = null;
@@ -454,7 +454,7 @@ test('GET-D02 chi tiết object, snapshot đầy đủ và không ma_client ở 
     {
       id: 10, don_hang_id: 7, mon_id: 71, ten_mon: 'Món cũ có topping', don_gia: 6000,
       phu_thu: 1000, so_luong: 1, thanh_tien: 7000, ghi_chu: null,
-      tuy_chon: [], topping: [{ id: 61, ten: 'Topping cũ', gia: 1000 }],
+      tuy_chon: [], topping: [{ id: 61, ten: 'Topping cũ', gia: 1000, so_luong: 1 }],
     },
   ]);
   assert.doesNotMatch(ctx.calls[1].query, /ma_client/);

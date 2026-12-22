@@ -62,10 +62,10 @@ test('asyncHandler chuyen loi bi reject sang next', async () => {
 });
 
 test('errorHandler tra dung dinh dang {error:{code,message}}', () => {
-  const res = chayErrorHandler(new AppError(403, 'FORBIDDEN', 'Khong du quyen'));
+  const res = chayErrorHandler(new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này'));
   assert.equal(res.statusCode, 403);
   assert.deepEqual(res.body, {
-    error: { code: 'FORBIDDEN', message: 'Khong du quyen' },
+    error: { code: 'FORBIDDEN', message: 'Bạn không có quyền thực hiện thao tác này' },
   });
 });
 
@@ -87,7 +87,7 @@ test('errorHandler khong lo stack voi loi la', () => {
   const res = chayErrorHandler(new Error('bi mat ket noi'));
   assert.equal(res.statusCode, 500);
   assert.deepEqual(res.body, {
-    error: { code: 'INTERNAL', message: 'Loi he thong' },
+    error: { code: 'INTERNAL', message: 'Lỗi hệ thống' },
   });
   assert.equal(JSON.stringify(res.body).includes('bi mat ket noi'), false);
 });

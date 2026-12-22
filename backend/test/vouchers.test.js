@@ -28,7 +28,9 @@ let server;
 let url;
 
 function dongMa(id, ma, boSung = {}) {
-  return { id, ma, ...cauHinhMau, da_dung: 0, dang_bat: true, tao_luc: cauHinhMau.tu_luc, ...boSung };
+  const row = { id, ma, ...cauHinhMau, da_dung: 0, dang_bat: true, tao_luc: cauHinhMau.tu_luc, ...boSung };
+  return { ...row, pham_vi: row.chi_nhanh_id === null ? 'TOAN_CHUOI' : 'CHI_NHANH',
+    chi_nhanh_ids: row.chi_nhanh_id === null ? [] : [row.chi_nhanh_id] };
 }
 
 function cauHinhTuThamSo(thamSo) {
@@ -56,10 +58,10 @@ async function query(sql, args = [], giaoDich) {
   truyVanMa.push({ q, args });
 
   const [id] = args;
-  if (q === 'SELECT * FROM ma_giam_gia ORDER BY id DESC') {
-    return { rows: Array.from(khoMa.values()).sort((a, b) => b.id - a.id) };
+  if (q.endsWith('ORDER BY id DESC') && q.includes('FROM ma_giam_gia WHERE')) {
+    return { rows: Array.from(khoMa.values()).filter(row => id === null || row.chi_nhanh_id === null || row.chi_nhanh_id === id).sort((a, b) => b.id - a.id) };
   }
-  if (q === 'SELECT * FROM ma_giam_gia WHERE ma = $1') {
+  if (q.endsWith('FROM ma_giam_gia WHERE ma = $1')) {
     return { rows: Array.from(khoMa.values()).filter((row) => row.ma === args[0]) };
   }
   if (q.startsWith('INSERT INTO ma_giam_gia ')) {
@@ -79,16 +81,27 @@ async function query(sql, args = [], giaoDich) {
     giaoDich.idDaKhoa = id;
     return { rows: khoMa.has(id) ? [{ da_dung: khoMa.get(id).da_dung }] : [] };
   }
+  if (q.startsWith('SELECT dang_bat AND clock_timestamp()')) {
+    const row = khoMa.get(id);
+    const now = new Date().toISOString();
+    assert.equal(giaoDich?.idDaKhoa, id);
+    return { rows: [{ dang_ap_dung: row.dang_bat && now >= row.tu_luc &&
+      now <= row.den_luc && row.da_dung < row.so_luot_toi_da, chi_nhanh_bo_sung: [] }] };
+  }
+  if (q.startsWith('SELECT ma_giam_gia.*,') && q.endsWith('WHERE id = $1')) {
+    return { rows: khoMa.has(id) ? [khoMa.get(id)] : [] };
+  }
   if (q.startsWith('UPDATE ma_giam_gia SET loai_giam')) {
     assert.equal(giaoDich?.idDaKhoa, id);
-    assert.match(q, /^UPDATE ma_giam_gia SET loai_giam = \$2, gia_tri = \$3, don_toi_thieu = \$4, giam_toi_da = \$5, tu_luc = \$6, den_luc = \$7, so_luot_toi_da = \$8, chi_nhanh_id = \$9 WHERE id = \$1 RETURNING \*$/);
+    assert.match(q, /^UPDATE ma_giam_gia SET loai_giam = \$2, gia_tri = \$3, don_toi_thieu = \$4, giam_toi_da = \$5, tu_luc = \$6, den_luc = \$7, so_luot_toi_da = \$8, chi_nhanh_id = \$9, phien_ban_cau_hinh = phien_ban_cau_hinh \+ 1 WHERE id = \$1 RETURNING \*$/);
     const cauHinh = cauHinhTuThamSo(args.slice(1));
     kiemTraFk(cauHinh);
-    const row = { ...khoMa.get(id), ...cauHinh };
+    const cu = khoMa.get(id);
+    const row = dongMa(id, cu.ma, { ...cu, ...cauHinh });
     khoMa.set(id, row);
     return { rows: [row] };
   }
-  if (q === 'UPDATE ma_giam_gia SET dang_bat = $2 WHERE id = $1 RETURNING *') {
+  if (q.startsWith('UPDATE ma_giam_gia SET dang_bat = $2,')) {
     if (!khoMa.has(id)) return { rows: [] };
     const row = { ...khoMa.get(id), dang_bat: args[1] };
     khoMa.set(id, row);
@@ -158,12 +171,19 @@ const routes = [
   ['PUT', '/3', cauHinhMau], ['PATCH', '/3/bat-tat', bodyBat],
 ];
 
-test('Cả bốn route chỉ cho phép CHU_CHUOI có JWT hợp lệ', async () => {
+test('Ba route ghi chỉ cho phép CHU_CHUOI và GET cho quản lý đọc', async () => {
   for (const [method, path, body] of routes) {
     kiemTraLoi(await goi(method, path, body, null), 401, 'UNAUTHORIZED');
     kiemTraLoi(await goi(method, path, body, 'invalid'), 401, 'UNAUTHORIZED');
     for (const user of nguoiDung.slice(1, 3)) {
-      kiemTraLoi(await goi(method, path, body, user), 403, 'FORBIDDEN');
+      if (method === 'GET' && user.vai_tro === 'QUAN_LY') {
+        khoMa.set(99, dongMa(99, 'CN_KHAC', { chi_nhanh_id: 2 }));
+        const result = await goi(method, path, body, user);
+        assert.deepEqual(result, { status: 200, body: [4, 3, 2, 1].map(id => khoMa.get(id)) });
+        assert.deepEqual(truyVanMa.pop().args, [1]);
+      } else {
+        kiemTraLoi(await goi(method, path, body, user), 403, 'FORBIDDEN');
+      }
     }
     kiemTraLoi(await goi(method, path, body, nguoiDung[3]), 403, 'TAI_KHOAN_BI_KHOA');
   }
@@ -256,19 +276,22 @@ test('POST trùng mã cùng chuỗi trả 409, kể cả khi hai request cùng t
 });
 
 test('POST và PUT trả 404 khi FK chi nhánh không tồn tại', async () => {
+  khoMa.get(3).dang_bat = false;
   const code = 'CHI_NHANH_KHONG_TON_TAI';
   kiemTraLoi(await goi('POST', '', { ...bodyTao, chi_nhanh_id: 99 }), 404, code);
   kiemTraLoi(await goi('PUT', '/3', { ...cauHinhMau, chi_nhanh_id: 99 }), 404, code);
-  assert.deepEqual(khoMa.get(3), dongMa(3, 'CONLUOT', { da_dung: 4 }));
+  assert.deepEqual(khoMa.get(3), dongMa(3, 'CONLUOT', { da_dung: 4, dang_bat: false }));
 });
 
 test('PUT đổi đầy đủ cấu hình và giữ mã, số lượt đã dùng, cờ bật và thời điểm tạo', async () => {
+  kiemTraLoi(await goi('PUT', '/3', cauHinhMau), 409, 'MA_DANG_AP_DUNG');
+  khoMa.get(3).dang_bat = false;
   const cauHinh = {
     ...cauHinhMau, loai_giam: 'SO_TIEN', gia_tri: 24000,
     don_toi_thieu: 20000, chi_nhanh_id: 2, so_luot_toi_da: 6,
   };
   assert.deepEqual(await goi('PUT', '/3', cauHinh), {
-    status: 200, body: dongMa(3, 'CONLUOT', { ...cauHinh, da_dung: 4 }),
+    status: 200, body: dongMa(3, 'CONLUOT', { ...cauHinh, da_dung: 4, dang_bat: false }),
   });
 });
 
@@ -276,8 +299,9 @@ test('PUT kiểm tra lượt trên dòng khóa, chặn giới hạn nhỏ hơn v
   kiemTraLoi(await goi('PUT', '/3', { ...cauHinhMau, so_luot_toi_da: 3 }), 409, 'SO_LUOT_NHO_HON_DA_DUNG');
   assert.equal(truyVanMa.length, 1);
   assert.match(truyVanMa[0].q, /FOR UPDATE$/);
+  khoMa.get(3).dang_bat = false;
   assert.deepEqual(await goi('PUT', '/3', { ...cauHinhMau, so_luot_toi_da: 4 }), {
-    status: 200, body: dongMa(3, 'CONLUOT', { da_dung: 4, so_luot_toi_da: 4 }),
+    status: 200, body: dongMa(3, 'CONLUOT', { da_dung: 4, so_luot_toi_da: 4, dang_bat: false }),
   });
 });
 

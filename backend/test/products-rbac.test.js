@@ -450,7 +450,7 @@ for (const [name, body, headers, status] of loiParserHttp) {
     for (const route of routeParser) {
       const r = await guiRaw(route, body, headers);
       kiemTraLoi(r, status, 'VALIDATION');
-      assert.deepEqual(r.body, { error: { code: 'VALIDATION', message: 'Body khong hop le' } });
+      assert.deepEqual(r.body, { error: { code: 'VALIDATION', message: 'Dữ liệu yêu cầu không hợp lệ' } });
       assert.equal(JSON.stringify(r.body).includes(markerParser), false);
     }
     assert.equal(logger.mock.callCount(), 0);

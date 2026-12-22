@@ -33,7 +33,7 @@ app.use('/api/bao-cao', require('./routes/reports'));
 
 // 404 thong nhat dang {error:{code,message}}.
 app.use((req, res, next) => {
-  next(new AppError(404, 'NOT_FOUND', 'Khong tim thay duong dan'));
+  next(new AppError(404, 'NOT_FOUND', 'Không tìm thấy đường dẫn'));
 });
 
 app.use(errorHandler);

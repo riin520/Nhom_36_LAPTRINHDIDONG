@@ -13,7 +13,7 @@ function banGhi(result, message) {
 function kiemPhamVi(req, cnId) {
   if (req.nguoiDung.vai_tro === 'QUAN_LY' &&
       (!Number.isSafeInteger(req.nguoiDung.chi_nhanh_id) || req.nguoiDung.chi_nhanh_id < 1)) {
-    throw new AppError(403, 'FORBIDDEN', 'Quan ly chua duoc gan chi nhanh hop le');
+    throw new AppError(403, 'FORBIDDEN', 'Quản lý chưa được gán chi nhánh hợp lệ');
   }
   kiemTraChiNhanh(req, cnId);
 }
@@ -34,7 +34,7 @@ async function chiNhanhBan(req, res) {
   kiemPhamVi(req, cnId);
 
   if (req.method === 'GET') {
-    banGhi(await pool.query('SELECT id FROM chi_nhanh WHERE id=$1', [cnId]), 'Chi nhanh khong ton tai');
+    banGhi(await pool.query('SELECT id FROM chi_nhanh WHERE id=$1', [cnId]), 'Chi nhánh không tồn tại');
     const r = await pool.query('SELECT * FROM ban WHERE chi_nhanh_id=$1 ORDER BY id', [cnId]);
     res.json(r.rows.map(taBan));
     return;
@@ -55,7 +55,7 @@ async function chiNhanhBan(req, res) {
     });
   } catch (err) {
     if (err.code === '23503' && err.constraint === 'fk_ban_chi_nhanh') {
-      throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
+      throw new AppError(404, 'NOT_FOUND', 'Chi nhánh không tồn tại');
     }
     throw err;
   }
@@ -66,7 +66,7 @@ async function ghiBan(req, ghi) {
   const id = docIdDuong(req.params.id, 'id');
   return trongGiaoDich(async (client) => {
     const actor = await docNhanVienKhiGhi(client, req);
-    const ban = banGhi(await client.query('SELECT * FROM ban WHERE id=$1 FOR UPDATE', [id]), 'Ban khong ton tai');
+    const ban = banGhi(await client.query('SELECT * FROM ban WHERE id=$1 FOR UPDATE', [id]), 'Bàn không tồn tại');
     kiemPhamVi(actor, ban.chi_nhanh_id);
     return ghi(client, ban, id);
   });
@@ -87,7 +87,7 @@ async function banPatch(req, res) {
 }
 
 function banQrKhongHopLe() {
-  return new AppError(400, 'BAN_KHONG_HOP_LE', 'Ban khong ton tai');
+  return new AppError(400, 'BAN_KHONG_HOP_LE', 'Bàn không tồn tại');
 }
 
 async function banQrGet(req, res) {
@@ -106,7 +106,7 @@ async function banQrGet(req, res) {
 async function banDoiQr(req, res) {
   const ban = await ghiBan(req, async (client, cu, id) => {
     const moi = randomBytes(16).toString('hex');
-    if (moi === cu.ma_qr) throw new AppError(409, 'DU_LIEU_DA_TON_TAI', 'Ma QR trung, hay thu lai');
+    if (moi === cu.ma_qr) throw new AppError(409, 'DU_LIEU_DA_TON_TAI', 'Mã QR bị trùng. Vui lòng thử lại.');
     const r = await client.query('UPDATE ban SET ma_qr=$2 WHERE id=$1 RETURNING *', [id, moi]);
     return r.rows[0];
   });

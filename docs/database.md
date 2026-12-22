@@ -1,8 +1,8 @@
 # Thiết kế CSDL — Hệ thống quản lý chuỗi cà phê / trà sữa
 
-Nhóm `36` · PostgreSQL 15 trên Supabase · **19 bảng, 30 khoá ngoại**
+Nhóm `36` · PostgreSQL 15 trên Supabase · **20 bảng trong ứng viên Final Backend Completion**
 
-- Schema chạy được: `db/schema.sql`
+- Schema chạy được: `backend/db/schema.sql`
 - Mọi cột tiền: `BIGINT`, đơn vị **đồng** (không dùng float).
 - Mọi mốc thời gian: `TIMESTAMPTZ`, lưu UTC.
 - Trạng thái dùng `CHECK` (không dùng ENUM) để thêm giá trị không cần `ALTER TYPE`.
@@ -656,3 +656,13 @@ Chưa thay đổi cấu trúc CSDL tại checkpoint tuần 11.
 
 Việc đối chiếu chi tiết từng ràng buộc và kiểm thử
 transaction sẽ tiếp tục trong các mốc tiếp theo.
+
+
+## Final Backend Completion · Migration sau Rev10
+
+[Migration 23/12](../backend/db/migrations/20261223-voucher-scope-topping.sql) thêm phần mở rộng phạm vi voucher và snapshot số lượng topping trong một transaction. Các mô tả 19 bảng phía trên là mốc lịch sử.
+
+- `ma_giam_gia.chi_nhanh_id` vẫn là chi nhánh mốc. Giá trị `NULL` là toàn chuỗi. Các chi nhánh thêm nằm ở `ma_giam_gia_chi_nhanh`. Khóa ngoại kép gắn từng dòng với mã và mốc hợp lệ. PK chặn trùng và CHECK chặn lặp mốc. FK chi nhánh chặn tham chiếu không tồn tại.
+- `phien_ban_cau_hinh` khởi tạo 0. API tăng phiên bản khi sửa cấu hình hoặc đổi cờ. Tạo đơn chỉ tăng `da_dung` trên cùng phiên bản, giữ một bộ đếm toàn bộ phạm vi.
+- `chi_tiet_don_tuy_chon.so_luong_topping` mặc định 1, CHECK giới hạn 1–5 và yêu cầu tùy chọn thường giữ 1. `phu_thu_snapshot` lưu giá mỗi phần hoặc mỗi tùy chọn.
+- Đơn, giá, snapshot, voucher và bộ đếm cũ giữ nguyên. Không chạy seed trên CSDL đã có. Chạy migration trước khi đưa Backend mới vào phục vụ.

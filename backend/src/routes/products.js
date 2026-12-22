@@ -24,9 +24,9 @@ const STATUS_LOI_JSON = {
 function chuanHoaLoiJsonCauHinh(err) {
   if (err instanceof AppError) return err;
   if (Object.hasOwn(STATUS_LOI_JSON, err.type)) {
-    return new AppError(STATUS_LOI_JSON[err.type], 'VALIDATION', 'Body khong hop le');
+    return new AppError(STATUS_LOI_JSON[err.type], 'VALIDATION', 'Dữ liệu yêu cầu không hợp lệ');
   }
-  return new AppError(500, 'INTERNAL', 'Loi he thong');
+  return new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
 }
 
 function docJsonCauHinh(req, res, next) {
@@ -36,6 +36,7 @@ function docJsonCauHinh(req, res, next) {
   });
 }
 
+branchWrites.put('/mon/:id/gia-chi-nhanh', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPutGiaHangLoat));
 branchWrites.put('/mon/:id/chi-nhanh/:cnid', xacThuc, choPhep(...C), docJsonCauHinh, asyncHandler(c.monPutChiNhanh));
 branchWrites.patch('/mon/:id/chi-nhanh/:cnid/het-hang', xacThuc, choPhep(...A), docJsonCauHinh, asyncHandler(c.monPatchHetHang));
 

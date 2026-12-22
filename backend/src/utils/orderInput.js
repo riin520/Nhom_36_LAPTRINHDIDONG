@@ -16,8 +16,8 @@ function docJsonDatMon(req, res, next) {
     if (!err) return next();
     const status = LOI_PARSER[err.type];
     return next(status
-      ? new AppError(status, 'VALIDATION', 'Body khong hop le')
-      : new AppError(500, 'INTERNAL', 'Loi he thong'));
+      ? new AppError(status, 'VALIDATION', 'Dữ liệu yêu cầu không hợp lệ')
+      : new AppError(500, 'INTERNAL', 'Lỗi hệ thống'));
   });
 }
 
@@ -35,43 +35,72 @@ function laId(value) {
 
 function docGhiChu(value) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'string' || value.includes('\u0000')) throw loiValidation('ghi_chu khong hop le');
+  if (typeof value !== 'string' || value.includes('\u0000')) throw loiValidation('ghi_chu không hợp lệ');
   const ghiChu = value.trim();
-  if ([...ghiChu].length > 255) throw loiValidation('ghi_chu khong duoc qua 255 ky tu');
+  if ([...ghiChu].length > 255) throw loiValidation('ghi_chu không được quá 255 ký tự');
   return ghiChu || null;
 }
 
 function docLuaChon(value, code) {
   if (value === undefined) return [];
   if (!Array.isArray(value) || !value.every(laId) || new Set(value).size !== value.length) {
-    throw new AppError(400, code, 'ID lua chon khong hop le hoac bi trung');
+    throw new AppError(400, code, 'ID lựa chọn không hợp lệ hoặc bị trùng');
+  }
+  return value;
+}
+
+function docTopping(item) {
+  const code = 'TOPPING_KHONG_HOP_LE';
+  if (!Object.hasOwn(item, 'topping')) return { topping_id: docLuaChon(item.topping_id, code) };
+  const loi = () => new AppError(400, code, 'Topping phải có ID duy nhất và số lượng nguyên từ 1 đến 5');
+  if (Object.hasOwn(item, 'topping_id') || !Array.isArray(item.topping)) throw loi();
+  const ids = new Set();
+  const topping = item.topping.map(entry => {
+    if (!laObject(entry) || !laId(entry.id) || ids.has(entry.id) ||
+        !Number.isInteger(entry.so_luong) || entry.so_luong < 1 || entry.so_luong > 5) throw loi();
+    ids.add(entry.id);
+    return { id: entry.id, so_luong: entry.so_luong };
+  });
+  return { topping };
+}
+
+function cacTopping(item) {
+  return item.topping ?? item.topping_id.map(id => ({ id, so_luong: 1 }));
+}
+
+function docBaoGiaDuKien(value) {
+  if (value === undefined) return null;
+  const tien = ['tong_tien_hang', 'tien_giam', 'thanh_tien'];
+  if (!laObject(value) || !tien.every(key => Number.isSafeInteger(value[key]) && value[key] >= 0) ||
+      value.thanh_tien !== value.tong_tien_hang - value.tien_giam) {
+    throw loiValidation('Báo giá dự kiến phải gồm số tiền hàng, tiền giảm và thành tiền hợp lệ');
   }
   return value;
 }
 
 function docCacDong(items) {
-  if (!Array.isArray(items) || items.length === 0) throw loiValidation('Don hang phai co it nhat 1 mon');
+  if (!Array.isArray(items) || items.length === 0) throw loiValidation('Đơn hàng phải có ít nhất một món');
   return items.map((item) => {
-    if (!laObject(item)) throw loiValidation('Dong mon phai la JSON object');
-    if (!laId(item.mon_id)) throw loiValidation('mon_id khong hop le');
+    if (!laObject(item)) throw loiValidation('Dòng món phải là đối tượng JSON');
+    if (!laId(item.mon_id)) throw loiValidation('mon_id không hợp lệ');
     if (!Number.isSafeInteger(item.so_luong) || item.so_luong < 1 || item.so_luong > 99) {
-      throw new AppError(400, 'SO_LUONG_KHONG_HOP_LE', 'So luong phai la so nguyen 1..99');
+      throw new AppError(400, 'SO_LUONG_KHONG_HOP_LE', 'Số lượng phải là số nguyên từ 1 đến 99');
     }
     return {
       mon_id: item.mon_id,
       so_luong: item.so_luong,
       tuy_chon_id: docLuaChon(item.tuy_chon_id, 'TUY_CHON_KHONG_HOP_LE'),
-      topping_id: docLuaChon(item.topping_id, 'TOPPING_KHONG_HOP_LE'),
+      ...docTopping(item),
       ghi_chu: docGhiChu(item.ghi_chu),
     };
   });
 }
 
 function docGioHang(body) {
-  if (!laObject(body)) throw loiValidation('Body phai la JSON object');
-  if (!laId(body.ban_id)) throw loiValidation('ban_id khong hop le');
+  if (!laObject(body)) throw loiValidation('Dữ liệu yêu cầu phải là đối tượng JSON');
+  if (!laId(body.ban_id)) throw loiValidation('ban_id không hợp lệ');
   if (Object.hasOwn(body, 'mon') && Object.hasOwn(body, 'items')) {
-    throw loiValidation('Chi duoc gui mon hoac items');
+    throw loiValidation('Chỉ được gửi một trong hai trường mon và items');
   }
   return {
     banId: body.ban_id,
@@ -81,8 +110,8 @@ function docGioHang(body) {
 
 function docMaGiamGia(value) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'string' || value.includes('\u0000')) throw loiValidation('Ma giam gia khong hop le');
+  if (typeof value !== 'string' || value.includes('\u0000')) throw loiValidation('Mã giảm giá không hợp lệ');
   return value.trim() || null;
 }
 
-module.exports = { laId, docGhiChu, docCacDong, docGioHang, docMaGiamGia, docJsonDatMon };
+module.exports = { laId, docGhiChu, docCacDong, docGioHang, docMaGiamGia, docJsonDatMon, cacTopping, docBaoGiaDuKien };

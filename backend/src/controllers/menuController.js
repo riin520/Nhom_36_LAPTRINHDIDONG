@@ -15,7 +15,7 @@ async function layMenu(req, res) {
     [chiNhanhId]
   );
   if (cnR.rows.length === 0) {
-    throw new AppError(404, 'NOT_FOUND', 'Chi nhanh khong ton tai');
+    throw new AppError(404, 'NOT_FOUND', 'Chi nhánh không tồn tại');
   }
 
   const nhomR = await truyVan(

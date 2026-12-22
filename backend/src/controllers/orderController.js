@@ -4,7 +4,7 @@ const { tinhTien } = require('../services/pricingService');
 const { docBan, tinhBaoGia } = require('../services/quoteService');
 const { docTaiKhoanKhiGhi } = require('../services/catalogAuthorization');
 const { lapKeHoachChuyenTrangThai } = require('../services/orderState');
-const { docGioHang, docGhiChu, docMaGiamGia } = require('../utils/orderInput');
+const { docGioHang, docGhiChu, docMaGiamGia, docBaoGiaDuKien } = require('../utils/orderInput');
 const { soJson, docIdDb } = require('../services/pricing');
 const { timDonReplay } = require('../services/orderReplay');
 
@@ -47,14 +47,14 @@ function docIdTruyVan(value) {
 function docIdPhamVi(id) {
   // Middleware dùng type parser BIGINT chung. Giá trị ngoài miền có thể đã bị làm tròn.
   if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new AppError(403, 'FORBIDDEN', 'Khong the xac minh pham vi truy cap');
+    throw new AppError(403, 'FORBIDDEN', 'Không thể xác minh phạm vi truy cập');
   }
   return id;
 }
 
 function kiemTraUuid(value) {
   if (typeof value !== 'string' || !UUID_RE.test(value.trim())) {
-    throw new AppError(400, 'VALIDATION', 'ma_client phai la UUID hop le');
+    throw new AppError(400, 'VALIDATION', 'ma_client phải là UUID hợp lệ');
   }
   return value.trim().toLowerCase();
 }
@@ -170,7 +170,7 @@ async function ganChiTiet(dsDon, dayDu, query = truyVan) {
   if (dayDu && ctR.rows.length > 0) {
     const optR = await query(
       `SELECT chi_tiet_don_id::text AS chi_tiet_don_id, tuy_chon_id::text AS tuy_chon_id,
-              topping_id::text AS topping_id, ten_snapshot, phu_thu_snapshot::text AS phu_thu_snapshot
+              topping_id::text AS topping_id, so_luong_topping, ten_snapshot, phu_thu_snapshot::text AS phu_thu_snapshot
          FROM chi_tiet_don_tuy_chon
         WHERE chi_tiet_don_id = ANY($1::bigint[])
         ORDER BY id`,
@@ -194,6 +194,7 @@ async function ganChiTiet(dsDon, dayDu, query = truyVan) {
           id: toppingId,
           ten: opt.ten_snapshot,
           gia: phuThu,
+          so_luong: opt.so_luong_topping ?? 1,
         });
       }
     }
@@ -240,6 +241,7 @@ async function tamTinh(req, res) {
     tong_tien_hang: kq.tongTienHang,
     tien_giam: kq.tienGiam,
     thanh_tien: kq.thanhTien,
+    bao_gia_du_kien: tongBaoGia(kq),
     ma_giam_gia: kq.maGiamGia
       ? {
           ma: kq.maGiamGia.ma,
@@ -254,14 +256,22 @@ async function tamTinh(req, res) {
  * POST /api/don-hang (O)
  * Mot transaction dung 5 buoc tai AGENTS.md 7.3.
  */
+function tongBaoGia(kq) {
+  return { tong_tien_hang: kq.tongTienHang, tien_giam: kq.tienGiam, thanh_tien: kq.thanhTien };
+}
+
+function loiBaoGiaThayDoi() {
+  return new AppError(409, 'BAO_GIA_DA_THAY_DOI', 'Báo giá đã thay đổi. Vui lòng lấy báo giá mới và xác nhận lại.');
+}
+
 function tomTatDatDon(don) {
   if (!don || typeof don.ma_don !== 'string' || !don.ma_don || !TRANG_THAI_DON.includes(don.trang_thai)) {
-    throw new AppError(500, 'INTERNAL', 'Loi he thong');
+    throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
   }
   const tong = soJson(don.tong_tien_hang);
   const giam = soJson(don.tien_giam);
   const thanhTien = soJson(don.thanh_tien);
-  if (tong - giam !== thanhTien) throw new AppError(500, 'INTERNAL', 'Loi he thong');
+  if (tong - giam !== thanhTien) throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
   return tomTatDon({ ...don, id: docIdDb(don.id), tong_tien_hang: tong, tien_giam: giam, thanh_tien: thanhTien });
 }
 
@@ -274,7 +284,7 @@ async function docBanVaKhoaCa(client, banId) {
       FOR UPDATE`,
     [ban.chi_nhanh_id]
   );
-  if (!ca) throw new AppError(409, 'CHUA_MO_CA', 'Chi nhanh chua mo ca');
+  if (!ca) throw new AppError(409, 'CHUA_MO_CA', 'Chi nhánh chưa mở ca');
   return { ban, caLamId: docIdDb(ca.id) };
 }
 
@@ -284,11 +294,12 @@ async function taoDon(req, res) {
   const maClient = kiemTraUuid(body.ma_client);
   const phuongThucTt = Object.hasOwn(body, 'phuong_thuc_tt') ? body.phuong_thuc_tt : 'TIEN_MAT';
   if (!PHUONG_THUC_TT.includes(phuongThucTt)) {
-    throw new AppError(400, 'VALIDATION', 'phuong_thuc_tt khong hop le');
+    throw new AppError(400, 'VALIDATION', 'phuong_thuc_tt không hợp lệ');
   }
   const khachId = req.nguoiDung ? docIdDb(req.nguoiDung.id) : null;
   const ghiChu = docGhiChu(body.ghi_chu);
   const maGiamGia = docMaGiamGia(body.ma_giam_gia);
+  const baoGia = docBaoGiaDuKien(body.bao_gia_du_kien);
   const yeuCau = { banId, dsMon, maClient, phuongThucTt, khachId, ghiChu, maGiamGia };
 
   async function timDonCu(executor) {
@@ -325,6 +336,10 @@ async function taoDon(req, res) {
         maGiamGia,
         { theoGiaoDich: true }
       );
+
+      if (baoGia && Object.entries(tongBaoGia(ketQuaTinh)).some(([key, value]) => baoGia[key] !== value)) {
+        throw loiBaoGiaThayDoi();
+      }
 
       // Buoc 4: don + chi tiet snapshot + log.
       const donR = await client.query(
@@ -380,9 +395,9 @@ async function taoDon(req, res) {
         for (const tp of ct.topping) {
           await client.query(
             `INSERT INTO chi_tiet_don_tuy_chon
-               (chi_tiet_don_id, topping_id, ten_snapshot, phu_thu_snapshot)
-             VALUES ($1, $2, $3, $4)`,
-            [chiTietId, tp.id, tp.ten, tp.gia]
+               (chi_tiet_don_id, topping_id, ten_snapshot, phu_thu_snapshot, so_luong_topping)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [chiTietId, tp.id, tp.ten, tp.gia, tp.so_luong]
           );
         }
       }
@@ -402,11 +417,17 @@ async function taoDon(req, res) {
               AND dang_bat
               AND now() BETWEEN tu_luc AND den_luc
               AND da_dung < so_luot_toi_da
+              AND phien_ban_cau_hinh = $2::bigint
             RETURNING id`,
-          [ketQuaTinh.maGiamGia.id]
+          [ketQuaTinh.maGiamGia.id, ketQuaTinh.maGiamGia.phien_ban_cau_hinh]
         );
         if (upd.rowCount === 0) {
-          throw new AppError(400, 'MA_HET_LUOT', 'Ma giam gia da het luot');
+          const { rows: [moi] } = await client.query(
+            'SELECT phien_ban_cau_hinh::text AS phien_ban_cau_hinh FROM ma_giam_gia WHERE id = $1',
+            [ketQuaTinh.maGiamGia.id]
+          );
+          if (moi?.phien_ban_cau_hinh !== ketQuaTinh.maGiamGia.phien_ban_cau_hinh) throw loiBaoGiaThayDoi();
+          throw new AppError(400, 'MA_HET_LUOT', 'Mã giảm giá đã hết lượt');
         }
       }
 
@@ -429,27 +450,27 @@ async function taoDon(req, res) {
  */
 async function layMot(req, res) {
   const id = docIdTruyVan(req.params.id);
-  if (!id) throw new AppError(400, 'VALIDATION', 'id don hang khong hop le');
+  if (!id) throw new AppError(400, 'VALIDATION', 'ID đơn hàng không hợp lệ');
 
   const { vai_tro: vaiTro, chi_nhanh_id: chiNhanhId, id: nguoiDungId } = req.nguoiDung;
   const taiKhoanId = docIdPhamVi(nguoiDungId);
   const phamViChiNhanh = vaiTro === 'QUAN_LY' ? docIdPhamVi(chiNhanhId) : null;
   const dsDon = await docDonTheoId(id);
   if (dsDon.length === 0) {
-    throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
+    throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
   }
   const don = dsDon[0];
 
   if (vaiTro === 'KHACH') {
     if (docIdNullable(don.khach_id) !== taiKhoanId) {
-      throw new AppError(403, 'FORBIDDEN', 'Khong duoc xem don cua nguoi khac');
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không được xem đơn của người khác');
     }
   } else if (vaiTro === 'QUAN_LY') {
     if (docIdDb(don.chi_nhanh_id) !== phamViChiNhanh) {
-      throw new AppError(403, 'FORBIDDEN', 'Khong duoc truy cap chi nhanh khac');
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không được truy cập chi nhánh khác');
     }
   } else if (vaiTro !== 'CHU_CHUOI') {
-    throw new AppError(403, 'FORBIDDEN', 'Khong du quyen');
+    throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này');
   }
 
   const [ketQua] = await ganChiTiet(dsDon, true);
@@ -463,7 +484,7 @@ async function layTheoMaClient(req, res) {
   const maClient = kiemTraUuid(req.params.maClient);
   const dsDon = await docDonTheoMaClient(maClient);
   if (dsDon.length === 0) {
-    throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
+    throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
   }
   const [ketQua] = await ganChiTiet(dsDon, true);
   res.json(ketQua);
@@ -494,13 +515,13 @@ async function huyTheoMaClient(req, res) {
       ? req.body.ly_do_huy.trim()
       : '';
   if (!lyDoHuy) {
-    throw new AppError(400, 'VALIDATION', 'Phai co ly_do_huy khi huy don');
+    throw new AppError(400, 'VALIDATION', 'Cần cung cấp ly_do_huy khi hủy đơn');
   }
   if (lyDoHuy.includes('\u0000')) {
-    throw new AppError(400, 'VALIDATION', 'ly_do_huy khong hop le');
+    throw new AppError(400, 'VALIDATION', 'ly_do_huy không hợp lệ');
   }
   if ([...lyDoHuy].length > 255) {
-    throw new AppError(400, 'VALIDATION', 'ly_do_huy toi da 255 ky tu');
+    throw new AppError(400, 'VALIDATION', 'ly_do_huy tối đa 255 ký tự');
   }
 
   const don = await trongGiaoDich(async (client) => {
@@ -510,17 +531,17 @@ async function huyTheoMaClient(req, res) {
       [maClient]
     );
     if (r.rows.length === 0) {
-      throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
+      throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
     }
     const cu = docTomTatDonChinhXac(r.rows[0]);
     if (cu.trang_thai !== 'CHO_PHA') {
       if (cu.trang_thai === 'HOAN_TAT' || cu.trang_thai === 'HUY') {
-        throw new AppError(409, 'DON_DA_KET_THUC', 'Don hang da ket thuc');
+        throw new AppError(409, 'DON_DA_KET_THUC', 'Đơn hàng đã kết thúc');
       }
       throw new AppError(
         400,
         'TRANSITION_KHONG_HOP_LE',
-        'Chi duoc huy don dang cho pha'
+        'Chỉ được hủy đơn đang chờ pha'
       );
     }
 
@@ -532,7 +553,7 @@ async function huyTheoMaClient(req, res) {
       [lyDoHuy, cu.id]
     );
     if (upd.rowCount === 0) {
-      throw new AppError(409, 'DON_DA_KET_THUC', 'Don hang da ket thuc');
+      throw new AppError(409, 'DON_DA_KET_THUC', 'Đơn hàng đã kết thúc');
     }
     const ketQua = docTomTatDonChinhXac(upd.rows[0]);
 
@@ -565,7 +586,7 @@ async function danhSach(req, res) {
   } else if (q.chi_nhanh_id !== undefined && q.chi_nhanh_id !== '') {
     chiNhanhId = docIdTruyVan(q.chi_nhanh_id);
     if (!chiNhanhId) {
-      throw new AppError(400, 'VALIDATION', 'chi_nhanh_id khong hop le');
+      throw new AppError(400, 'VALIDATION', 'chi_nhanh_id không hợp lệ');
     }
   }
   if (chiNhanhId !== null) {
@@ -576,7 +597,7 @@ async function danhSach(req, res) {
   const trangThai = q.trang_thai || null;
   if (trangThai !== null) {
     if (!TRANG_THAI_DON.includes(trangThai)) {
-      throw new AppError(400, 'VALIDATION', 'trang_thai khong hop le');
+      throw new AppError(400, 'VALIDATION', 'trang_thai không hợp lệ');
     }
     params.push(trangThai);
     dk.push(`d.trang_thai = $${params.length}`);
@@ -585,7 +606,7 @@ async function danhSach(req, res) {
   let tu = null;
   if (q.tu !== undefined && q.tu !== '') {
     tu = laNgay(q.tu);
-    if (!tu) throw new AppError(400, 'VALIDATION', 'tu phai la ngay YYYY-MM-DD');
+    if (!tu) throw new AppError(400, 'VALIDATION', 'tu phải là ngày YYYY-MM-DD');
     params.push(tu);
     dk.push(`d.tao_luc >= ($${params.length}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`);
   }
@@ -593,21 +614,21 @@ async function danhSach(req, res) {
   let den = null;
   if (q.den !== undefined && q.den !== '') {
     den = laNgay(q.den);
-    if (!den) throw new AppError(400, 'VALIDATION', 'den phai la ngay YYYY-MM-DD');
+    if (!den) throw new AppError(400, 'VALIDATION', 'den phải là ngày YYYY-MM-DD');
     params.push(den);
     dk.push(
       `d.tao_luc < ((($${params.length}::date + 1)::timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh')`
     );
   }
   if (tu && den && tu > den) {
-    throw new AppError(400, 'VALIDATION', 'tu phai nho hon hoac bang den');
+    throw new AppError(400, 'VALIDATION', 'tu phải nhỏ hơn hoặc bằng den');
   }
 
   let limit = LIMIT_MAC_DINH;
   if (q.limit !== undefined && q.limit !== '') {
     const n = docSoNguyenTruyVan(q.limit);
     if (n === null || n <= 0) {
-      throw new AppError(400, 'VALIDATION', 'limit khong hop le');
+      throw new AppError(400, 'VALIDATION', 'limit không hợp lệ');
     }
     limit = Math.min(n, LIMIT_TOI_DA);
   }
@@ -616,7 +637,7 @@ async function danhSach(req, res) {
   if (q.offset !== undefined && q.offset !== '') {
     const n = docSoNguyenTruyVan(q.offset);
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new AppError(400, 'VALIDATION', 'offset khong hop le');
+      throw new AppError(400, 'VALIDATION', 'offset không hợp lệ');
     }
     offset = n;
   }
@@ -657,9 +678,9 @@ async function doiTrangThai(req, res) {
   const donId = docIdTruyVan(req.params.id);
   const { trang_thai: trangThai, ly_do_huy: lyDoHuy } = req.body || {};
 
-  if (!donId) throw new AppError(400, 'VALIDATION', 'id don hang khong hop le');
+  if (!donId) throw new AppError(400, 'VALIDATION', 'ID đơn hàng không hợp lệ');
   if (!['DANG_PHA', 'HOAN_TAT', 'HUY'].includes(trangThai)) {
-    throw new AppError(400, 'VALIDATION', 'trang_thai khong hop le');
+    throw new AppError(400, 'VALIDATION', 'trang_thai không hợp lệ');
   }
 
   const taiKhoanId = docIdPhamVi(req.nguoiDung.id);
@@ -671,7 +692,7 @@ async function doiTrangThai(req, res) {
       [donId]
     );
     if (r.rows.length === 0) {
-      throw new AppError(404, 'NOT_FOUND', 'Khong tim thay don hang');
+      throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
     }
     // Cùng thứ tự với luồng cập nhật điểm: khóa đơn rồi khóa dòng tài khoản.
     const thongTin = await docTaiKhoanKhiGhi(client, taiKhoanId);
@@ -691,7 +712,7 @@ async function doiTrangThai(req, res) {
     const khachId = docIdNullable(don.khach_id);
     docIdDb(don.chi_nhanh_id);
     if (idDaKhoa !== donId || keHoach.diem > DIEM_TOI_DA) {
-      throw new AppError(500, 'INTERNAL', 'Loi he thong');
+      throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
     }
 
     const upd = await client.query(
@@ -705,11 +726,11 @@ async function doiTrangThai(req, res) {
       [keHoach.trangThaiMoi, keHoach.lyDoHuy, idDaKhoa, don.trang_thai]
     );
     if (upd.rowCount === 0) {
-      throw new AppError(409, 'DON_DA_KET_THUC', 'Don hang vua duoc cap nhat boi nguoi khac');
+      throw new AppError(409, 'DON_DA_KET_THUC', 'Đơn hàng vừa được cập nhật bởi người khác');
     }
     const donMoi = docTomTatDonChinhXac(upd.rows[0]);
     if (donMoi.id !== idDaKhoa) {
-      throw new AppError(500, 'INTERNAL', 'Loi he thong');
+      throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
     }
 
     if (keHoach.diem > 0) {
@@ -719,12 +740,12 @@ async function doiTrangThai(req, res) {
         [keHoach.diem, khachId, DIEM_TOI_DA]
       );
       if (ghiDiem.rowCount !== 1) {
-        throw new AppError(500, 'INTERNAL', 'Loi he thong');
+        throw new AppError(500, 'INTERNAL', 'Lỗi hệ thống');
       }
       await client.query(
         `INSERT INTO lich_su_diem (khach_id, don_hang_id, thay_doi, ly_do)
          VALUES ($1, $2, $3, $4)`,
-        [khachId, idDaKhoa, keHoach.diem, 'Hoan tat don']
+        [khachId, idDaKhoa, keHoach.diem, 'Hoàn tất đơn']
       );
     }
 
