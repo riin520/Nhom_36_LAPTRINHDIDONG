@@ -100,6 +100,35 @@ class _CartScreenState extends State<CartScreen> {
   }
 }
 
+@visibleForTesting
+Future<String?> hienHopThoaiNhapMaGiamGia(BuildContext context) {
+  var maNhap = '';
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) {
+      return AlertDialog(
+        title: const Text('Áp dụng mã giảm giá'),
+        content: TextField(
+          onChanged: (value) => maNhap = value,
+          decoration: const InputDecoration(hintText: 'Nhập mã giảm giá'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogContext, maNhap);
+            },
+            child: const Text('Xác nhận'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// CartBody chua tat ca cac vien: danh sach, tong tien, phuong thuc, nut dat don
 class CartBody extends StatefulWidget {
   final CartModel cartModel;
@@ -116,6 +145,7 @@ class CartBody extends StatefulWidget {
 }
 
 class _CartBodyState extends State<CartBody> {
+  late final TableProvider _tableProvider;
   int _phienBanDaGuiBaoGia = -1;
   bool _dangYeuCauBaoGia = false;
   String? _chiNhanhIdTheoDoi;
@@ -124,10 +154,11 @@ class _CartBodyState extends State<CartBody> {
   void initState() {
     super.initState();
 
-    _chiNhanhIdTheoDoi = context.read<TableProvider>().chiNhanhId;
+    _tableProvider = context.read<TableProvider>();
+    _chiNhanhIdTheoDoi = _tableProvider.chiNhanhId;
 
     widget.cartModel.addListener(_onCartChanged);
-    context.read<TableProvider>().addListener(_onTableChanged);
+    _tableProvider.addListener(_onTableChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _capNhatBaoGia();
@@ -156,7 +187,7 @@ class _CartBodyState extends State<CartBody> {
   @override
   void dispose() {
     widget.cartModel.removeListener(_onCartChanged);
-    context.read<TableProvider>().removeListener(_onTableChanged);
+    _tableProvider.removeListener(_onTableChanged);
     super.dispose();
   }
 
@@ -653,37 +684,11 @@ class _CartBodyState extends State<CartBody> {
 
   /// Xem ma giam gia
   Future<void> _xemMaGiamGia(BuildContext context) async {
-    final controller = TextEditingController();
     final messenger = ScaffoldMessenger.of(context);
     final tableProvider = context.read<TableProvider>();
     final auth = context.read<AuthState>();
     final cartModel = widget.cartModel;
-    final ma = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Áp dụng mã giảm giá'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'Nhập mã giảm giá'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, controller.text);
-              },
-              child: const Text('Xác nhận'),
-            ),
-          ],
-        );
-      },
-    );
-
-    controller.dispose();
+    final ma = await hienHopThoaiNhapMaGiamGia(context);
 
     if (!mounted || ma == null) return;
 
