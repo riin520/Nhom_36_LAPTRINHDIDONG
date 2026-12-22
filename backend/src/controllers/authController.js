@@ -2,7 +2,7 @@ const bcrypt = require('bcryptjs');
 const { truyVan } = require('../db');
 const AppError = require('../utils/AppError');
 const { kyToken } = require('../middleware/auth');
-const { docTen, docChuoiNullable } = require('../utils/catalogInput');
+const { docBody, docTen, docChuoiNullable } = require('../utils/catalogInput');
 
 const SDT_RE = /^0[0-9]{9,10}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -90,4 +90,47 @@ async function toi(req, res) {
   });
 }
 
-module.exports = { dangKy, dangNhap, toi };
+async function doiMatKhau(req, res) {
+  const body = docBody(req.body);
+  const { mat_khau_cu: cu, mat_khau_moi: moi } = body;
+  if (Object.keys(body).some(k => k !== 'mat_khau_cu' && k !== 'mat_khau_moi')) {
+    throw new AppError(400, 'VALIDATION', 'Body khong hop le');
+  }
+  if (typeof cu !== 'string' || !cu) {
+    throw new AppError(400, 'VALIDATION', 'Phai nhap mat khau hien tai');
+  }
+  if (typeof moi !== 'string' || [...moi].length < 6 || Buffer.byteLength(moi, 'utf8') > 72) {
+    throw new AppError(400, 'VALIDATION', 'Mat khau moi phai co it nhat 6 ky tu va khong qua 72 byte UTF-8');
+  }
+
+  const id = req.nguoiDung.id;
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new AppError(403, 'FORBIDDEN', 'Khong xac dinh duoc tai khoan');
+  }
+  const { rows: [taiKhoan] } = await truyVan(
+    'SELECT mat_khau_hash, bi_khoa FROM nguoi_dung WHERE id = $1', [id]
+  );
+  if (!taiKhoan) throw new AppError(401, 'UNAUTHORIZED', 'Tai khoan khong ton tai');
+  if (taiKhoan.bi_khoa) throw new AppError(403, 'TAI_KHOAN_BI_KHOA', 'Tai khoan da bi khoa');
+
+  const hashCu = taiKhoan.mat_khau_hash;
+  if (!(await bcrypt.compare(cu, hashCu))) {
+    throw new AppError(400, 'MAT_KHAU_CU_SAI', 'Mat khau hien tai khong dung');
+  }
+  if (await bcrypt.compare(moi, hashCu)) {
+    throw new AppError(400, 'VALIDATION', 'Mat khau moi phai khac mat khau hien tai');
+  }
+
+  const hashMoi = await bcrypt.hash(moi, 10);
+  const kq = await truyVan(
+    `UPDATE nguoi_dung SET mat_khau_hash = $1
+      WHERE id = $2 AND mat_khau_hash = $3 AND NOT bi_khoa`,
+    [hashMoi, id, hashCu]
+  );
+  if (kq.rowCount === 0) {
+    throw new AppError(409, 'MAT_KHAU_DA_THAY_DOI', 'Mat khau hoac trang thai tai khoan da thay doi');
+  }
+  res.json({ da_doi: true });
+}
+
+module.exports = { dangKy, dangNhap, toi, doiMatKhau };

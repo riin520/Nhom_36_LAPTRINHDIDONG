@@ -10,4 +10,6 @@ router.get('/doanh-thu', asyncHandler(c.doanhThu));
 router.get('/top-mon', asyncHandler(c.topMon));
 router.get('/gio-cao-diem', asyncHandler(c.gioCaoDiem));
 
+router.get('/tong-quan', asyncHandler(c.tongQuan));
+
 module.exports = router;

@@ -23,6 +23,51 @@ public final class AdminModels {
         @SerializedName("dang_hoat_dong") public boolean dangHoatDong;
     }
 
+    public static class CapNhatChiNhanhRequest {
+        @SerializedName("ten") public final String ten;
+        @SerializedName("dia_chi") public final String diaChi;
+        @SerializedName("quan") public final String quan;
+        @SerializedName("sdt") public final String sdt;
+        @SerializedName("gio_mo") public final String gioMo;
+        @SerializedName("gio_dong") public final String gioDong;
+        @SerializedName("dang_hoat_dong") public final Boolean dangHoatDong;
+
+        public CapNhatChiNhanhRequest(String ten, String diaChi, String quan, String sdt,
+                                      String gioMo, String gioDong, Boolean dangHoatDong) {
+            this.ten = ten;
+            this.diaChi = diaChi;
+            this.quan = quan;
+            this.sdt = sdt;
+            this.gioMo = gioMo;
+            this.gioDong = gioDong;
+            this.dangHoatDong = dangHoatDong;
+        }
+    }
+
+    public static class DoiMatKhauRequest {
+        @SerializedName("mat_khau_cu") private final String matKhauCu;
+        @SerializedName("mat_khau_moi") private final String matKhauMoi;
+
+        public DoiMatKhauRequest(String matKhauCu, String matKhauMoi) {
+            this.matKhauCu = matKhauCu;
+            this.matKhauMoi = matKhauMoi;
+        }
+    }
+
+    public static class DoiMatKhauResponse {
+        @SerializedName("da_doi") public boolean daDoi;
+    }
+
+    public static class DatLaiMatKhauRequest {
+        @SerializedName("mat_khau") public String matKhau;
+    }
+
+    public static class DatLaiMatKhauResponse {
+        @SerializedName("id") public long id;
+        @SerializedName("da_dat_lai") public boolean daDatLai;
+        @SerializedName("mat_khau_tam") public String matKhauTam;
+    }
+
     // ------------------------------------------------------------------ Ban
     public static class BanRequest {
         @SerializedName("ten_ban") public String tenBan;
@@ -237,30 +282,30 @@ public final class AdminModels {
         @SerializedName("hom_qua") public Tong homQua;
         @SerializedName("thang_nay") public Tong thangNay;
         @SerializedName("dang_xu_ly") public XuLy dangXuLy;
-        @SerializedName("so_ca_dang_mo") public int soCaDangMo;
-        @SerializedName("so_mon_het_hang") public int soMonHetHang;
-        @SerializedName("so_ma_dang_ap_dung") public int soMaDangApDung;
-        @SerializedName("so_ban_dang_dung") public int soBanDangDung;
-        @SerializedName("so_ban") public int soBan;
+        @SerializedName("so_ca_dang_mo") public long soCaDangMo;
+        @SerializedName("so_mon_het_hang") public long soMonHetHang;
+        @SerializedName("so_ma_dang_ap_dung") public long soMaDangApDung;
+        @SerializedName("so_ban_dang_dung") public long soBanDangDung;
+        @SerializedName("so_ban") public long soBan;
     }
 
     public static class HomNay {
-        @SerializedName("so_don") public int soDon;
+        @SerializedName("so_don") public long soDon;
         @SerializedName("doanh_thu") public long doanhThu;
         @SerializedName("gia_tri_tb") public long giaTriTb;
         @SerializedName("tien_mat") public long tienMat;
         @SerializedName("chuyen_khoan") public long chuyenKhoan;
-        @SerializedName("so_don_huy") public Long soDonHuy;
+        @SerializedName("so_don_huy") public long soDonHuy;
     }
 
     public static class Tong {
-        @SerializedName("so_don") public int soDon;
+        @SerializedName("so_don") public long soDon;
         @SerializedName("doanh_thu") public long doanhThu;
     }
 
     public static class XuLy {
-        @SerializedName("cho_pha") public int choPha;
-        @SerializedName("dang_pha") public int dangPha;
+        @SerializedName("cho_pha") public long choPha;
+        @SerializedName("dang_pha") public long dangPha;
     }
 
     // ------------------------------------------------------------------ Loi

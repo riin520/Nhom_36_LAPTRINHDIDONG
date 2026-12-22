@@ -20,11 +20,14 @@ import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.ui.BanQrFragment;
 import com.nhom36.cafeadmin.ui.ChiNhanhFragment;
+import com.nhom36.cafeadmin.ui.HetHangFragment;
 import com.nhom36.cafeadmin.ui.MenuFragment;
 import com.nhom36.cafeadmin.ui.OrderFragment;
 import com.nhom36.cafeadmin.ui.ShiftFragment;
+import com.nhom36.cafeadmin.ui.TongQuanFragment;
 import com.nhom36.cafeadmin.ui.baocao.BaoCaoFragment;
 import com.nhom36.cafeadmin.ui.common.BranchRepo;
+import com.nhom36.cafeadmin.ui.common.DoiMatKhauDialog;
 import com.nhom36.cafeadmin.ui.khuyenmai.KhuyenMaiFragment;
 import com.nhom36.cafeadmin.ui.nhanvien.NhanVienFragment;
 import com.google.android.material.navigation.NavigationView;
@@ -85,7 +88,6 @@ public class MainActivity extends AppCompatActivity {
 
         if (savedInstanceState != null) {
             navHienTai = savedInstanceState.getInt(KEY_NAV, R.id.nav_orders);
-            if (navHienTai == R.id.nav_tong_quan) navHienTai = R.id.nav_orders;
             hasScreen = getSupportFragmentManager().findFragmentById(R.id.fragment_container) != null;
         }
         navView.setCheckedItem(navHienTai);
@@ -100,6 +102,14 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean manHinhConHieuLuc() {
         return !isFinishing() && !isDestroyed() && TokenStore.getInstance().isCurrent(generation);
+    }
+
+    public void lamMoiThongTinChiNhanh() {
+        if (!manHinhConHieuLuc()) return;
+        if (branchRequest != null) branchRequest.cancel();
+        branchRequest = null;
+        BranchRepo.clear();
+        taiPhamVi();
     }
 
     public void taiPhamVi() {
@@ -209,7 +219,6 @@ public class MainActivity extends AppCompatActivity {
         // Khuyen mai chi chu chuoi tao/sua; nhan vien & chon chi nhanh chi chu chuoi.
         m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi);
         m.findItem(R.id.nav_staff).setVisible(isChuChuoi);
-        m.findItem(R.id.nav_tong_quan).setVisible(false);
         m.findItem(R.id.nav_select_branch).setVisible(isChuChuoi);
     }
 
@@ -219,6 +228,11 @@ public class MainActivity extends AppCompatActivity {
             if (id == R.id.nav_select_branch) {
                 chonChiNhanhDialog(() -> moManHinh(navHienTai));
                 drawerLayout.closeDrawer(GravityCompat.START);
+                return true;
+            }
+            if (id == R.id.nav_doi_mat_khau) {
+                drawerLayout.closeDrawer(GravityCompat.START);
+                if (manHinhConHieuLuc()) DoiMatKhauDialog.show(this);
                 return true;
             }
             if (id == R.id.nav_logout) {
@@ -244,8 +258,10 @@ public class MainActivity extends AppCompatActivity {
 
     }
 
-    private static boolean canChiNhanh(int id) {
-        return id == R.id.nav_menu || id == R.id.nav_orders || id == R.id.nav_ban_qr || id == R.id.nav_shift;
+    private boolean canChiNhanh(int id) {
+        return id == R.id.nav_menu || id == R.id.nav_het_hang || id == R.id.nav_orders
+                || id == R.id.nav_ban_qr || id == R.id.nav_shift
+                || (id == R.id.nav_tong_quan && !laChuChuoi());
     }
 
     /** Chi nhanh dang thao tac: QUAN_LY = chi nhanh cua minh, CHU_CHUOI = chi nhanh da chon (co the null). */
@@ -261,7 +277,9 @@ public class MainActivity extends AppCompatActivity {
         if (!manHinhConHieuLuc() || getSupportFragmentManager().isStateSaved()
                 || (canChiNhanh(id) && cn == null)) return false;
         if (!laChuChuoi() && (id == R.id.nav_staff || id == R.id.nav_vouchers)) return false;
-        if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
+        if (id == R.id.nav_tong_quan) f = TongQuanFragment.newInstance(cn);
+        else if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
+        else if (id == R.id.nav_het_hang) f = HetHangFragment.newInstance(cn);
         else if (id == R.id.nav_orders) f = OrderFragment.newInstance(cn);
         else if (id == R.id.nav_ban_qr) f = BanQrFragment.newInstance(cn);
         else if (id == R.id.nav_shift) f = ShiftFragment.newInstance(cn);
@@ -281,6 +299,7 @@ public class MainActivity extends AppCompatActivity {
     private String tenManHinh() {
         if (navHienTai == R.id.nav_tong_quan) return getString(R.string.menu_tong_quan);
         if (navHienTai == R.id.nav_menu) return getString(R.string.menu_thuc_don);
+        if (navHienTai == R.id.nav_het_hang) return getString(R.string.menu_het_hang);
         if (navHienTai == R.id.nav_orders) return getString(R.string.menu_orders);
         if (navHienTai == R.id.nav_ban_qr) return getString(R.string.menu_ban_qr);
         if (navHienTai == R.id.nav_shift) return getString(R.string.menu_ca_lam);
@@ -298,8 +317,9 @@ public class MainActivity extends AppCompatActivity {
         String phu;
         if (cn != null) phu = BranchRepo.ten(cn);
         else phu = laChuChuoi() ? "Chưa chọn chi nhánh" : null;
-        // Khuyen mai / nhan vien / tong quan chuoi la du lieu toan chuoi nen khong ghi chi nhanh.
-        if (navHienTai == R.id.nav_vouchers || navHienTai == R.id.nav_staff || navHienTai == R.id.nav_branches) phu = null;
+        // Tổng quan của chủ chuỗi hiển thị phạm vi ở đầu màn hình.
+        if (navHienTai == R.id.nav_vouchers || navHienTai == R.id.nav_staff
+                || navHienTai == R.id.nav_branches || (navHienTai == R.id.nav_tong_quan && laChuChuoi())) phu = null;
         getSupportActionBar().setSubtitle(phu);
     }
 

@@ -1,6 +1,8 @@
 const { truyVan } = require('../db');
 const AppError = require('../utils/AppError');
 const { kiemTraChiNhanh } = require('../middleware/auth');
+const { docIdDuong } = require('../utils/catalogInput');
+const { soJson } = require('../services/pricing');
 
 const TOI_DA_NGAY = 366;
 const ID_TOI_DA = 9223372036854775807n;
@@ -157,4 +159,90 @@ async function gioCaoDiem(req, res) {
   res.json(r.rows);
 }
 
-module.exports = { doanhThu, topMon, gioCaoDiem };
+async function tongQuan(req, res) {
+  const scope = xacDinhChiNhanh(req, req.query.chi_nhanh_id);
+  const chiNhanhId = scope === null ? null : docIdDuong(scope, 'chi_nhanh_id', true);
+
+  // Mọi chỉ số đọc trong cùng một statement. Hôm qua có cận riêng kể cả ngày đầu tháng.
+  const { rows: [d] } = await truyVan(
+    `WITH lich AS (
+       SELECT now() AS luc, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS ngay
+     ), moc AS (
+       SELECT luc,
+              ((ngay - 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AS dau_hom_qua,
+              (ngay::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AS dau_hom_nay,
+              ((ngay + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AS dau_ngay_mai,
+              (date_trunc('month', ngay::timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh') AS dau_thang,
+              ((date_trunc('month', ngay::timestamp) + interval '1 month')
+                 AT TIME ZONE 'Asia/Ho_Chi_Minh') AS dau_thang_sau
+         FROM lich
+     ), don AS (
+       SELECT d.trang_thai, d.thanh_tien, d.phuong_thuc_tt,
+              (d.trang_thai = 'HOAN_TAT' AND d.hoan_tat_luc >= moc.dau_hom_nay
+                                        AND d.hoan_tat_luc < moc.dau_ngay_mai) AS hom_nay,
+              (d.trang_thai = 'HOAN_TAT' AND d.hoan_tat_luc >= moc.dau_hom_qua
+                                        AND d.hoan_tat_luc < moc.dau_hom_nay) AS hom_qua,
+              (d.trang_thai = 'HOAN_TAT' AND d.hoan_tat_luc >= moc.dau_thang
+                                        AND d.hoan_tat_luc < moc.dau_thang_sau) AS thang_nay,
+              (d.trang_thai = 'HUY' AND d.huy_luc >= moc.dau_hom_nay
+                                   AND d.huy_luc < moc.dau_ngay_mai) AS huy_hom_nay
+         FROM don_hang d CROSS JOIN moc
+        WHERE ($1::bigint IS NULL OR d.chi_nhanh_id = $1)
+          AND (d.trang_thai IN ('CHO_PHA', 'DANG_PHA')
+            OR (d.trang_thai = 'HOAN_TAT' AND d.hoan_tat_luc >= least(moc.dau_thang, moc.dau_hom_qua)
+                                         AND d.hoan_tat_luc < moc.dau_thang_sau)
+            OR (d.trang_thai = 'HUY' AND d.huy_luc >= moc.dau_hom_nay AND d.huy_luc < moc.dau_ngay_mai))
+     ), tong_don AS (
+       SELECT (count(*) FILTER (WHERE hom_nay))::text AS so_don_hom_nay,
+              coalesce(sum(thanh_tien) FILTER (WHERE hom_nay), 0)::text AS doanh_thu_hom_nay,
+              coalesce(sum(thanh_tien) FILTER (WHERE hom_nay AND phuong_thuc_tt = 'TIEN_MAT'), 0)::text AS tien_mat,
+              coalesce(sum(thanh_tien) FILTER (WHERE hom_nay AND phuong_thuc_tt = 'CHUYEN_KHOAN'), 0)::text AS chuyen_khoan,
+              (count(*) FILTER (WHERE huy_hom_nay))::text AS so_don_huy,
+              (count(*) FILTER (WHERE hom_qua))::text AS so_don_hom_qua,
+              coalesce(sum(thanh_tien) FILTER (WHERE hom_qua), 0)::text AS doanh_thu_hom_qua,
+              (count(*) FILTER (WHERE thang_nay))::text AS so_don_thang,
+              coalesce(sum(thanh_tien) FILTER (WHERE thang_nay), 0)::text AS doanh_thu_thang,
+              (count(*) FILTER (WHERE trang_thai = 'CHO_PHA'))::text AS cho_pha,
+              (count(*) FILTER (WHERE trang_thai = 'DANG_PHA'))::text AS dang_pha
+         FROM don
+     ), tong_ban AS (
+       SELECT (count(*) FILTER (WHERE dang_dung))::text AS so_ban_dang_dung,
+              count(*)::text AS so_ban
+         FROM ban WHERE ($1::bigint IS NULL OR chi_nhanh_id = $1)
+     )
+     SELECT tong_don.*, tong_ban.*,
+            (SELECT count(*)::text FROM ca_lam
+              WHERE trang_thai = 'DANG_MO' AND ($1::bigint IS NULL OR chi_nhanh_id = $1)) AS so_ca_dang_mo,
+            (SELECT count(*)::text FROM mon_chi_nhanh mc JOIN mon m ON m.id = mc.mon_id
+              WHERE m.dang_ban AND mc.het_hang AND ($1::bigint IS NULL OR mc.chi_nhanh_id = $1)) AS so_mon_het_hang,
+            (SELECT count(*)::text FROM ma_giam_gia CROSS JOIN moc
+              WHERE dang_bat AND moc.luc BETWEEN tu_luc AND den_luc AND da_dung < so_luot_toi_da
+                AND ($1::bigint IS NULL OR chi_nhanh_id IS NULL OR chi_nhanh_id = $1)) AS so_ma_dang_ap_dung
+       FROM tong_don CROSS JOIN tong_ban`,
+    [chiNhanhId]
+  );
+
+  const soDon = soJson(d.so_don_hom_nay);
+  const doanhThuHomNay = soJson(d.doanh_thu_hom_nay);
+  res.json({
+    chi_nhanh_id: chiNhanhId,
+    hom_nay: {
+      so_don: soDon,
+      doanh_thu: doanhThuHomNay,
+      gia_tri_tb: soDon === 0 ? 0 : Math.round(doanhThuHomNay / soDon),
+      tien_mat: soJson(d.tien_mat),
+      chuyen_khoan: soJson(d.chuyen_khoan),
+      so_don_huy: soJson(d.so_don_huy),
+    },
+    hom_qua: { so_don: soJson(d.so_don_hom_qua), doanh_thu: soJson(d.doanh_thu_hom_qua) },
+    thang_nay: { so_don: soJson(d.so_don_thang), doanh_thu: soJson(d.doanh_thu_thang) },
+    dang_xu_ly: { cho_pha: soJson(d.cho_pha), dang_pha: soJson(d.dang_pha) },
+    so_ca_dang_mo: soJson(d.so_ca_dang_mo),
+    so_mon_het_hang: soJson(d.so_mon_het_hang),
+    so_ma_dang_ap_dung: soJson(d.so_ma_dang_ap_dung),
+    so_ban_dang_dung: soJson(d.so_ban_dang_dung),
+    so_ban: soJson(d.so_ban),
+  });
+}
+
+module.exports = { doanhThu, topMon, gioCaoDiem, tongQuan };
