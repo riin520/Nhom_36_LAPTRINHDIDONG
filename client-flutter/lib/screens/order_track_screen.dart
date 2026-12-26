@@ -130,6 +130,9 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
       final donMoi = DonHangTomTat.tuJson(body);
       final donCu = _donHangHienTai;
 
+      final bool trangThaiThayDoi =
+          donCu == null || donCu.trangThai != donMoi.trangThai;
+
       final bool coThayDoi =
           donCu == null ||
           donCu.id != donMoi.id ||
@@ -148,6 +151,15 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
           _dangTaiDau = false;
           _loiTaiDon = null;
         });
+      }
+
+      // Cập nhật huy hiệu khi trạng thái đơn thành viên thay đổi.
+      if (widget.laDonThanhVien && trangThaiThayDoi) {
+        try {
+          await auth.taiLichSuDon();
+        } catch (_) {
+          // Lỗi tải lịch sử không làm gián đoạn theo dõi đơn.
+        }
       }
 
       // Đơn đã kết thúc thì dừng polling.

@@ -1,19 +1,33 @@
 import 'package:uuid/uuid.dart';
 
-/// Model lưu một món ăn trong giỏ hàng.
-///
-/// - mon_id: ID món ăn.
-/// - ten: Tên món ăn tại thời điểm thêm vào giỏ.
-/// - mon_chi_nhanh_id: ID món theo chi nhánh.
-/// - tuy_chon_id: Danh sách ID tùy chọn.
-/// - topping_id: Danh sách ID topping.
-/// - tuy_chon_ten: Tên các tùy chọn đã chọn.
-/// - topping_ten: Tên các topping đã chọn.
-/// - so_luong: Số lượng món.
-/// - ghi_chu: Ghi chú riêng cho món.
-/// - gia: Giá gốc của món.
-/// - phu_thu: Tổng phụ thu trên một đơn vị món.
-/// - thanh_tien: (gia + phu_thu) * so_luong.
+/// Một topping đã được chọn cho một dòng món trong giỏ hàng.
+class ToppingTrongGio {
+  final int id;
+  final String ten;
+  final int gia;
+  final int so_luong;
+
+  const ToppingTrongGio({
+    required this.id,
+    required this.ten,
+    required this.gia,
+    required this.so_luong,
+  }) : assert(so_luong >= 1 && so_luong <= 5);
+
+  /// Tổng tiền của topping theo số lượng đã chọn.
+  int get thanhTien => gia * so_luong;
+
+  ToppingTrongGio copyWith({int? id, String? ten, int? gia, int? so_luong}) {
+    return ToppingTrongGio(
+      id: id ?? this.id,
+      ten: ten ?? this.ten,
+      gia: gia ?? this.gia,
+      so_luong: so_luong ?? this.so_luong,
+    );
+  }
+}
+
+/// Model lưu một món trong giỏ hàng.
 class CartItem {
   final String id;
   final int mon_id;
@@ -25,6 +39,9 @@ class CartItem {
 
   final List<String> tuy_chon_ten;
   final List<String> topping_ten;
+
+  /// Chi tiết topping và số lượng riêng của từng topping.
+  final List<ToppingTrongGio> topping_chon;
 
   final int so_luong;
   final String ghi_chu;
@@ -42,6 +59,7 @@ class CartItem {
     this.topping_id = const [],
     this.tuy_chon_ten = const [],
     this.topping_ten = const [],
+    this.topping_chon = const [],
     required this.so_luong,
     required this.ghi_chu,
     required this.gia,
@@ -49,7 +67,6 @@ class CartItem {
     required this.thanh_tien,
   }) : id = id ?? const Uuid().v4();
 
-  /// Tạo một CartItem rỗng.
   factory CartItem.rong() {
     return CartItem(
       mon_id: 0,
@@ -59,6 +76,7 @@ class CartItem {
       topping_id: const [],
       tuy_chon_ten: const [],
       topping_ten: const [],
+      topping_chon: const [],
       so_luong: 1,
       ghi_chu: '',
       gia: 0,
@@ -67,7 +85,6 @@ class CartItem {
     );
   }
 
-  /// Tạo bản sao với các thuộc tính được thay đổi.
   CartItem copyWith({
     String? id,
     int? mon_id,
@@ -77,6 +94,7 @@ class CartItem {
     List<int>? topping_id,
     List<String>? tuy_chon_ten,
     List<String>? topping_ten,
+    List<ToppingTrongGio>? topping_chon,
     int? so_luong,
     String? ghi_chu,
     int? gia,
@@ -92,6 +110,7 @@ class CartItem {
       topping_id: topping_id ?? this.topping_id,
       tuy_chon_ten: tuy_chon_ten ?? this.tuy_chon_ten,
       topping_ten: topping_ten ?? this.topping_ten,
+      topping_chon: topping_chon ?? this.topping_chon,
       so_luong: so_luong ?? this.so_luong,
       ghi_chu: ghi_chu ?? this.ghi_chu,
       gia: gia ?? this.gia,

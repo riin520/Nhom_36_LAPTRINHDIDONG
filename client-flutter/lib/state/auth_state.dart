@@ -38,6 +38,7 @@ class AuthState extends ChangeNotifier {
   int? _chiNhanhId;
   int _diemTichLuy = 0;
   List<LichSuDiem> _lichSuDiem = [];
+  int _soDonDangXuLy = 0;
   NguoiDung? _nguoiDung;
   String? _maClient;
 
@@ -51,6 +52,7 @@ class AuthState extends ChangeNotifier {
   String? get maClient => _maClient;
   int? get chiNhanhId => _chiNhanhId;
   int get diemTichLuy => _diemTichLuy;
+  int get soDonDangXuLy => _soDonDangXuLy;
   List<LichSuDiem> get lichSuDiem => List.unmodifiable(_lichSuDiem);
   NguoiDung? get nguoiDung => _nguoiDung;
 
@@ -216,6 +218,17 @@ class AuthState extends ChangeNotifier {
 
         if (laKhach) {
           await _taiDiem(phienBanLucGui: phienBanLucGui);
+
+          // Tai lich su don de cap nhat huy hieu.
+          if (daDangNhap && _api.phienBanToken == phienBanLucGui) {
+            try {
+              await taiLichSuDon();
+            } catch (_) {
+              // Loi tai lich su khong lam that bai dang nhap.
+            }
+          }
+        } else {
+          _soDonDangXuLy = 0;
         }
 
         // Kiem tra lai sau khi tai diem.
@@ -260,8 +273,33 @@ class AuthState extends ChangeNotifier {
 
   /// Lich su don cua khach dang dang nhap.
   Future<List<DonHangTomTat>> taiLichSuDon() async {
+    // Chi tai lich su cho tai khoan khach dang dang nhap.
+    if (!daDangNhap || !laKhach) {
+      _soDonDangXuLy = 0;
+      notifyListeners();
+      return [];
+    }
+
+    // Ghi lai phien dang nhap luc gui request.
+    final phienBanLucGui = _api.phienBanToken;
+
     final body = await _api.get('/api/khach/toi/lich-su-don');
-    return DonHangTomTat.tuDanhSach(body);
+
+    // Bo qua ket qua neu nguoi dung da dang xuat hoac doi tai khoan.
+    if (!daDangNhap || !laKhach || _api.phienBanToken != phienBanLucGui) {
+      return [];
+    }
+
+    final danhSach = DonHangTomTat.tuDanhSach(body);
+
+    _soDonDangXuLy = danhSach
+        .where(
+          (don) => don.trangThai == 'CHO_PHA' || don.trangThai == 'DANG_PHA',
+        )
+        .length;
+
+    notifyListeners();
+    return danhSach;
   }
 
   /// Lay chi tiet mot don hang cua khach dang dang nhap.
@@ -328,6 +366,7 @@ class AuthState extends ChangeNotifier {
     _sdt = null;
     _chiNhanhId = null;
     _diemTichLuy = 0;
+    _soDonDangXuLy = 0;
     _nguoiDung = null;
     _maClient = _store.maClientGuest;
     _lichSuDiem = [];

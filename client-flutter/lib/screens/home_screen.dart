@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../state/auth_state.dart';
 import 'orders_screen.dart';
 import 'account_screen.dart';
 import 'cart_screen.dart';
@@ -19,6 +21,21 @@ class _HomeScreenState extends State<HomeScreen> {
   int _ordersRefreshKey = 0;
 
   @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+
+      final auth = context.read<AuthState>();
+
+      if (auth.daDangNhap) {
+        await auth.capNhatThongTin(baoLoi: false);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     // Danh sach 4 man hinh tab.
     final List<Widget> cacManHinh = [
@@ -31,6 +48,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: IndexedStack(index: _chiSo, children: cacManHinh),
       bottomNavigationBar: NavigationBar(
+        height: 76,
+        elevation: 8,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        indicatorColor: const Color(0xFF6F4E37).withValues(alpha: 0.14),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: _chiSo,
         onDestinationSelected: (chiSo) {
           setState(() {
@@ -41,23 +63,43 @@ class _HomeScreenState extends State<HomeScreen> {
             _chiSo = chiSo;
           });
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.menu_book_outlined),
             selectedIcon: Icon(Icons.menu_book),
             label: 'Thực đơn',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.shopping_cart_outlined),
             selectedIcon: Icon(Icons.shopping_cart),
             label: 'Giỏ hàng',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
+            icon: Consumer<AuthState>(
+              builder: (context, auth, _) {
+                final soDon = auth.soDonDangXuLy;
+
+                return Badge(
+                  isLabelVisible: soDon > 0,
+                  label: Text('$soDon'),
+                  child: const Icon(Icons.receipt_long_outlined),
+                );
+              },
+            ),
+            selectedIcon: Consumer<AuthState>(
+              builder: (context, auth, _) {
+                final soDon = auth.soDonDangXuLy;
+
+                return Badge(
+                  isLabelVisible: soDon > 0,
+                  label: Text('$soDon'),
+                  child: const Icon(Icons.receipt_long),
+                );
+              },
+            ),
             label: 'Đơn của tôi',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Tài khoản',

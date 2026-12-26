@@ -165,14 +165,33 @@ class _MenuScreenState extends State<MenuScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                tenNhom,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 12, bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.local_cafe_outlined,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tenNhom,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             ...dsMon.map(_buildMonTile),
@@ -189,36 +208,9 @@ class _MenuScreenState extends State<MenuScreen> {
     return Opacity(
       opacity: hetHang ? 0.45 : 1.0,
       child: Card(
-        child: ListTile(
-          enabled: !hetHang,
-          leading: anhUrl != null && anhUrl.startsWith('http')
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image.network(
-                    anhUrl,
-                    width: 56,
-                    height: 56,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-
-                      return const SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      );
-                    },
-                    errorBuilder: (context, error, stack) {
-                      return const Icon(Icons.local_cafe, size: 40);
-                    },
-                  ),
-                )
-              : const Icon(Icons.local_cafe, size: 40),
-          title: Text(mon.ten),
-          subtitle: Text(hetHang ? '${mon.gia} đ · Hết hàng' : '${mon.gia} đ'),
-          trailing: const Icon(Icons.chevron_right),
+        clipBehavior: Clip.antiAlias,
+        margin: const EdgeInsets.only(bottom: 10),
+        child: InkWell(
           onTap: hetHang
               ? null
               : () {
@@ -228,6 +220,77 @@ class _MenuScreenState extends State<MenuScreen> {
                     ),
                   );
                 },
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: anhUrl != null && anhUrl.startsWith('http')
+                      ? Image.network(
+                          anhUrl,
+                          width: 100,
+                          height: 100,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+
+                            return const SizedBox(
+                              width: 100,
+                              height: 100,
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            );
+                          },
+                          errorBuilder: (context, error, stack) {
+                            return Container(
+                              width: 100,
+                              height: 100,
+                              color: Colors.grey.shade200,
+                              child: const Icon(Icons.local_cafe, size: 42),
+                            );
+                          },
+                        )
+                      : Container(
+                          width: 100,
+                          height: 100,
+                          color: Colors.grey.shade200,
+                          child: const Icon(Icons.local_cafe, size: 42),
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        mon.ten,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        hetHang ? '${mon.gia} đ · Hết hàng' : '${mon.gia} đ',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: hetHang ? Colors.red : Colors.green.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
         ),
       ),
     );

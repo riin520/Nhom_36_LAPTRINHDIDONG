@@ -7,7 +7,6 @@ import '../api/api_service.dart';
 import '../models/cart_item.dart';
 import '../models/mon_model.dart';
 import '../models/nhom_tuy_chon_model.dart';
-import '../models/topping_model.dart';
 
 /// Quản lý giỏ hàng dùng chung trong ứng dụng.
 class CartModel extends ChangeNotifier {
@@ -66,7 +65,9 @@ class CartModel extends ChangeNotifier {
         'mon_id': item.mon_id,
         'so_luong': item.so_luong,
         'tuy_chon_id': item.tuy_chon_id,
-        'topping_id': item.topping_id,
+        'topping': item.topping_chon
+            .map((topping) => {'id': topping.id, 'so_luong': topping.so_luong})
+            .toList(),
         'ghi_chu': item.ghi_chu,
       };
     }).toList();
@@ -93,9 +94,16 @@ class CartModel extends ChangeNotifier {
     final phienBan = _phienBanGio;
     final duLieuMon = _taoDuLieuMon();
 
+    // Vô hiệu hóa báo giá cũ trước khi yêu cầu báo giá mới.
+    _baoGiaHopLe = false;
+    _banIdBaoGia = null;
+
+    _tongTienHang = 0;
+    _tienGiam = 0;
+    _thanhToan = 0;
+
     _dangTaiBaoGia = true;
     notifyListeners();
-
     try {
       final duLieu = <String, dynamic>{'ban_id': banId, 'mon': duLieuMon};
 
@@ -242,7 +250,7 @@ class CartModel extends ChangeNotifier {
   void themMonTuyChinhVaoGio({
     required Mon mon,
     required List<TuyChon> tuyChon,
-    required List<Topping> topping,
+    required List<ToppingTrongGio> topping,
     required int soLuong,
     required String ghiChu,
   }) {
@@ -261,21 +269,22 @@ class CartModel extends ChangeNotifier {
       (tong, item) => tong + item.phuThu,
     );
 
-    final phuThuTopping = topping.fold<int>(0, (tong, item) => tong + item.gia);
+    final phuThuTopping = topping.fold<int>(
+      0,
+      (tong, item) => tong + item.thanhTien,
+    );
 
     final phuThu = phuThuTuyChon + phuThuTopping;
 
     final donGia = mon.gia + phuThu;
     final thanhTien = donGia * soLuongThem;
 
-    // Tìm món có cùng cấu hình và ghi chú.
     final viTri = _danhSach.indexWhere(
-      (item) => _cungCauHinh(item, mon.id, tuyChonIds, toppingIds, ghiChu),
+      (item) => _cungCauHinh(item, mon.id, tuyChonIds, topping, ghiChu),
     );
 
     if (viTri >= 0) {
       final itemCu = _danhSach[viTri];
-
       final soLuongMoi = (itemCu.so_luong + soLuongThem).clamp(1, 99).toInt();
 
       _danhSach[viTri] = itemCu.copyWith(
@@ -292,6 +301,7 @@ class CartModel extends ChangeNotifier {
           topping_id: toppingIds,
           tuy_chon_ten: tuyChonTen,
           topping_ten: toppingTen,
+          topping_chon: topping,
           so_luong: soLuongThem,
           ghi_chu: ghiChu.trim(),
           gia: mon.gia,
@@ -305,12 +315,11 @@ class CartModel extends ChangeNotifier {
   }
 
   /// Cập nhật một dòng món trong giỏ theo ID riêng.
-  /// Không gộp với dòng khác, kể cả khi cấu hình sau chỉnh sửa giống nhau.
   bool capNhatMonTrongGio({
     required String itemId,
     required Mon mon,
     required List<TuyChon> tuyChon,
-    required List<Topping> topping,
+    required List<ToppingTrongGio> topping,
     required int soLuong,
     required String ghiChu,
   }) {
@@ -331,7 +340,10 @@ class CartModel extends ChangeNotifier {
       (tong, item) => tong + item.phuThu,
     );
 
-    final phuThuTopping = topping.fold<int>(0, (tong, item) => tong + item.gia);
+    final phuThuTopping = topping.fold<int>(
+      0,
+      (tong, item) => tong + item.thanhTien,
+    );
 
     final phuThu = phuThuTuyChon + phuThuTopping;
     final soLuongMoi = soLuong.clamp(1, 99).toInt();
@@ -344,6 +356,7 @@ class CartModel extends ChangeNotifier {
       topping_id: toppingIds,
       tuy_chon_ten: tuyChonTen,
       topping_ten: toppingTen,
+      topping_chon: topping,
       so_luong: soLuongMoi,
       ghi_chu: ghiChu.trim(),
       gia: mon.gia,
@@ -360,14 +373,31 @@ class CartModel extends ChangeNotifier {
     CartItem item,
     int monId,
     List<int> tuyChonIds,
-    List<int> toppingIds,
+    List<ToppingTrongGio> topping,
     String ghiChu,
   ) {
     if (item.mon_id != monId) return false;
     if (item.ghi_chu != ghiChu.trim()) return false;
 
-    return _cungDanhSachId(item.tuy_chon_id, tuyChonIds) &&
-        _cungDanhSachId(item.topping_id, toppingIds);
+    if (!_cungDanhSachId(item.tuy_chon_id, tuyChonIds)) {
+      return false;
+    }
+
+    final toppingCu = item.topping_chon;
+
+    if (toppingCu.length != topping.length) return false;
+
+    for (final toppingMoi in topping) {
+      final viTri = toppingCu.indexWhere(
+        (itemCu) => itemCu.id == toppingMoi.id,
+      );
+
+      if (viTri < 0 || toppingCu[viTri].so_luong != toppingMoi.so_luong) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   bool _cungDanhSachId(List<int> a, List<int> b) {
@@ -533,6 +563,11 @@ class CartModel extends ChangeNotifier {
           'mon': _taoDuLieuMon(),
           'ma_client': maClientDon,
           'phuong_thuc_tt': phuongThucThanhToan,
+          'bao_gia_du_kien': {
+            'tong_tien_hang': _tongTienHang,
+            'tien_giam': _tienGiam,
+            'thanh_tien': _thanhToan,
+          },
         };
 
         if (_maGiamGia != null) {
