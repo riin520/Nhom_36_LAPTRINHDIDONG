@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../models/cart_model.dart';
 import '../models/mon_model.dart';
 import '../models/nhom_tuy_chon_model.dart';
-import '../models/topping_model.dart';
 
 class ItemOptionsScreen extends StatefulWidget {
   const ItemOptionsScreen({super.key, required this.mon, this.itemCanSua});
@@ -20,7 +19,7 @@ class ItemOptionsScreen extends StatefulWidget {
 
 class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
   final Map<int, Set<int>> _luaChon = {};
-  final Set<int> _toppingDaChon = {};
+  final Map<int, int> _soLuongTopping = {};
 
   final TextEditingController _ghiChuController = TextEditingController();
 
@@ -43,11 +42,20 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
       }
 
       // Khôi phục topping, ghi chú và số lượng.
-      _toppingDaChon.addAll(
-        itemCu.topping_id.where(
-          (id) => mon.topping.any((item) => item.id == id),
-        ),
-      );
+      if (itemCu.topping_chon.isNotEmpty) {
+        for (final topping in itemCu.topping_chon) {
+          if (mon.topping.any((item) => item.id == topping.id)) {
+            _soLuongTopping[topping.id] = topping.so_luong.clamp(1, 5);
+          }
+        }
+      } else {
+        // Tương thích với các dòng giỏ hàng cũ chưa có số lượng topping.
+        for (final id in itemCu.topping_id) {
+          if (mon.topping.any((item) => item.id == id)) {
+            _soLuongTopping[id] = 1;
+          }
+        }
+      }
 
       _ghiChuController.text = itemCu.ghi_chu;
       _soLuong = itemCu.so_luong.clamp(1, 99);
@@ -87,9 +95,17 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
     return result;
   }
 
-  List<Topping> get _danhSachTopping {
+  List<ToppingTrongGio> get _danhSachTopping {
     return mon.topping
-        .where((item) => _toppingDaChon.contains(item.id))
+        .where((item) => _soLuongTopping.containsKey(item.id))
+        .map(
+          (item) => ToppingTrongGio(
+            id: item.id,
+            ten: item.ten,
+            gia: item.gia,
+            so_luong: _soLuongTopping[item.id]!,
+          ),
+        )
         .toList();
   }
 
@@ -101,7 +117,7 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
 
     final tienTopping = _danhSachTopping.fold<int>(
       0,
-      (tong, item) => tong + item.gia,
+      (tong, item) => tong + item.thanhTien,
     );
 
     return tienTuyChon + tienTopping;
@@ -309,30 +325,69 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: mon.topping.map((item) {
-                final selected = _toppingDaChon.contains(item.id);
+            ...mon.topping.map((item) {
+              final soLuong = _soLuongTopping[item.id] ?? 0;
 
-                final giaText = item.gia > 0
-                    ? ' (+${_dinhDangTien(item.gia)})'
-                    : '';
-
-                return FilterChip(
-                  label: Text('${item.ten}$giaText'),
-                  selected: selected,
-                  onSelected: (value) {
-                    setState(() {
-                      if (value) {
-                        _toppingDaChon.add(item.id);
-                      } else {
-                        _toppingDaChon.remove(item.id);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.ten),
+                          Text(
+                            '${_dinhDangTien(item.gia)} / phần'
+                            '${soLuong > 0 ? ' · Thành tiền: ${_dinhDangTien(item.gia * soLuong)}' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: soLuong > 0
+                          ? () {
+                              setState(() {
+                                if (soLuong == 1) {
+                                  _soLuongTopping.remove(item.id);
+                                } else {
+                                  _soLuongTopping[item.id] = soLuong - 1;
+                                }
+                              });
+                            }
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    SizedBox(
+                      width: 24,
+                      child: Text(
+                        '$soLuong',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: soLuong < 5
+                          ? () {
+                              setState(() {
+                                _soLuongTopping[item.id] = soLuong + 1;
+                              });
+                            }
+                          : null,
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 4),
+            Text(
+              'Mỗi loại topping được chọn tối đa 5 phần.',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
           ],
         ),
@@ -486,11 +541,42 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
                   const SizedBox(width: 12),
                   ElevatedButton.icon(
                     onPressed: mon.hetHang ? null : _themVaoGio,
-                    icon: Icon(
-                      widget.itemCanSua != null
-                          ? Icons.save_outlined
-                          : Icons.add_shopping_cart,
-                    ),
+                    icon: widget.itemCanSua != null
+                        ? const Icon(Icons.save_outlined)
+                        : SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                const Positioned(
+                                  left: 0,
+                                  bottom: 0,
+                                  child: Icon(Icons.local_cafe, size: 25),
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  top: -3,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    padding: const EdgeInsets.all(2),
+                                    child: Icon(
+                                      Icons.add,
+                                      size: 13,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                     label: Text(
                       widget.itemCanSua != null
                           ? 'Lưu thay đổi'

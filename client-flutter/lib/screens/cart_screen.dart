@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/exceptions.dart';
 import '../models/mon_model.dart';
 import 'item_options_screen.dart';
 import 'order_track_screen.dart';
@@ -510,7 +511,19 @@ class _CartBodyState extends State<CartBody> {
                       ),
 
                     // Topping đã chọn
-                    if (item.topping_ten.isNotEmpty)
+                    // Topping đã chọn
+                    if (item.topping_chon.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Topping: ${item.topping_chon.map((t) => '${t.ten} ×${t.so_luong}').join(', ')}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      )
+                    else if (item.topping_ten.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
@@ -521,7 +534,6 @@ class _CartBodyState extends State<CartBody> {
                           ),
                         ),
                       ),
-
                     // Ghi chú
                     if (item.ghi_chu.trim().isNotEmpty)
                       Padding(
@@ -793,19 +805,52 @@ class _CartBodyState extends State<CartBody> {
       final laGuest = chuTheKey == 'guest';
 
       // Tạo đơn hoặc gửi lại yêu cầu đang chờ với cùng UUID và payload.
-      final ketQua = await cart.datDon(
-        api: auth.api,
-        banId: banId,
-        phuongThucThanhToan: cart.phuongThucThanhToan,
-        chuTheKey: chuTheKey,
-        guiKemToken: !laGuest,
-        docYeuCauDonCho: (key) {
-          return auth.docYeuCauDonCho(chuTheKey: key);
-        },
-        luuYeuCauDonCho: (key, duLieu) {
-          return auth.luuYeuCauDonCho(chuTheKey: key, duLieu: duLieu);
-        },
-      );
+      late final Map<String, dynamic> ketQua;
+
+      try {
+        ketQua = await cart.datDon(
+          api: auth.api,
+          banId: banId,
+          phuongThucThanhToan: cart.phuongThucThanhToan,
+          chuTheKey: chuTheKey,
+          guiKemToken: !laGuest,
+          docYeuCauDonCho: (key) {
+            return auth.docYeuCauDonCho(chuTheKey: key);
+          },
+          luuYeuCauDonCho: (key, duLieu) {
+            return auth.luuYeuCauDonCho(chuTheKey: key, duLieu: duLieu);
+          },
+        );
+      } on ApiLoiException catch (e) {
+        if (e.statusCode == 409 && e.code == 'BAO_GIA_DA_THAY_DOI') {
+          // Backend đã từ chối yêu cầu cũ, có thể xóa payload chờ.
+          await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+
+          if (!context.mounted) return;
+
+          if (banId == null) return;
+
+          // Tải báo giá mới, không gửi lại đơn tự động.
+          final loiBaoGia = await cart.taiBaoGia(api: auth.api, banId: banId);
+
+          if (!context.mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                loiBaoGia == null
+                    ? 'Giá món hoặc ưu đãi đã thay đổi. Báo giá mới đã được cập nhật. Vui lòng kiểm tra và xác nhận đặt đơn lại.'
+                    : 'Giá đã thay đổi nhưng chưa thể cập nhật báo giá: $loiBaoGia',
+              ),
+              duration: const Duration(seconds: 6),
+            ),
+          );
+
+          return;
+        }
+
+        rethrow;
+      }
 
       if (!context.mounted) return;
 
@@ -842,6 +887,13 @@ class _CartBodyState extends State<CartBody> {
         }
         // Chỉ xóa yêu cầu chờ sau khi đã xác nhận ID đơn hàng.
         await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+
+        // Cập nhật số đơn đang xử lý trên huy hiệu.
+        try {
+          await auth.taiLichSuDon();
+        } catch (_) {
+          // Không để lỗi tải lại lịch sử ảnh hưởng đến đơn vừa đặt thành công.
+        }
 
         if (!context.mounted) return;
 
