@@ -1,4 +1,5 @@
 import '../models/cart_item.dart';
+import '../utils/dinh_dang.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -126,20 +127,6 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
   int get _donGia => mon.gia + _phuThu;
 
   int get _tongTien => _donGia * _soLuong;
-
-  String _dinhDangTien(int value) {
-    final text = value.toString();
-    final buffer = StringBuffer();
-
-    for (int i = 0; i < text.length; i++) {
-      if (i > 0 && (text.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(text[i]);
-    }
-
-    return '${buffer.toString()} đ';
-  }
 
   void _chonTuyChon(NhomTuyChon nhom, TuyChon item) {
     setState(() {
@@ -282,7 +269,7 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
                   final isSelected = selected.contains(item.id);
 
                   final giaText = item.phuThu > 0
-                      ? ' (+${_dinhDangTien(item.phuThu)})'
+                      ? ' (+${dinhDangTien(item.phuThu)})'
                       : '';
 
                   return nhom.chonNhieu
@@ -338,8 +325,8 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
                         children: [
                           Text(item.ten),
                           Text(
-                            '${_dinhDangTien(item.gia)} / phần'
-                            '${soLuong > 0 ? ' · Thành tiền: ${_dinhDangTien(item.gia * soLuong)}' : ''}',
+                            '${dinhDangTien(item.gia)} / phần'
+                            '${soLuong > 0 ? ' · Thành tiền: ${dinhDangTien(item.gia * soLuong)}' : ''}',
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.grey.shade600,
@@ -481,7 +468,7 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Giá gốc: ${_dinhDangTien(mon.gia)}',
+                  'Giá gốc: ${dinhDangTien(mon.gia)}',
                   style: const TextStyle(fontSize: 16),
                 ),
                 if (mon.hetHang)
@@ -529,7 +516,7 @@ class _ItemOptionsScreenState extends State<ItemOptionsScreen> {
                           style: TextStyle(color: Colors.grey),
                         ),
                         Text(
-                          _dinhDangTien(_tongTien),
+                          dinhDangTien(_tongTien),
                           style: const TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.bold,

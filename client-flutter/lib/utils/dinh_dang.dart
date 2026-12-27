@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 /// Tien la so nguyen dong (AGENTS.md muc 3.2). Khong dung double o bat ky lop nao.
 String dinhDangTien(int soTien) {
   final dinhDang = NumberFormat.decimalPattern('vi');
-  return '${dinhDang.format(soTien)} đ';
+  return '${dinhDang.format(soTien)}\u0111';
 }
 
 String dinhDangThoiGian(DateTime? thoiGian, {bool kemGio = true}) {

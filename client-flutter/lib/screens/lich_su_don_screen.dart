@@ -30,9 +30,11 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
     _taiDiem();
   }
 
-  @override
-  void dispose() {
-    super.dispose();
+  /// Tai lai danh sach don khi nguoi dung bam Thu lai.
+  void _thuLai() {
+    setState(() {
+      _future = context.read<AuthState>().taiLichSuDon();
+    });
   }
 
   /// Tai thong tin diem tu AuthState.
@@ -324,13 +326,24 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Không thể tải chi tiết đơn hàng: $e'),
+          content: Text('Không thể tải chi tiết đơn hàng: ${thongDiepLoi(e)}'),
           behavior: SnackBarBehavior.floating,
         ),
       );
     } finally {
       controllerNhanXet.dispose();
     }
+  }
+
+  String _tenTrangThai(String trangThai) {
+    const trangThaiHienThi = {
+      'CHO_PHA': 'Chờ pha',
+      'DANG_PHA': 'Đang pha',
+      'HOAN_TAT': 'Hoàn thành',
+      'HUY': 'Đã hủy',
+    };
+
+    return trangThaiHienThi[trangThai] ?? 'Không xác định';
   }
 
   @override
@@ -354,9 +367,29 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
           }
 
           if (snapshot.hasError) {
-            return Center(child: Text('Loi: ${snapshot.error}'));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+                    const SizedBox(height: 12),
+                    Text(
+                      thongDiepLoi(snapshot.error!),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _thuLai,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
-
           final danhSach = snapshot.data ?? [];
 
           if (danhSach.isEmpty) {
@@ -382,7 +415,7 @@ class _LichSuDonBodyState extends State<LichSuDonBody> {
                 leading: const Icon(Icons.receipt),
                 title: Text('Đơn ${don.maDon}'),
                 subtitle: Text(
-                  '${dinhDangThoiGian(don.taoLuc)} • ${don.trangThai}',
+                  '${dinhDangThoiGian(don.taoLuc)} • ${_tenTrangThai(don.trangThai)}',
                 ),
                 onTap: () {
                   Navigator.of(context).push(

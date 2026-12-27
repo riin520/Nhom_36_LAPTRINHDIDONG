@@ -19,7 +19,9 @@ class NguoiDung {
       sdt: (json['sdt'] as String?) ?? '',
       vaiTro: (json['vai_tro'] as String?) ?? 'KHACH',
       email: json['email'] as String?,
-      chiNhanhId: json['chi_nhanh_id'] == null ? null : docSoNguyen(json['chi_nhanh_id']),
+      chiNhanhId: json['chi_nhanh_id'] == null
+          ? null
+          : docSoNguyen(json['chi_nhanh_id']),
       diemTichLuy: docSoNguyen(json['diem_tich_luy']),
     );
   }

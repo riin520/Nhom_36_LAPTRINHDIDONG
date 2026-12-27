@@ -82,7 +82,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() => _loi = loi.message);
     } on FormatException {
       if (!mounted) return;
-      setState(() => _loi = 'Máy chủ trả dữ liệu không hợp lệ. Vui lòng thử lại.');
+      setState(
+        () => _loi = 'Máy chủ trả dữ liệu không hợp lệ. Vui lòng thử lại.',
+      );
     } finally {
       if (mounted) setState(() => _dangGui = false);
     }
@@ -189,7 +191,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Text(
                             _loi!,
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onErrorContainer,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
                             ),
                           ),
                         ),

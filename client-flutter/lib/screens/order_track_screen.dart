@@ -49,6 +49,9 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
 
   bool _dangHuyDon = false;
 
+  // Dung polling khi server tra ve HTTP 429.
+  bool _biGioiHan429 = false;
+
   String? _loiTaiDon;
 
   @override
@@ -60,16 +63,19 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
   }
 
   @override
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
 
     if (state == AppLifecycleState.resumed) {
-      // Ứng dụng quay lại: tải đơn ngay và tiếp tục polling.
-      _batDauTheoDoi();
+      // Chi tiep tuc polling neu khong bi server gioi han.
+      if (!_biGioiHan429) {
+        _batDauTheoDoi();
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
-      // Ứng dụng xuống nền: dừng polling.
+      // Ung dung xuong nen: dung polling.
       _timer?.cancel();
       _timer = null;
     }
@@ -78,6 +84,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
   /// Khởi động timer polling và tải đơn đầu tiên
   void _batDauTheoDoi() {
     if (!mounted) return;
+    if (_biGioiHan429) return;
 
     // Không tiếp tục polling nếu đơn đã kết thúc.
     final trangThai = _donHangHienTai?.trangThai;
@@ -96,6 +103,14 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
       if (!mounted) return;
       _taiDonHang();
     });
+  }
+
+  /// Thu lai theo yeu cau nguoi dung, cho phep go lai sau HTTP 429.
+  void _thuLaiTaiDon() {
+    if (!mounted || _dangTaiDon) return;
+
+    _biGioiHan429 = false;
+    _batDauTheoDoi();
   }
 
   /// Tải thông tin đơn hàng bằng ma_client
@@ -177,10 +192,22 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
     } on ApiLoiException catch (e) {
       if (!mounted) return;
 
-      setState(() {
-        _dangTaiDau = false;
-        _loiTaiDon = e.message;
-      });
+      if (e.statusCode == 429) {
+        _timer?.cancel();
+        _timer = null;
+        _biGioiHan429 = true;
+
+        setState(() {
+          _dangTaiDau = false;
+          _loiTaiDon =
+              'Máy chủ đang xử lý quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.';
+        });
+      } else {
+        setState(() {
+          _dangTaiDau = false;
+          _loiTaiDon = e.message;
+        });
+      }
     } on PhienHetHanException {
       if (!mounted) return;
 
@@ -193,7 +220,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
 
       setState(() {
         _dangTaiDau = false;
-        _loiTaiDon = 'Lỗi tải đơn hàng: ${e.toString()}';
+        _loiTaiDon = 'Lỗi tải đơn hàng: ${thongDiepLoi(e)}';
       });
     } finally {
       _dangTaiDon = false;
@@ -232,7 +259,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
         final x = a.topping[j];
         final y = b.topping[j];
 
-        if (x.id != y.id || x.ten != y.ten || x.gia != y.gia) {
+        if (x.id != y.id ||
+            x.ten != y.ten ||
+            x.gia != y.gia ||
+            x.soLuong != y.soLuong) {
           return false;
         }
       }
@@ -282,7 +312,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
-                onPressed: _dangTaiDon ? null : _taiDonHang,
+                onPressed: _dangTaiDon ? null : _thuLaiTaiDon,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Thử lại'),
               ),
@@ -324,7 +354,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                     ),
                   ),
                   TextButton(
-                    onPressed: _dangTaiDon ? null : _taiDonHang,
+                    onPressed: _dangTaiDon ? null : _thuLaiTaiDon,
                     child: const Text('Thử lại'),
                   ),
                 ],
@@ -475,10 +505,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
   Widget _xuLyTrangThai(DonHangTomTat don) {
     // Dong gi assumption: format hien thi theo AGENTS.md
     final Map<String, String> hienThiTrangThai = {
-      'CHO_PHA': 'Chờ Phân Á',
-      'DANG_PHA': 'Đang Phân Á',
-      'HOAN_TAT': 'Hoàn Thành',
-      'HUY': 'Đã Huỷ',
+      'CHO_PHA': 'Chờ pha',
+      'DANG_PHA': 'Đang pha',
+      'HOAN_TAT': 'Hoàn thành',
+      'HUY': 'Đã hủy',
     };
 
     final String tenTrangThai =
@@ -606,7 +636,9 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                       ...mon.topping.map(
                         (topping) => Padding(
                           padding: const EdgeInsets.only(left: 8, top: 2),
-                          child: Text('- ${topping.ten} (+${topping.gia} đ)'),
+                          child: Text(
+                            '- ${topping.ten} ×${topping.soLuong} (+${topping.gia * topping.soLuong} đ)',
+                          ),
                         ),
                       ),
                     ],
@@ -753,7 +785,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Không thể hủy đơn: $e'),
+          content: Text('Không thể hủy đơn: ${thongDiepLoi(e)}'),
           behavior: SnackBarBehavior.floating,
         ),
       );

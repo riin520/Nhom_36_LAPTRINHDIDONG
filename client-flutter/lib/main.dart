@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'models/cart_model.dart';
 import 'screens/home_screen.dart';
 import 'state/auth_state.dart';
@@ -55,9 +56,7 @@ class CafeN36App extends StatelessWidget {
         scaffoldMessengerKey: messengerKey,
         theme: ThemeData(
           useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF6F4E37),
-          ),
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6F4E37)),
           inputDecorationTheme: const InputDecorationTheme(
             border: OutlineInputBorder(),
           ),

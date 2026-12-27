@@ -287,7 +287,7 @@ class _MenuScreenState extends State<MenuScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.chevron_right),
+                const Icon(Icons.add_circle_outline, size: 28),
               ],
             ),
           ),

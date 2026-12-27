@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 /// Quản lý thông tin bàn hiện tại được chia sẻ trong toàn ứng dụng.
@@ -53,8 +52,7 @@ class TableProvider extends ChangeNotifier {
   bool get khongCoBan => _banId == null || _maQr == null;
 
   /// Kiểm tra chi nhánh chưa mở ca.
-  bool get khongMoCa =>
-      _chiNhanhId != null && !_caDangMo;
+  bool get khongMoCa => _chiNhanhId != null && !_caDangMo;
 
   /// Đặt bàn mới sau khi xác thực QR thành công.
   ///
