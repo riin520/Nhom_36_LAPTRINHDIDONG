@@ -178,7 +178,6 @@ public class MenuFragment extends BaseFragment {
             @Override public void onGan(MenuModels.MonItem item) { moFormGanMon(item); }
             @Override public void onSua(MenuModels.MonItem item) { moFormMon(item); }
             @Override public void onXoa(MenuModels.MonItem item) { xacNhanXoaMon(item); }
-            @Override public void onHetHang(MenuModels.MonItem item) { doiHetHang(item); }
             @Override public void onGia(MenuModels.MonItem item) { moFormGia(item); }
         });
 
@@ -648,24 +647,6 @@ public class MenuFragment extends BaseFragment {
             guiForm(ApiClient.service().monUpdateChiNhanh(vm.editingId, vm.chiNhanhId,
                     new MenuModels.MonChiNhanhRequest(price)), "Đã lưu giá chi nhánh", dlg);
         });
-    }
-
-    private void doiHetHang(MenuModels.MonItem item) {
-        if (vm.chiNhanhId == null || item.giaCoBan == null) return;
-        boolean next = !Boolean.TRUE.equals(item.hetHang);
-        setTrangThai(TrangThai.DANG_TAI, "Đang cập nhật tình trạng món...", null);
-        send(ApiClient.service().monHetHang(item.id, vm.chiNhanhId, new MenuModels.HetHangRequest(next)),
-                new Callback<MenuModels.MonChiNhanhItem>() {
-                    @Override public void onResponse(Call<MenuModels.MonChiNhanhItem> call,
-                                                     Response<MenuModels.MonChiNhanhItem> response) {
-                        if (!response.isSuccessful()) thongBao(docLoiHttp(response));
-                        goiDuLieu();
-                    }
-                    @Override public void onFailure(Call<MenuModels.MonChiNhanhItem> call, Throwable error) {
-                        thongBao("Chưa xác định kết quả. Đang tải lại trạng thái món.");
-                        goiDuLieu();
-                    }
-                });
     }
 
     // ==================== FORM NHOM TUY CHON ====================

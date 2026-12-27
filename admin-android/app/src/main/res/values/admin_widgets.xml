@@ -36,4 +36,8 @@
         <item name="android:background">@drawable/admin_dialog_danger</item>
         <item name="android:textColor">@color/admin_dialog_action_text</item>
     </style>
+
+    <style name="Widget.CafeAdmin.MonActionsPopup" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/admin_mon_actions_popup</item>
+    </style>
 </resources>

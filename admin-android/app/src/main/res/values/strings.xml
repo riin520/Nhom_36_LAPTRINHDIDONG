@@ -47,7 +47,10 @@
     <string name="menu_het_hang">Báo hết hàng</string>
     <string name="menu_doi_mat_khau">Đổi mật khẩu</string>
     <string name="anh_mon_xem_truoc">Xem trước ảnh món</string>
-    <string name="mon_gan">Gán</string>
+    <string name="mon_card_actions">Thao tác món</string>
+    <string name="mon_action_assign">Gán tùy chọn</string>
+    <string name="mon_action_edit">Sửa món</string>
+    <string name="mon_action_delete">Xóa món</string>
     <string name="mon_sua">Sửa</string>
     <string name="mon_xoa">Xóa</string>
     <string name="mon_gia_chi_nhanh">Giá chi nhánh</string>
