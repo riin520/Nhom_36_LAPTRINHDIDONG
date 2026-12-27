@@ -591,7 +591,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                           ),
                         ),
                         Text(
-                          '${mon.thanhTien} đ',
+                          dinhDangTien(mon.thanhTien),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -600,13 +600,13 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                     const SizedBox(height: 6),
 
                     Text(
-                      'Đơn giá: ${mon.donGia} đ',
+                      'Đơn giá: ${dinhDangTien(mon.donGia)}',
                       style: const TextStyle(color: Colors.grey),
                     ),
 
                     if (mon.phuThu > 0)
                       Text(
-                        'Phụ thu: ${mon.phuThu} đ',
+                        'Phụ thu: ${dinhDangTien(mon.phuThu)}',
                         style: const TextStyle(color: Colors.grey),
                       ),
 
@@ -621,7 +621,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                           padding: const EdgeInsets.only(left: 8, top: 2),
                           child: Text(
                             '- ${tuyChon.ten}'
-                            '${tuyChon.phuThu > 0 ? ' (+${tuyChon.phuThu} đ)' : ''}',
+                            '${tuyChon.phuThu > 0 ? ' (+${dinhDangTien(tuyChon.phuThu)})' : ''}',
                           ),
                         ),
                       ),
@@ -637,7 +637,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen>
                         (topping) => Padding(
                           padding: const EdgeInsets.only(left: 8, top: 2),
                           child: Text(
-                            '- ${topping.ten} ×${topping.soLuong} (+${topping.gia * topping.soLuong} đ)',
+                            '- ${topping.ten} ×${topping.soLuong} (+${dinhDangTien(topping.gia * topping.soLuong)})',
                           ),
                         ),
                       ),

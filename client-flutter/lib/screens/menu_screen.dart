@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../api/api_service.dart';
 import '../models/mon_model.dart';
 import '../provider/table_provider.dart';
+import '../utils/dinh_dang.dart';
 import '../utils/exceptions.dart';
 import 'item_options_screen.dart';
 import 'qr_scanner_screen.dart';
@@ -276,7 +277,7 @@ class _MenuScreenState extends State<MenuScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        hetHang ? '${mon.gia} đ · Hết hàng' : '${mon.gia} đ',
+                        '${dinhDangTien(mon.gia)}${hetHang ? ' · Hết hàng' : ''}',
                         style: TextStyle(
                           fontSize: 14,
                           color: hetHang ? Colors.red : Colors.green.shade700,

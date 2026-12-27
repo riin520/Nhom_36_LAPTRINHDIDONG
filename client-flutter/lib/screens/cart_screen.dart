@@ -600,13 +600,13 @@ class _CartBodyState extends State<CartBody> {
 
                     // Giá một món sau khi cộng phụ thu
                     Text(
-                      'Đơn giá: ${item.donGia} đ',
+                      'Đơn giá: ${dinhDangTien(item.donGia)}',
                       style: const TextStyle(fontSize: 12),
                     ),
 
                     // Thành tiền
                     Text(
-                      'Thành tiền: ${item.thanh_tien} đ',
+                      'Thành tiền: ${dinhDangTien(item.thanh_tien)}',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,

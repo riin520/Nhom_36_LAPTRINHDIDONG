@@ -194,7 +194,7 @@ class _AccountScreenState extends State<AccountScreen> {
           child: ListTile(
             leading: const Icon(Icons.stars),
             title: const Text('Điểm tích luỹ'),
-            subtitle: const Text('10.000đ = 1 điểm'),
+            subtitle: Text('${dinhDangTien(10000)} = 1 điểm'),
             trailing: Text(
               '${auth.diemTichLuy}',
               style: Theme.of(context).textTheme.titleLarge
