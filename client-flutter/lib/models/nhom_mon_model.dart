@@ -20,7 +20,8 @@ class NhomMon {
       thuTu: json['thu_tu'] is int
           ? json['thu_tu']
           : int.parse(json['thu_tu'].toString()),
-      dangHien: json['dang_hien'] == true ||
+      dangHien:
+          json['dang_hien'] == true ||
           json['dang_hien'] == 'true' ||
           json['dang_hien'] == 1,
     );
@@ -29,6 +30,9 @@ class NhomMon {
   List<NhomMon> toList(dynamic body) {
     final raw = body is Map<String, dynamic> ? body['nhom_mon'] : body;
     if (raw is! List) return [];
-    return raw.whereType<Map<String, dynamic>>().map((e) => NhomMon.fromJson(e)).toList();
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map((e) => NhomMon.fromJson(e))
+        .toList();
   }
 }

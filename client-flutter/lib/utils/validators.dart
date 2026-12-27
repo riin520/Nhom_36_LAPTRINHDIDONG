@@ -15,7 +15,8 @@ String? kiemTraHoTen(String? giaTri) {
 String? kiemTraSdt(String? giaTri) {
   final v = giaTri?.trim() ?? '';
   if (v.isEmpty) return 'Vui lòng nhập số điện thoại';
-  if (!_sdtRe.hasMatch(v)) return 'Số điện thoại phải bắt đầu bằng 0 và gồm 10-11 số';
+  if (!_sdtRe.hasMatch(v))
+    return 'Số điện thoại phải bắt đầu bằng 0 và gồm 10-11 số';
   return null;
 }
 

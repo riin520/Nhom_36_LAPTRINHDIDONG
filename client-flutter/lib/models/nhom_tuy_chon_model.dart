@@ -1,4 +1,3 @@
-
 class NhomTuyChon {
   final int id;
   final String ten;
@@ -26,10 +25,7 @@ class NhomTuyChon {
       chonNhieu: _toBool(json['chon_nhieu']),
       thuTu: _toInt(json['thu_tu']),
       tuyChon: raw is List
-          ? raw
-              .whereType<Map<String, dynamic>>()
-              .map(TuyChon.fromJson)
-              .toList()
+          ? raw.whereType<Map<String, dynamic>>().map(TuyChon.fromJson).toList()
           : [],
     );
   }

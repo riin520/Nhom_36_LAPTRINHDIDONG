@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/dinh_dang.dart';
+import '../api/api_service.dart';
+import '../utils/exceptions.dart';
 import '../models/mon_model.dart';
 import 'item_options_screen.dart';
 import 'order_track_screen.dart';
@@ -40,13 +43,13 @@ class _CartScreenState extends State<CartScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gio hang'),
+        title: const Text('Giỏ hàng'),
         automaticallyImplyLeading: false,
         actions: [
           // Nut huy bo het gio
           IconButton(
-            icon: const Icon(Icons.clear_all),
-            tooltip: 'Xoa tat ca',
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Xóa giỏ hàng',
             onPressed: () => _xoaToanBoGio(context),
           ),
         ],
@@ -61,12 +64,12 @@ class _CartScreenState extends State<CartScreen> {
       context: context,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('Xoa gio hang'),
-          content: const Text('Ban co chac chan muon xoa toan bo gio hang?'),
+          title: const Text('Xóa giỏ hàng'),
+          content: const Text('Bạn có chắc chắn muốn xóa toàn bộ giỏ hàng?'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Huilly'),
+              child: const Text('Hủy'),
             ),
             TextButton(
               onPressed: () {
@@ -74,7 +77,7 @@ class _CartScreenState extends State<CartScreen> {
                 context.read<CartModel>().xoaGio();
                 Navigator.of(dialogContext).pop();
                 // Hien thi SnackBar
-                _hienSnackBar('Da xoa toan bo gio hang');
+                _hienSnackBar('Đã xóa toàn bộ giỏ hàng');
               },
               child: const Text('Xoá'),
             ),
@@ -280,7 +283,7 @@ class _CartBodyState extends State<CartBody> {
       if (phienBan == cart.phienBanGio) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Không thể cập nhật báo giá: $e'),
+            content: Text('Không thể cập nhật báo giá: ${thongDiepLoi(e)}'),
             backgroundColor: Colors.red,
           ),
         );
@@ -324,9 +327,9 @@ class _CartBodyState extends State<CartBody> {
 
   Future<void> _suaMon(CartItem item) async {
     final table = context.read<TableProvider>();
+    final chiNhanhId = table.chiNhanhId;
 
-    // Kiểm tra đã có chi nhánh và menu hiện tại.
-    if (table.chiNhanhId == null || table.menu['nhom'] is! List) {
+    if (chiNhanhId == null || chiNhanhId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Vui lòng quét mã QR để tải thực đơn hiện tại.'),
@@ -335,57 +338,94 @@ class _CartBodyState extends State<CartBody> {
       return;
     }
 
-    Mon? monCanSua;
+    try {
+      // Tải thực đơn mới nhất để tránh sử dụng giá cũ.
+      final data = await ApiService().get(
+        '/api/menu?chi_nhanh_id=${Uri.encodeQueryComponent(chiNhanhId)}',
+      );
 
-    // Tìm món theo ID trong menu hiện tại.
-    final nhomMon = table.menu['nhom'] as List;
+      if (!mounted) return;
 
-    for (final nhom in nhomMon) {
-      if (nhom is! Map || nhom['mon'] is! List) {
-        continue;
+      if (data is! Map || data['nhom'] is! List) {
+        throw const FormatException('Dữ liệu thực đơn không hợp lệ.');
       }
 
-      for (final rawMon in nhom['mon']) {
-        if (rawMon is! Map) continue;
+      final rawNhom = data['nhom'] as List;
 
-        final mon = Mon.fromJson(Map<String, dynamic>.from(rawMon));
-
-        if (mon.id == item.mon_id) {
-          monCanSua = mon;
-          break;
+      final nhomMoi = rawNhom.map((nhom) {
+        if (nhom is! Map || nhom['mon'] is! List) {
+          throw const FormatException('Dữ liệu nhóm món không hợp lệ.');
         }
+
+        return Map<String, dynamic>.from(nhom);
+      }).toList();
+
+      // Cập nhật menu dùng chung trong ứng dụng.
+      table.capNhatMenu({'nhom': nhomMoi});
+
+      Mon? monCanSua;
+
+      for (final nhom in nhomMoi) {
+        final danhSachMon = nhom['mon'] as List;
+
+        for (final rawMon in danhSachMon) {
+          if (rawMon is! Map) continue;
+
+          final mon = Mon.fromJson(Map<String, dynamic>.from(rawMon));
+
+          if (mon.id == item.mon_id) {
+            monCanSua = mon;
+            break;
+          }
+        }
+
+        if (monCanSua != null) break;
       }
 
-      if (monCanSua != null) break;
-    }
-
-    if (!mounted) return;
-
-    if (monCanSua == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Món này không còn trong thực đơn của chi nhánh hiện tại.',
+      if (monCanSua == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Món này không còn trong thực đơn của chi nhánh hiện tại.',
+            ),
           ),
+        );
+        return;
+      }
+
+      if (monCanSua.hetHang) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Món hiện đã hết hàng, không thể chỉnh sửa.'),
+          ),
+        );
+        return;
+      }
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ItemOptionsScreen(mon: monCanSua!, itemCanSua: item),
         ),
       );
-      return;
-    }
+    } on ApiLoiException catch (e) {
+      if (!mounted) return;
 
-    if (monCanSua.hetHang) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } on MangLoiException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Món hiện đã hết hàng, không thể chỉnh sửa.'),
+          content: Text('Không thể tải thực đơn mới nhất. Vui lòng thử lại.'),
         ),
       );
-      return;
     }
-
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ItemOptionsScreen(mon: monCanSua!, itemCanSua: item),
-      ),
-    );
   }
 
   /// Danh sách items trong giỏ
@@ -510,7 +550,19 @@ class _CartBodyState extends State<CartBody> {
                       ),
 
                     // Topping đã chọn
-                    if (item.topping_ten.isNotEmpty)
+                    // Topping đã chọn
+                    if (item.topping_chon.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Topping: ${item.topping_chon.map((t) => '${t.ten} ×${t.so_luong}').join(', ')}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      )
+                    else if (item.topping_ten.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
@@ -521,7 +573,6 @@ class _CartBodyState extends State<CartBody> {
                           ),
                         ),
                       ),
-
                     // Ghi chú
                     if (item.ghi_chu.trim().isNotEmpty)
                       Padding(
@@ -549,13 +600,13 @@ class _CartBodyState extends State<CartBody> {
 
                     // Giá một món sau khi cộng phụ thu
                     Text(
-                      'Đơn giá: ${item.donGia} đ',
+                      'Đơn giá: ${dinhDangTien(item.donGia)}',
                       style: const TextStyle(fontSize: 12),
                     ),
 
                     // Thành tiền
                     Text(
-                      'Thành tiền: ${item.thanh_tien} đ',
+                      'Thành tiền: ${dinhDangTien(item.thanh_tien)}',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -604,43 +655,159 @@ class _CartBodyState extends State<CartBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Tổng tiền hàng: ${cart.tongTienHang}đ',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 4),
+          // Tiêu đề và nút đổi mã
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  'Giảm giá: ${cart.tienGiam}đ',
-                  style: const TextStyle(color: Colors.green),
-                ),
+              const Text(
+                'Mã giảm giá',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               TextButton(
                 onPressed: cart.dangTaiBaoGia
                     ? null
                     : () => _xemMaGiamGia(context),
-                child: const Text('Áp dụng mã'),
+                child: const Text('Đổi mã'),
               ),
             ],
           ),
-          if (cart.maGiamGia != null)
-            Text(
-              'Mã đang áp dụng: ${cart.maGiamGia}',
-              style: const TextStyle(color: Colors.green),
+
+          // Thẻ voucher
+          if (cart.maGiamGia != null) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: cart.maGiamGiaDangApDung
+                      ? Colors.green.shade300
+                      : Colors.grey.shade500,
+                ),
+              ),
+              child: Row(
+                children: [
+                  // Icon vé giảm giá
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.confirmation_num_outlined,
+                      size: 27,
+                      color: Colors.orange,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Thông tin voucher
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          cart.maGiamGia!,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Giảm ${dinhDangTien(cart.tienGiam)}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          cart.maGiamGiaDangApDung
+                              ? 'Đang áp dụng'
+                              : 'Chưa áp dụng',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cart.maGiamGiaDangApDung
+                                ? Colors.green
+                                : Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Nút bật/tắt voucher
+                  IconButton(
+                    tooltip: cart.maGiamGiaDangApDung
+                        ? 'Tạm ngừng áp dụng'
+                        : 'Áp dụng mã',
+                    onPressed: cart.dangTaiBaoGia
+                        ? null
+                        : () => _doiTrangThaiMaGiamGia(context),
+                    icon: Icon(
+                      cart.maGiamGiaDangApDung
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 27,
+                      color: cart.maGiamGiaDangApDung
+                          ? Colors.green
+                          : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          const SizedBox(height: 4),
-          Text(
-            'Thanh toán: ${cart.thanhToan}đ',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ],
+
+          const SizedBox(height: 16),
+
+          // Tổng tiền hàng
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Tổng tiền hàng'),
+              Text(dinhDangTien(cart.tongTienHang)),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // Tiền giảm
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Giảm giá', style: TextStyle(color: Colors.green)),
+              Text(
+                '-${dinhDangTien(cart.tienGiam)}',
+                style: const TextStyle(color: Colors.green),
+              ),
+            ],
+          ),
+
+          const Divider(height: 28),
+
+          // Thành tiền
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Thanh toán',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                dinhDangTien(cart.thanhToan),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  /// Phương thức thanh toán
   /// Phương thức thanh toán.
   Widget _xuLyPhuongThuc() {
     final CartModel cart = widget.cartModel;
@@ -678,6 +845,40 @@ class _CartBodyState extends State<CartBody> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _doiTrangThaiMaGiamGia(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final tableProvider = context.read<TableProvider>();
+    final auth = context.read<AuthState>();
+    final cart = widget.cartModel;
+
+    final banId = tableProvider.banId;
+
+    if (banId == null || !tableProvider.daDatBan) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Thông tin bàn không hợp lệ hoặc ca chưa mở.'),
+        ),
+      );
+      return;
+    }
+
+    final loi = await cart.doiTrangThaiMaGiamGia(api: auth.api, banId: banId);
+
+    if (!mounted) return;
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          loi ??
+              (cart.maGiamGiaDangApDung
+                  ? 'Đã áp dụng mã giảm giá.'
+                  : 'Đã tạm ngừng áp dụng mã giảm giá.'),
+        ),
+        backgroundColor: loi == null ? Colors.green : Colors.red,
       ),
     );
   }
@@ -723,7 +924,7 @@ class _CartBodyState extends State<CartBody> {
 
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Không thể kiểm tra mã giảm giá: $e'),
+          content: Text('Không thể kiểm tra mã giảm giá: ${thongDiepLoi(e)}'),
           backgroundColor: Colors.red,
         ),
       );
@@ -744,7 +945,7 @@ class _CartBodyState extends State<CartBody> {
               : () => _xacNhanDatDon(context, cart),
           child: cart.dangDatDon
               ? const CircularProgressIndicator()
-              : const Text('Dat don'),
+              : const Text('Đặt đơn'),
         ),
       ),
     );
@@ -793,19 +994,69 @@ class _CartBodyState extends State<CartBody> {
       final laGuest = chuTheKey == 'guest';
 
       // Tạo đơn hoặc gửi lại yêu cầu đang chờ với cùng UUID và payload.
-      final ketQua = await cart.datDon(
-        api: auth.api,
-        banId: banId,
-        phuongThucThanhToan: cart.phuongThucThanhToan,
-        chuTheKey: chuTheKey,
-        guiKemToken: !laGuest,
-        docYeuCauDonCho: (key) {
-          return auth.docYeuCauDonCho(chuTheKey: key);
-        },
-        luuYeuCauDonCho: (key, duLieu) {
-          return auth.luuYeuCauDonCho(chuTheKey: key, duLieu: duLieu);
-        },
-      );
+      late final Map<String, dynamic> ketQua;
+
+      try {
+        ketQua = await cart.datDon(
+          api: auth.api,
+          banId: banId,
+          phuongThucThanhToan: cart.phuongThucThanhToan,
+          chuTheKey: chuTheKey,
+          guiKemToken: !laGuest,
+          docYeuCauDonCho: (key) {
+            return auth.docYeuCauDonCho(chuTheKey: key);
+          },
+          luuYeuCauDonCho: (key, duLieu) {
+            return auth.luuYeuCauDonCho(chuTheKey: key, duLieu: duLieu);
+          },
+        );
+      } on ApiLoiException catch (e) {
+        if (e.statusCode == 409 && e.code == 'BAO_GIA_DA_THAY_DOI') {
+          await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+
+          if (!context.mounted) return;
+          if (banId == null) return;
+
+          final loiBaoGia = await cart.taiBaoGia(api: auth.api, banId: banId);
+
+          if (!context.mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                loiBaoGia == null
+                    ? 'Giá món hoặc ưu đãi đã thay đổi. Báo giá mới đã được cập nhật. Vui lòng kiểm tra và xác nhận đặt đơn lại.'
+                    : 'Giá đã thay đổi nhưng chưa thể cập nhật báo giá: $loiBaoGia',
+              ),
+              duration: const Duration(seconds: 6),
+            ),
+          );
+          return;
+        }
+
+        const loiNghiepVu = {
+          'BAN_KHONG_HOP_LE',
+          'CHI_NHANH_TAM_NGHI',
+          'CHUA_MO_CA',
+          'MON_KHONG_BAN_TAI_CN',
+          'MON_HET_HANG',
+          'TUY_CHON_KHONG_HOP_LE',
+          'TOPPING_KHONG_HOP_LE',
+          'MA_TAT',
+          'MA_HET_HAN',
+          'MA_KHONG_AP_DUNG',
+          'MA_HET_LUOT',
+          'CHUA_DU_DIEU_KIEN',
+          'VALIDATION',
+        };
+
+        if ((e.statusCode == 400 || e.statusCode == 409) &&
+            loiNghiepVu.contains(e.code)) {
+          await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
+        }
+
+        rethrow;
+      }
 
       if (!context.mounted) return;
 
@@ -843,6 +1094,13 @@ class _CartBodyState extends State<CartBody> {
         // Chỉ xóa yêu cầu chờ sau khi đã xác nhận ID đơn hàng.
         await auth.xoaYeuCauDonCho(chuTheKey: chuTheKey);
 
+        // Cập nhật số đơn đang xử lý trên huy hiệu.
+        try {
+          await auth.taiLichSuDon();
+        } catch (_) {
+          // Không để lỗi tải lại lịch sử ảnh hưởng đến đơn vừa đặt thành công.
+        }
+
         if (!context.mounted) return;
 
         Navigator.of(context).push(
@@ -856,7 +1114,7 @@ class _CartBodyState extends State<CartBody> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đặt đơn thất bại: $e'),
+          content: Text('Đặt đơn thất bại: ${thongDiepLoi(e)}'),
           duration: const Duration(seconds: 4),
         ),
       );

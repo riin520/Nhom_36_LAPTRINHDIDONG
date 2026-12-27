@@ -16,9 +16,8 @@ class LoginScreen extends StatefulWidget {
 
   /// Mo man hinh dang nhap va cho ket qua. Dung o Tab Tai khoan va cac man khac.
   static Future<bool?> mo(BuildContext context) {
-    return Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
+    return Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const LoginScreen()));
   }
 
   @override
@@ -80,16 +79,17 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _loi = loi.message);
     } on FormatException {
       if (!mounted) return;
-      setState(() => _loi = 'Máy chủ trả dữ liệu không hợp lệ. Vui lòng thử lại.');
+      setState(
+        () => _loi = 'Máy chủ trả dữ liệu không hợp lệ. Vui lòng thử lại.',
+      );
     } finally {
       if (mounted) setState(() => _dangGui = false);
     }
   }
 
   Future<void> _moDangKy() async {
-    final daDangNhap = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const RegisterScreen()),
-    );
+    final daDangNhap = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const RegisterScreen()));
     if (!mounted) return;
     if (daDangNhap == true) Navigator.of(context).pop(true);
   }
@@ -216,10 +216,7 @@ class _HopThuongLoi extends StatelessWidget {
           Icon(Icons.error_outline, color: mau.onErrorContainer),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              noiDung,
-              style: TextStyle(color: mau.onErrorContainer),
-            ),
+            child: Text(noiDung, style: TextStyle(color: mau.onErrorContainer)),
           ),
         ],
       ),

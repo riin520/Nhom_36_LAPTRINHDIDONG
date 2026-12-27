@@ -5,11 +5,7 @@ class Topping {
   final String ten;
   final int gia;
 
-  const Topping({
-    required this.id,
-    required this.ten,
-    required this.gia,
-  });
+  const Topping({required this.id, required this.ten, required this.gia});
 
   factory Topping.fromJson(Map<String, dynamic> json) {
     return Topping(
@@ -27,9 +23,6 @@ class Topping {
   static List<Topping> toList(dynamic raw) {
     if (raw is! List) return [];
 
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(Topping.fromJson)
-        .toList();
+    return raw.whereType<Map<String, dynamic>>().map(Topping.fromJson).toList();
   }
 }

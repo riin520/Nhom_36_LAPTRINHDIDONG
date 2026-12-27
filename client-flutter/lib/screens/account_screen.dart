@@ -54,9 +54,8 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _dangKy() async {
-    final thanhCong = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const RegisterScreen()),
-    );
+    final thanhCong = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const RegisterScreen()));
     if (!mounted || thanhCong != true) return;
     await _lamMoi();
     if (!mounted) return;
@@ -91,9 +90,8 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   void _moLichSuDon() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const LichSuDonScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const LichSuDonScreen()));
   }
 
   @override
@@ -176,10 +174,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      hoTen,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                    Text(hoTen, style: Theme.of(context).textTheme.titleMedium),
                     if ((auth.sdt ?? '').isNotEmpty) Text(auth.sdt!),
                     const SizedBox(height: 6),
                     Chip(
@@ -199,12 +194,10 @@ class _AccountScreenState extends State<AccountScreen> {
           child: ListTile(
             leading: const Icon(Icons.stars),
             title: const Text('Điểm tích luỹ'),
-            subtitle: const Text('10.000đ = 1 điểm'),
+            subtitle: Text('${dinhDangTien(10000)} = 1 điểm'),
             trailing: Text(
               '${auth.diemTichLuy}',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
+              style: Theme.of(context).textTheme.titleLarge
                   ?.copyWith(color: Theme.of(context).colorScheme.primary),
             ),
           ),

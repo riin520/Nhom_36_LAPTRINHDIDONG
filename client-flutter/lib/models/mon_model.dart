@@ -1,4 +1,3 @@
-
 import 'nhom_tuy_chon_model.dart';
 import 'topping_model.dart';
 
@@ -60,15 +59,13 @@ class Mon {
 
       // API menu trả về so_luot_danh_gia.
       // Giữ so_danh_gia làm phương án tương thích dữ liệu cũ.
-      soDanhGia: _toInt(
-        json['so_luot_danh_gia'] ?? json['so_danh_gia'],
-      ),
+      soDanhGia: _toInt(json['so_luot_danh_gia'] ?? json['so_danh_gia']),
 
       nhomTuyChon: rawNhomTuyChon is List
           ? rawNhomTuyChon
-              .whereType<Map<String, dynamic>>()
-              .map(NhomTuyChon.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(NhomTuyChon.fromJson)
+                .toList()
           : [],
 
       topping: Topping.toList(rawTopping),
@@ -81,10 +78,7 @@ class Mon {
 
     if (raw is! List) return [];
 
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(Mon.fromJson)
-        .toList();
+    return raw.whereType<Map<String, dynamic>>().map(Mon.fromJson).toList();
   }
 
   static int _toInt(dynamic value) {

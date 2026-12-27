@@ -135,6 +135,7 @@ class ToppingDonHang {
     required this.id,
     required this.ten,
     required this.gia,
+    this.soLuong = 1,
   });
 
   factory ToppingDonHang.tuJson(Map<String, dynamic> json) {
@@ -142,12 +143,14 @@ class ToppingDonHang {
       id: docSoNguyen(json['id']),
       ten: (json['ten'] as String?) ?? '',
       gia: docSoNguyen(json['gia']),
+      soLuong: json['so_luong'] == null ? 1 : docSoNguyen(json['so_luong']),
     );
   }
 
   final int id;
   final String ten;
   final int gia;
+  final int soLuong;
 }
 
 /// Chuyển dữ liệu JSON dạng danh sách thành danh sách Map an toàn.
