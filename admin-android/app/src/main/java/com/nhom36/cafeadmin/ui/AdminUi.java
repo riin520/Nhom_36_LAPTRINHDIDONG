@@ -1,9 +1,12 @@
 package com.nhom36.cafeadmin.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.text.InputType;
@@ -13,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
+import com.nhom36.cafeadmin.R;
 
 public final class AdminUi {
     private AdminUi() {}
@@ -53,11 +57,7 @@ public final class AdminUi {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
-        bg.setCornerRadius(dp(c, 14));
-        bg.setStroke(dp(c, 1), Color.rgb(230, 233, 238));
-        card.setBackground(bg);
+        card.setBackground(panel(c, Color.WHITE));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         p.bottomMargin = dp(c, 10);
@@ -104,34 +104,80 @@ public final class AdminUi {
     /** Nhan trang thai dang vien nho, vi du "Dang pha". */
     public static TextView badge(Context c, String text, int mau) {
         TextView t = text(c, text, 12, true, mau);
-        t.setPadding(dp(c, 10), dp(c, 3), dp(c, 10), dp(c, 3));
-        t.setBackground(nen(c, (mau & 0x00FFFFFF) | 0x22000000, 0, 12));
+        styleBadge(t, mau);
         return t;
+    }
+
+    public static void styleBadge(TextView label, int color) {
+        Context c = label.getContext();
+        label.setTextColor(color);
+        label.setPadding(dp(c, 10), dp(c, 3), dp(c, 10), dp(c, 3));
+        label.setBackground(nen(c, soft(color), 0, 12));
+    }
+
+    public static GradientDrawable panel(Context c, int color) {
+        return nen(c, color, LINE, 14);
+    }
+
+    private static int soft(int color) {
+        return (color & 0x00FFFFFF) | 0x22000000;
     }
 
     public static final int NUT_CHINH = 0;
     public static final int NUT_NGUY_HIEM = 1;
     public static final int NUT_VIEN = 2;
+    public static final int NUT_CANH_BAO = 3;
+    public static final int NUT_TICH_CUC = 4;
+    private static final int BORDER = Color.rgb(205, 210, 218);
 
-    /** Nut nho gon kieu: NUT_CHINH (nen vang), NUT_NGUY_HIEM (nen do), NUT_VIEN (vien xam). */
     public static Button button(Context c, String label, int kieu) {
-        Button b = new Button(c);
-        b.setText(label);
+        Button button = new Button(c);
+        button.setText(label);
+        styleButton(button, kieu);
+        return button;
+    }
+
+    public static void styleButton(Button b, int kieu) {
+        Context c = b.getContext();
         b.setAllCaps(false);
         b.setTextSize(13);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        b.setMinHeight(dp(c, 48));
+        b.setMinimumHeight(dp(c, 48));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
-        if (kieu == NUT_VIEN) {
-            b.setTextColor(TEXT);
-            b.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
-        } else {
-            b.setTextColor(Color.WHITE);
-            b.setBackground(nen(c, kieu == NUT_NGUY_HIEM ? ERROR : PRIMARY, 0, 10));
+        b.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
+        int fill = Color.WHITE;
+        int text = TEXT;
+        int stroke = BORDER;
+        if (kieu == NUT_CHINH || kieu == NUT_NGUY_HIEM) {
+            fill = kieu == NUT_CHINH ? c.getColor(R.color.colorPrimaryDark) : ERROR;
+            text = Color.WHITE;
+            stroke = 0;
+        } else if (kieu == NUT_CANH_BAO || kieu == NUT_TICH_CUC) {
+            text = kieu == NUT_CANH_BAO ? ERROR : OK;
+            fill = soft(text);
+            stroke = 0;
         }
-        return b;
+        int[] disabled = {-android.R.attr.state_enabled};
+        StateListDrawable background = new StateListDrawable();
+        background.addState(disabled, nen(c, BG, LINE, 10));
+        background.addState(new int[0], nen(c, fill, stroke, 10));
+        b.setTextColor(new ColorStateList(new int[][]{disabled, new int[0]}, new int[]{MUTED, text}));
+        b.setBackgroundTintList(null);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(soft(text)), background,
+                nen(c, Color.WHITE, 0, 10)));
+    }
+
+    public static void styleChip(TextView chip, boolean selected) {
+        Context c = chip.getContext();
+        int fill = selected ? c.getColor(R.color.colorPrimaryDark) : Color.WHITE;
+        int text = selected ? Color.WHITE : TEXT;
+        chip.setMinHeight(dp(c, 48));
+        chip.setGravity(Gravity.CENTER);
+        chip.setSelected(selected);
+        chip.setTextColor(text);
+        chip.setBackground(new RippleDrawable(ColorStateList.valueOf(soft(text)),
+                nen(c, fill, selected ? fill : BORDER, 18), null));
     }
 
     /** Hang ngang (tu xuong dong khong can). */
@@ -172,9 +218,10 @@ public final class AdminUi {
         e.setInputType(inputType);
         e.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
         e.setTextSize(15);
+        e.setMinHeight(dp(c, 48));
         e.setTextColor(TEXT);
         e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
-        e.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
+        e.setBackgroundResource(R.drawable.admin_input_background);
         return e;
     }
 
@@ -185,18 +232,21 @@ public final class AdminUi {
     /** Hoi xac nhan truoc khi lam thao tac nhay cam. */
     public static void confirm(Context c, String title, String message, String okLabel,
                                boolean nguyHiem, Runnable onOk) {
-        AlertDialog d = new AlertDialog.Builder(c)
+        dialog(c, nguyHiem)
                 .setTitle(title)
                 .setMessage(message)
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton(okLabel, (dlg, which) -> onOk.run())
-                .create();
-        d.show();
-        if (nguyHiem) d.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ERROR);
+                .show();
     }
 
     /** Hop thong tin chi co nut Dong. */
+    public static AlertDialog.Builder dialog(Context c, boolean danger) {
+        return danger ? new AlertDialog.Builder(c, R.style.ThemeOverlay_CafeAdmin_Alert_Danger)
+                : new AlertDialog.Builder(c);
+    }
+
     public static void info(Context c, String title, View body) {
-        new AlertDialog.Builder(c).setTitle(title).setView(body).setPositiveButton("Đóng", null).show();
+        new AlertDialog.Builder(c).setTitle(title).setView(body).setNegativeButton("Đóng", null).show();
     }
 }

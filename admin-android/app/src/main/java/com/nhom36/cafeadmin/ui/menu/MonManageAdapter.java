@@ -1,14 +1,23 @@
 package com.nhom36.cafeadmin.ui.menu;
 
+import android.graphics.Color;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.appcompat.widget.PopupMenu;
+import androidx.core.view.MenuCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.api.MenuModels;
+import com.nhom36.cafeadmin.ui.AdminUi;
+import com.nhom36.cafeadmin.ui.common.Fmt;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +29,6 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         void onGan(MenuModels.MonItem item);
         void onSua(MenuModels.MonItem item);
         void onXoa(MenuModels.MonItem item);
-        void onHetHang(MenuModels.MonItem item);
         void onGia(MenuModels.MonItem item);
     }
 
@@ -53,38 +61,67 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
 
     @Override
     public void onBindViewHolder(@NonNull MonVH h, int position) {
+        h.dismissActions();
         MenuModels.MonItem item = items.get(position);
         h.tvTen.setText(item.ten);
         boolean het = Boolean.TRUE.equals(item.hetHang);
         if (item.dangBan && item.giaCoBan == null) {
             h.tvTrangThai.setText("Chưa cấu hình");
-            h.tvTrangThai.setTextColor(0xFFB45309);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.WARN);
         } else if (item.dangBan && het) {
             h.tvTrangThai.setText("Hết hàng");
-            h.tvTrangThai.setTextColor(0xFFB45309);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.WARN);
         } else if (item.dangBan) {
             h.tvTrangThai.setText("Đang bán");
-            h.tvTrangThai.setTextColor(0xFF2E7D32);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.OK);
         } else {
             h.tvTrangThai.setText("Ngừng bán");
-            h.tvTrangThai.setTextColor(0xFFC62828);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.ERROR);
         }
         String nhom = nhomNames.get(item.nhomMonId);
-        String gia = item.giaCoBan != null ? (" · " + com.nhom36.cafeadmin.ui.common.Fmt.tien(item.giaCoBan)) : "";
-        h.tvPhu.setText("Nhóm: " + (nhom == null ? ("#" + item.nhomMonId) : nhom) + gia);
-        h.tvAnhUrl.setText(item.anhUrl == null || item.anhUrl.isEmpty() ? "(Chưa có ảnh URL)" : item.anhUrl);
+        h.tvPhu.setText(nhom == null ? "#" + item.nhomMonId : nhom);
+        h.tvGia.setText(item.giaCoBan == null
+                ? h.itemView.getContext().getString(R.string.mon_chua_co_gia) : Fmt.tien(item.giaCoBan));
+        h.anh.showUrl(item.anhUrl, false);
 
-        h.btnHetHang.setEnabled(item.giaCoBan != null);
-        h.btnGia.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
-        h.btnGia.setOnClickListener(v -> listener.onGia(item));
-        h.btnGan.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
-        h.btnSua.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
-        h.btnHetHang.setText(het ? "Có hàng lại" : "Báo hết");
-        h.btnHetHang.setOnClickListener(v -> listener.onHetHang(item));
-        h.btnGan.setOnClickListener(v -> listener.onGan(item));
-        h.btnSua.setOnClickListener(v -> listener.onSua(item));
-        h.btnXoa.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
-        h.btnXoa.setOnClickListener(v -> listener.onXoa(item));
+        h.actions.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        h.actions.setOnClickListener(isChuChuoi ? view -> showActions(h, item) : null);
+    }
+
+    private void showActions(MonVH holder, MenuModels.MonItem item) {
+        if (!isChuChuoi || holder.popup != null) return;
+
+        PopupMenu popup = new PopupMenu(holder.actions.getContext(), holder.actions,
+                Gravity.END, 0, R.style.Widget_CafeAdmin_MonActionsPopup);
+        popup.inflate(R.menu.menu_mon_actions);
+        popup.setForceShowIcon(true);
+        MenuCompat.setGroupDividerEnabled(popup.getMenu(), true);
+
+        SpannableString deleteLabel = new SpannableString(holder.actions.getContext()
+                .getString(R.string.mon_action_delete));
+        deleteLabel.setSpan(new ForegroundColorSpan(holder.actions.getContext()
+                .getColor(R.color.colorError)), 0, deleteLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        popup.getMenu().findItem(R.id.mon_action_delete).setTitle(deleteLabel);
+
+        popup.setOnMenuItemClickListener(action -> {
+            int id = action.getItemId();
+            if (id == R.id.mon_action_assign) listener.onGan(item);
+            else if (id == R.id.mon_action_edit) listener.onSua(item);
+            else if (id == R.id.mon_action_price) listener.onGia(item);
+            else if (id == R.id.mon_action_delete) listener.onXoa(item);
+            else return false;
+            return true;
+        });
+        popup.setOnDismissListener(dismissed -> holder.popup = null);
+        holder.popup = popup;
+        popup.show();
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull MonVH holder) {
+        holder.dismissActions();
+        holder.anh.showUrl(null, false);
+        super.onViewRecycled(holder);
     }
 
     @Override
@@ -96,24 +133,24 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         final TextView tvTen;
         final TextView tvTrangThai;
         final TextView tvPhu;
-        final TextView tvAnhUrl;
-        final Button btnHetHang;
-        final Button btnGan;
-        final Button btnSua;
-        final Button btnXoa;
-        final Button btnGia;
+        final TextView tvGia;
+        final MenuPhotoView anh;
+        final ImageButton actions;
+        PopupMenu popup;
 
         MonVH(@NonNull View itemView) {
             super(itemView);
             tvTen = itemView.findViewById(R.id.tv_ten);
             tvTrangThai = itemView.findViewById(R.id.tv_trang_thai);
             tvPhu = itemView.findViewById(R.id.tv_phu);
-            tvAnhUrl = itemView.findViewById(R.id.tv_anh_url);
-            btnHetHang = itemView.findViewById(R.id.btn_het_hang);
-            btnGan = itemView.findViewById(R.id.btn_gan);
-            btnSua = itemView.findViewById(R.id.btn_sua);
-            btnXoa = itemView.findViewById(R.id.btn_xoa);
-            btnGia = itemView.findViewById(R.id.btn_gia);
+            tvGia = itemView.findViewById(R.id.tv_gia_mon);
+            anh = itemView.findViewById(R.id.anh_mon);
+            actions = itemView.findViewById(R.id.mon_card_actions);
+            itemView.setBackground(AdminUi.panel(itemView.getContext(), Color.WHITE));
+        }
+
+        void dismissActions() {
+            if (popup != null) popup.dismiss();
         }
     }
 }

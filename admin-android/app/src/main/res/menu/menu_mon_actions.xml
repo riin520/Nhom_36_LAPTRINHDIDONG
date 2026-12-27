@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:id="@+id/mon_actions_normal">
+        <item
+            android:id="@+id/mon_action_assign"
+            android:icon="@drawable/ic_mon_assign"
+            android:title="@string/mon_action_assign" />
+        <item
+            android:id="@+id/mon_action_edit"
+            android:icon="@drawable/ic_mon_edit"
+            android:title="@string/mon_action_edit" />
+        <item
+            android:id="@+id/mon_action_price"
+            android:icon="@drawable/ic_mon_price"
+            android:title="@string/mon_gia_chi_nhanh" />
+    </group>
+    <group android:id="@+id/mon_actions_danger">
+        <item
+            android:id="@+id/mon_action_delete"
+            android:icon="@drawable/ic_mon_delete"
+            android:title="@string/mon_action_delete" />
+    </group>
+</menu>

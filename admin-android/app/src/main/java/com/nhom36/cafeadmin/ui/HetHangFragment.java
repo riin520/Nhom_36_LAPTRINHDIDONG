@@ -195,11 +195,14 @@ public class HetHangFragment extends ScreenFragment {
         the.addView(AdminUi.muted(c, Fmt.tien(m.giaCoBan)));
         AdminUi.gap(c, the, 8);
 
-        Button nut = AdminUi.button(c, het ? "Có hàng lại" : "Báo hết hàng",
-                het ? AdminUi.NUT_CHINH : AdminUi.NUT_NGUY_HIEM);
+        Button nut = AdminUi.button(c, het ? "Mở bán lại" : "Báo hết hàng",
+                het ? AdminUi.NUT_TICH_CUC : AdminUi.NUT_CANH_BAO);
         nut.setEnabled(!ban);
         nut.setOnClickListener(v -> doiHetHang(m, !het));
-        the.addView(nut);
+        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        action.gravity = Gravity.END;
+        the.addView(nut, action);
         return the;
     }
 

@@ -14,7 +14,9 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
+import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.ui.AdminUi;
+import com.nhom36.cafeadmin.api.AdminModels;
 import java.util.List;
 import java.util.ArrayList;
 
@@ -74,6 +76,7 @@ public final class FormDialog {
     private final Context ctx;
     private final String tieuDe;
     private final String nutOk;
+    private final boolean danger;
     private final LinearLayout body;
     private final TextView loi;
     private AlertDialog dialog;
@@ -83,7 +86,12 @@ public final class FormDialog {
     private final List<Object> fields = new ArrayList<>();
 
     public FormDialog(Context ctx, String tieuDe, String nutOk) {
+        this(ctx, tieuDe, nutOk, false);
+    }
+
+    public FormDialog(Context ctx, String tieuDe, String nutOk, boolean danger) {
         this.ctx = ctx;
+        this.danger = danger;
         this.tieuDe = tieuDe;
         this.nutOk = nutOk;
         body = new LinearLayout(ctx);
@@ -141,6 +149,9 @@ public final class FormDialog {
     public Spinner addChon(String nhanO, List<String> muc, int chonBanDau) {
         nhan(nhanO);
         Spinner sp = new Spinner(ctx);
+        sp.setBackgroundResource(R.drawable.admin_dropdown_background);
+        sp.setMinimumHeight(AdminUi.dp(ctx, 48));
+        sp.setPaddingRelative(AdminUi.dp(ctx, 10), 0, AdminUi.dp(ctx, 38), 0);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(ctx, android.R.layout.simple_spinner_item, muc);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         sp.setAdapter(adapter);
@@ -156,6 +167,15 @@ public final class FormDialog {
         IdChoice field = new IdChoice(spinner, ids);
         fields.set(fields.size() - 1, field);
         return field;
+    }
+
+    public BranchScopePicker addBranchScope(List<AdminModels.ChiNhanh> branches,
+                                            boolean all, List<Integer> ids) {
+        nhan("Phạm vi áp dụng");
+        BranchScopePicker picker = new BranchScopePicker(ctx, branches, all, ids);
+        body.addView(picker);
+        fields.add(picker);
+        return picker;
     }
 
     public CheckBox addCheck(String nhanO, boolean giaTriBanDau) {
@@ -206,7 +226,7 @@ public final class FormDialog {
         body.addView(loi);
         ScrollView cuon = new ScrollView(ctx);
         cuon.addView(body);
-        dialog = new AlertDialog.Builder(ctx)
+        dialog = AdminUi.dialog(ctx, danger)
                 .setTitle(tieuDe)
                 .setView(cuon)
                 .setPositiveButton(nutOk, null)
@@ -258,7 +278,8 @@ public final class FormDialog {
             else if (field instanceof IdChoice) {
                 Integer id = ((IdChoice) field).get();
                 values.add(id == null ? null : id.toString());
-            } else if (field instanceof Spinner) values.add(String.valueOf(((Spinner) field).getSelectedItemPosition()));
+            } else if (field instanceof BranchScopePicker) values.add(((BranchScopePicker) field).capture());
+            else if (field instanceof Spinner) values.add(String.valueOf(((Spinner) field).getSelectedItemPosition()));
             else if (field instanceof CheckBox) values.add(String.valueOf(((CheckBox) field).isChecked()));
             else values.add(((DateField) field).get());
         }
@@ -273,6 +294,10 @@ public final class FormDialog {
             if (field instanceof EditText) ((EditText) field).setText(value);
             else if (field instanceof IdChoice) {
                 if (!((IdChoice) field).restore(value)) missingChoice = true;
+            } else if (field instanceof BranchScopePicker) {
+                BranchScopePicker picker = (BranchScopePicker) field;
+                picker.restore(value);
+                if (!picker.valid()) missingChoice = true;
             } else if (field instanceof Spinner) {
                 Spinner spinner = (Spinner) field;
                 int position = Integer.parseInt(value);

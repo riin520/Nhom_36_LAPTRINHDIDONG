@@ -213,11 +213,15 @@ public class MainActivity extends AppCompatActivity {
         return "CHU_CHUOI".equals(TokenStore.getInstance().getVaiTro());
     }
 
+    private boolean laQuanLy() {
+        return "QUAN_LY".equals(TokenStore.getInstance().getVaiTro());
+    }
+
     private void setupMenu() {
         boolean isChuChuoi = laChuChuoi();
         android.view.Menu m = navView.getMenu();
         // Khuyen mai chi chu chuoi tao/sua; nhan vien & chon chi nhanh chi chu chuoi.
-        m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi);
+        m.findItem(R.id.nav_vouchers).setVisible(isChuChuoi || laQuanLy());
         m.findItem(R.id.nav_staff).setVisible(isChuChuoi);
         m.findItem(R.id.nav_select_branch).setVisible(isChuChuoi);
     }
@@ -276,7 +280,8 @@ public class MainActivity extends AppCompatActivity {
         Fragment f;
         if (!manHinhConHieuLuc() || getSupportFragmentManager().isStateSaved()
                 || (canChiNhanh(id) && cn == null)) return false;
-        if (!laChuChuoi() && (id == R.id.nav_staff || id == R.id.nav_vouchers)) return false;
+        if (id == R.id.nav_staff && !laChuChuoi()) return false;
+        if (id == R.id.nav_vouchers && !laChuChuoi() && !laQuanLy()) return false;
         if (id == R.id.nav_tong_quan) f = TongQuanFragment.newInstance(cn);
         else if (id == R.id.nav_menu) f = MenuFragment.newInstance(cn);
         else if (id == R.id.nav_het_hang) f = HetHangFragment.newInstance(cn);
@@ -318,8 +323,11 @@ public class MainActivity extends AppCompatActivity {
         if (cn != null) phu = BranchRepo.ten(cn);
         else phu = laChuChuoi() ? "Chưa chọn chi nhánh" : null;
         // Tổng quan của chủ chuỗi hiển thị phạm vi ở đầu màn hình.
-        if (navHienTai == R.id.nav_vouchers || navHienTai == R.id.nav_staff
+        if (navHienTai == R.id.nav_staff
                 || navHienTai == R.id.nav_branches || (navHienTai == R.id.nav_tong_quan && laChuChuoi())) phu = null;
+        if (navHienTai == R.id.nav_vouchers) {
+            phu = laChuChuoi() ? "Tất cả chi nhánh" : "Chỉ xem · Theo chi nhánh được phân công";
+        }
         getSupportActionBar().setSubtitle(phu);
     }
 

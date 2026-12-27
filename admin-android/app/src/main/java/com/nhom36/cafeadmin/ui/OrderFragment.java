@@ -584,7 +584,7 @@ public class OrderFragment extends ScreenFragment {
             sb.append("+ ");
             for (int i = 0; i < m.topping.size(); i++) {
                 if (i > 0) sb.append(", ");
-                sb.append(m.topping.get(i).ten);
+                sb.append(m.topping.get(i).tenKemSoLuong());
             }
         }
         return sb.toString();
@@ -759,7 +759,7 @@ public class OrderFragment extends ScreenFragment {
     // ------------------------------------------------------------------ Thao tac
 
     private void hoiLyDoHuy(final AdminModels.DonHang d) {
-        final FormDialog f = new FormDialog(requireContext(), "Hủy đơn " + d.maDon, "Hủy đơn");
+        final FormDialog f = new FormDialog(requireContext(), "Hủy đơn " + d.maDon, "Hủy đơn", true);
         final Spinner mau = f.addChon("Lý do", Arrays.asList(LY_DO_MAU), 0);
         final EditText ghiRo = f.addText("Ghi rõ (bắt buộc nếu chọn \"Khác\")", "",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "VD: Khách đã về");

@@ -1,10 +1,13 @@
 package com.nhom36.cafeadmin.ui.menu;
 
 import androidx.lifecycle.ViewModel;
+import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.MenuModels;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,6 +25,7 @@ public class MenuManageViewModel extends ViewModel {
         NHOM_MON,
         MON,
         GIA,
+        GIA_HANG_LOAT,
         NHOM_TUY_CHON,
         TUY_CHON,
         TOPPING,
@@ -48,6 +52,9 @@ public class MenuManageViewModel extends ViewModel {
     public int nhomMonId = 0;
     public boolean dangBan = true;
     public String giaCoBan = "";
+    public List<AdminModels.ChiNhanh> priceBranches = new ArrayList<>();
+    public String priceScope = "*";
+    public final Map<Integer, String> branchPrices = new LinkedHashMap<>();
 
     public String thuTu = "0";
     public boolean dangHien = true;
@@ -78,6 +85,9 @@ public class MenuManageViewModel extends ViewModel {
         nhomMonId = 0;
         dangBan = true;
         giaCoBan = "";
+        priceBranches = new ArrayList<>();
+        priceScope = "*";
+        branchPrices.clear();
         thuTu = "0";
         dangHien = true;
         batBuoc = true;

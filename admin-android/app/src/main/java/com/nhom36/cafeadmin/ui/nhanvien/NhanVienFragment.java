@@ -280,7 +280,7 @@ public class NhanVienFragment extends ScreenFragment {
         AlertDialog dlg = new AlertDialog.Builder(c)
                 .setTitle("Mật khẩu tạm")
                 .setView(noiDung)
-                .setPositiveButton("Đóng", null)
+                .setNegativeButton("Đóng", null)
                 .create();
         Window window = dlg.getWindow();
         if (window == null) {

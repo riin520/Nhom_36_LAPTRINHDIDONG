@@ -144,6 +144,11 @@ public final class AdminModels {
         @SerializedName("ten") public String ten;
         @SerializedName("phu_thu") public long phuThu;
         @SerializedName("gia") public long gia;
+        @SerializedName("so_luong") public Integer soLuong;
+
+        public String tenKemSoLuong() {
+            return ten + " ×" + (soLuong == null ? 1 : soLuong);
+        }
     }
 
     public static class TrangThaiRequest {
@@ -220,7 +225,20 @@ public final class AdminModels {
         @SerializedName("da_dung") public int daDung;
         @SerializedName("chi_nhanh_id") public Integer chiNhanhId;
         @SerializedName("chi_nhanh_ten") public String chiNhanhTen;
+        @SerializedName("pham_vi") public String phamVi;
+        @SerializedName("chi_nhanh_ids") public List<Integer> chiNhanhIds;
         @SerializedName("dang_bat") public boolean dangBat;
+
+        public boolean toanChuoi() {
+            return phamVi == null ? chiNhanhId == null : "TOAN_CHUOI".equals(phamVi);
+        }
+
+        public List<Integer> chiNhanhApDung() {
+            if (toanChuoi()) return java.util.Collections.emptyList();
+            if ("CHI_NHANH".equals(phamVi) && chiNhanhIds != null) return chiNhanhIds;
+            return phamVi == null && chiNhanhId != null
+                    ? java.util.Collections.singletonList(chiNhanhId) : java.util.Collections.emptyList();
+        }
     }
 
     public static class MaGiamGiaRequest {
@@ -232,8 +250,9 @@ public final class AdminModels {
         @SerializedName("tu_luc") public String tuLuc;
         @SerializedName("den_luc") public String denLuc;
         @SerializedName("so_luot_toi_da") public int soLuotToiDa;
-        /** null = ap dung toan chuoi (Gson bo qua truong null, server hieu la null). */
         @SerializedName("chi_nhanh_id") public Integer chiNhanhId;
+        @SerializedName("pham_vi") public String phamVi;
+        @SerializedName("chi_nhanh_ids") public List<Integer> chiNhanhIds;
         @SerializedName("dang_bat") public boolean dangBat;
     }
 

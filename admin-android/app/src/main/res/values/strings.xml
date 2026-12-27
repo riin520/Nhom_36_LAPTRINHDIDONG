@@ -46,4 +46,24 @@
     <string name="dong_menu">Đóng menu</string>
     <string name="menu_het_hang">Báo hết hàng</string>
     <string name="menu_doi_mat_khau">Đổi mật khẩu</string>
+    <string name="anh_mon_xem_truoc">Xem trước ảnh món</string>
+    <string name="mon_card_actions">Thao tác món</string>
+    <string name="mon_action_assign">Gán tùy chọn</string>
+    <string name="mon_action_edit">Sửa món</string>
+    <string name="mon_action_delete">Xóa món</string>
+    <string name="mon_sua">Sửa</string>
+    <string name="mon_xoa">Xóa</string>
+    <string name="mon_gia_chi_nhanh">Giá chi nhánh</string>
+    <string name="mon_chua_co_gia">Chưa có giá</string>
+    <string name="pham_vi_xong">Xong</string>
+    <string name="pham_vi_khong_ap_dung">Không áp dụng</string>
+    <string name="mon_gia_theo_chi_nhanh">Giá bán theo chi nhánh</string>
+    <string name="mon_nhap_gia">Nhập giá</string>
+    <string name="mon_gia_tai">Giá tại %1$s</string>
+    <string name="don_vi_dong">đ</string>
+    <string name="mon_nhom">Nhóm món</string>
+    <string name="mon_ten_bat_buoc">Tên món *</string>
+    <string name="mon_mo_ta">Mô tả</string>
+    <string name="mon_anh_url">Ảnh URL</string>
+    <string name="mon_dang_ban">Đang bán</string>
 </resources>

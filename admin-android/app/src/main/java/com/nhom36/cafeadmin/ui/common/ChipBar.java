@@ -1,8 +1,6 @@
 package com.nhom36.cafeadmin.ui.common;
 
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -20,14 +18,12 @@ public final class ChipBar {
         void onChon(int index);
     }
 
-    private final Context ctx;
     private final HorizontalScrollView scroll;
     private final List<TextView> chips = new ArrayList<>();
     private final Listener listener;
     private int chon;
 
     public ChipBar(Context ctx, String[] nhan, int chonBanDau, Listener listener) {
-        this.ctx = ctx;
         this.listener = listener;
         this.chon = chonBanDau;
         scroll = new HorizontalScrollView(ctx);
@@ -43,8 +39,9 @@ public final class ChipBar {
             chip.setPadding(AdminUi.dp(ctx, 14), AdminUi.dp(ctx, 7), AdminUi.dp(ctx, 14), AdminUi.dp(ctx, 7));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            p.rightMargin = AdminUi.dp(ctx, 8);
+            p.setMarginEnd(AdminUi.dp(ctx, 8));
             chip.setLayoutParams(p);
+            chip.setFocusable(true);
             chip.setOnClickListener(v -> {
                 if (vitri == this.chon) return;
                 select(vitri);
@@ -78,13 +75,7 @@ public final class ChipBar {
     private void capNhatGiaoDien() {
         for (int i = 0; i < chips.size(); i++) {
             TextView chip = chips.get(i);
-            boolean dang = i == chon;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(AdminUi.dp(ctx, 18));
-            bg.setColor(dang ? AdminUi.PRIMARY : Color.WHITE);
-            bg.setStroke(AdminUi.dp(ctx, 1), dang ? AdminUi.PRIMARY : Color.rgb(205, 210, 218));
-            chip.setBackground(bg);
-            chip.setTextColor(dang ? Color.WHITE : AdminUi.TEXT);
+            AdminUi.styleChip(chip, i == chon);
         }
     }
 }

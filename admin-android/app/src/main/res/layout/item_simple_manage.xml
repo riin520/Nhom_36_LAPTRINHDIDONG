@@ -3,8 +3,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    android:background="#FFFFFF"
-    android:elevation="2dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="12dp">
@@ -35,20 +33,18 @@
     <Button
         android:id="@+id/btn_sua"
         android:layout_width="wrap_content"
-        android:layout_height="34dp"
+        android:layout_height="wrap_content"
         android:layout_marginEnd="6dp"
-        android:text="Sửa"
+        android:text="@string/mon_sua"
         android:textAllCaps="false"
         android:textSize="12sp" />
 
     <Button
         android:id="@+id/btn_xoa"
         android:layout_width="wrap_content"
-        android:layout_height="34dp"
-        android:backgroundTint="@color/colorError"
-        android:text="Xoá"
+        android:layout_height="wrap_content"
+        android:text="@string/mon_xoa"
         android:textAllCaps="false"
-        android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:visibility="gone" />
 </LinearLayout>

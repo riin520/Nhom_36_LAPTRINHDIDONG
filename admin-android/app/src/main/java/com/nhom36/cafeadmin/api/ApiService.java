@@ -160,6 +160,9 @@ public interface ApiService {
     @DELETE("api/mon/{id}")
     Call<MenuModels.DeleteResponse> monDelete(@Path("id") int id);
 
+    @PUT("api/mon/{id}/gia-chi-nhanh")
+    Call<MenuModels.GiaChiNhanhResponse> monUpdateGiaHangLoat(@Path("id") int id, @Body RequestBody body);
+
     @PUT("api/mon/{id}/chi-nhanh/{cnid}")
     Call<MenuModels.MonChiNhanhItem> monUpdateChiNhanh(
         @Path("id") int id,
