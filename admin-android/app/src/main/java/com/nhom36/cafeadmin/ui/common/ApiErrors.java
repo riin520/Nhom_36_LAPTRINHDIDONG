@@ -105,6 +105,9 @@ public final class ApiErrors {
             case "BAN_DA_TON_TAI": return "Tên bàn đã tồn tại trong chi nhánh này.";
             case "BAN_DA_CO_DON": return "Bàn đã có đơn hàng nên không xóa được. Hãy tắt bàn thay vì xóa.";
             // khuyen mai
+            case "MA_DANG_AP_DUNG": return "Hãy tắt mã trước khi sửa cấu hình đang áp dụng.";
+            case "SO_LUOT_NHO_HON_DA_DUNG": return "Số lượt tối đa không được nhỏ hơn số lượt đã dùng.";
+            case "CHI_NHANH_KHONG_TON_TAI": return "Chi nhánh không còn tồn tại. Hãy tải lại danh sách.";
             case "MA_DA_TON_TAI": return "Mã giảm giá này đã tồn tại.";
             case "MA_DA_SU_DUNG": return "Mã đã được sử dụng. Không xóa hoặc đổi mã/loại/giá trị được, hãy tắt mã.";
             // nhan vien

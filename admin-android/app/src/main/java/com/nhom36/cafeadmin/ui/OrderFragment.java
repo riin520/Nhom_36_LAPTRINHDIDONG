@@ -584,7 +584,7 @@ public class OrderFragment extends ScreenFragment {
             sb.append("+ ");
             for (int i = 0; i < m.topping.size(); i++) {
                 if (i > 0) sb.append(", ");
-                sb.append(m.topping.get(i).ten);
+                sb.append(m.topping.get(i).tenKemSoLuong());
             }
         }
         return sb.toString();

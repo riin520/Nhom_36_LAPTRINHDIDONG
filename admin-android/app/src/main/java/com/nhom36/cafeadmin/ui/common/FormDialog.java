@@ -15,6 +15,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import com.nhom36.cafeadmin.ui.AdminUi;
+import com.nhom36.cafeadmin.api.AdminModels;
 import java.util.List;
 import java.util.ArrayList;
 
@@ -158,6 +159,15 @@ public final class FormDialog {
         return field;
     }
 
+    public BranchScopePicker addBranchScope(List<AdminModels.ChiNhanh> branches,
+                                            boolean all, List<Integer> ids) {
+        nhan("Phạm vi áp dụng");
+        BranchScopePicker picker = new BranchScopePicker(ctx, branches, all, ids);
+        body.addView(picker);
+        fields.add(picker);
+        return picker;
+    }
+
     public CheckBox addCheck(String nhanO, boolean giaTriBanDau) {
         CheckBox cb = new CheckBox(ctx);
         cb.setText(nhanO);
@@ -258,7 +268,8 @@ public final class FormDialog {
             else if (field instanceof IdChoice) {
                 Integer id = ((IdChoice) field).get();
                 values.add(id == null ? null : id.toString());
-            } else if (field instanceof Spinner) values.add(String.valueOf(((Spinner) field).getSelectedItemPosition()));
+            } else if (field instanceof BranchScopePicker) values.add(((BranchScopePicker) field).capture());
+            else if (field instanceof Spinner) values.add(String.valueOf(((Spinner) field).getSelectedItemPosition()));
             else if (field instanceof CheckBox) values.add(String.valueOf(((CheckBox) field).isChecked()));
             else values.add(((DateField) field).get());
         }
@@ -273,6 +284,10 @@ public final class FormDialog {
             if (field instanceof EditText) ((EditText) field).setText(value);
             else if (field instanceof IdChoice) {
                 if (!((IdChoice) field).restore(value)) missingChoice = true;
+            } else if (field instanceof BranchScopePicker) {
+                BranchScopePicker picker = (BranchScopePicker) field;
+                picker.restore(value);
+                if (!picker.valid()) missingChoice = true;
             } else if (field instanceof Spinner) {
                 Spinner spinner = (Spinner) field;
                 int position = Integer.parseInt(value);

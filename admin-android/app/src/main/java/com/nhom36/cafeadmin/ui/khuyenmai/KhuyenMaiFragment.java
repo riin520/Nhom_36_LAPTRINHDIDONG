@@ -21,10 +21,12 @@ import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.AdminModels.MaGiamGia;
 import com.nhom36.cafeadmin.api.ApiClient;
 import com.nhom36.cafeadmin.api.JsonBodies;
+import com.nhom36.cafeadmin.api.MenuResponse;
 import java.util.Date;
 import com.nhom36.cafeadmin.ui.AdminUi;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
 import com.nhom36.cafeadmin.ui.common.BranchRepo;
+import com.nhom36.cafeadmin.ui.common.BranchScopePicker;
 import com.nhom36.cafeadmin.ui.common.ChipBar;
 import com.nhom36.cafeadmin.ui.common.Fmt;
 import com.nhom36.cafeadmin.ui.common.FormDialog;
@@ -32,13 +34,17 @@ import com.nhom36.cafeadmin.ui.common.Net;
 import com.nhom36.cafeadmin.ui.common.ScreenFragment;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
-/** Quản trị mã giảm giá dành cho chủ chuỗi. */
+/** Chủ chuỗi quản trị mã, quản lý đọc danh sách do máy chủ giới hạn. */
 public class KhuyenMaiFragment extends ScreenFragment {
 
-    private static final String[] LOC_NHAN = {"Tất cả", "Đang bật", "Sắp diễn ra", "Hết hạn / hết lượt", "Đã tắt"};
+    private static final String[] LOC_NHAN = {"Tất cả", "Đang áp dụng", "Sắp diễn ra", "Hết hạn / hết lượt", "Đã tắt"};
 
     public static KhuyenMaiFragment newInstance() {
         return voiChiNhanh(new KhuyenMaiFragment(), null);
@@ -46,6 +52,8 @@ public class KhuyenMaiFragment extends ScreenFragment {
 
     private final List<MaGiamGia> dsMa = new ArrayList<>();
     private final List<Long> dangLam = new ArrayList<>();
+    private final Map<Integer, String> tenChiNhanhCongKhai = new HashMap<>();
+    private final Set<Integer> daTraCuu = new HashSet<>();
     private int loc = 0;
     private String tuKhoa = "";
     private TextView tvTongKet;
@@ -71,6 +79,8 @@ public class KhuyenMaiFragment extends ScreenFragment {
     public void onDestroyView() {
         tvTongKet = null;
         ds = null;
+        tenChiNhanhCongKhai.clear();
+        daTraCuu.clear();
         super.onDestroyView();
     }
 
@@ -125,14 +135,18 @@ public class KhuyenMaiFragment extends ScreenFragment {
 
     @Override
     protected void load() {
-        if (!laChuChuoi()) { showError("Chỉ chủ chuỗi mới quản trị được mã giảm giá."); return; }
-        BranchRepo.ensure(this, (list, err) -> { /* chi de san danh sach chi nhanh cho form */ });
+        if (!laChuChuoi() && !laQuanLy()) { showError("Bạn không có quyền xem mã giảm giá."); return; }
+        BranchRepo.ensure(this, (list, err) -> {
+            ve();
+            boSungTenChiNhanh();
+        });
         run(ApiClient.service().maGiamGiaList(), new Net<List<MaGiamGia>>(this) {
             @Override protected void ok(List<MaGiamGia> b) {
                 dsMa.clear();
                 if (b != null) dsMa.addAll(b);
                 showContent();
                 ve();
+                boSungTenChiNhanh();
                 String form = pendingForm();
                 if ("voucher-create".equals(form)) hoiForm(null);
                 else if (form != null) for (MaGiamGia item : dsMa) {
@@ -151,11 +165,36 @@ public class KhuyenMaiFragment extends ScreenFragment {
                 dsMa.clear();
                 if (b != null) dsMa.addAll(b);
                 ve();
+                boSungTenChiNhanh();
             }
             @Override protected void loi(ApiErrors.Err e) {
                 toast(e.message);
             }
         });
+    }
+
+    private void boSungTenChiNhanh() {
+        if (!laQuanLy() || !isCurrentScreen()) return;
+        Set<Integer> known = new HashSet<>();
+        for (AdminModels.ChiNhanh branch : BranchRepo.cached()) known.add(branch.id);
+        for (MaGiamGia voucher : dsMa) {
+            for (int id : voucher.chiNhanhApDung()) {
+                if (known.contains(id) || !daTraCuu.add(id)) continue;
+                // Only resolve names for IDs already returned by the authenticated voucher list.
+                run(ApiClient.service().menu(id), new Net<MenuResponse>(this) {
+                    @Override protected void ok(MenuResponse menu) {
+                        if (menu.chiNhanh != null && menu.chiNhanh.id == id && menu.chiNhanh.ten != null) {
+                            tenChiNhanhCongKhai.put(id, menu.chiNhanh.ten);
+                            ve();
+                        }
+                    }
+
+                    @Override protected void loi(ApiErrors.Err e) {
+                        // Keep a readable branch ID when the public name cannot be loaded.
+                    }
+                });
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Hien thi
@@ -199,7 +238,8 @@ public class KhuyenMaiFragment extends ScreenFragment {
         ds.removeAllViews();
         int bat = 0;
         for (MaGiamGia m : dsMa) if ("DANG_BAT".equals(tt(m))) bat++;
-        tvTongKet.setText("Tổng " + dsMa.size() + " mã  •  Đang áp dụng " + bat);
+        String quyen = laQuanLy() ? "Chỉ xem · " : "";
+        tvTongKet.setText(quyen + "Tổng " + dsMa.size() + " mã  •  Đang áp dụng " + bat);
 
         int n = 0;
         for (MaGiamGia m : dsMa) {
@@ -222,7 +262,7 @@ public class KhuyenMaiFragment extends ScreenFragment {
         String t = tt(m);
         int mau = "DANG_BAT".equals(t) ? AdminUi.OK : "CHUA_BAT_DAU".equals(t) ? AdminUi.INFO
                 : "TAT".equals(t) ? AdminUi.MUTED : AdminUi.ERROR;
-        String nhan = "DANG_BAT".equals(t) ? "Đang bật" : "CHUA_BAT_DAU".equals(t) ? "Sắp diễn ra"
+        String nhan = "DANG_BAT".equals(t) ? "Đang áp dụng" : "CHUA_BAT_DAU".equals(t) ? "Sắp diễn ra"
                 : "TAT".equals(t) ? "Đã tắt" : "HET_HAN".equals(t) ? "Hết hạn" : "HET_LUOT".equals(t) ? "Hết lượt" : "Chưa rõ";
 
         LinearLayout h = AdminUi.row(c);
@@ -231,8 +271,17 @@ public class KhuyenMaiFragment extends ScreenFragment {
         the.addView(h);
         the.addView(AdminUi.text(c, moTa(m), 14, false, AdminUi.TEXT));
         the.addView(AdminUi.muted(c, "Hiệu lực " + Fmt.ngayGioDayDu(m.tuLuc) + " - " + Fmt.ngayGioDayDu(m.denLuc)));
-        the.addView(AdminUi.muted(c, "Đã dùng " + m.daDung + "/" + m.soLuotToiDa + " lượt  •  "
-                + (m.chiNhanhId == null ? "Toàn chuỗi" : (m.chiNhanhTen != null ? m.chiNhanhTen : BranchRepo.ten(m.chiNhanhId)))));
+        the.addView(AdminUi.muted(c, "Đã dùng " + m.daDung + "/" + m.soLuotToiDa + " lượt"));
+        List<String> names = new ArrayList<>();
+        for (int id : m.chiNhanhApDung()) {
+            String publicName = tenChiNhanhCongKhai.get(id);
+            String name = publicName == null ? BranchRepo.ten(id) : publicName;
+            names.add(m.chiNhanhTen != null && Integer.valueOf(id).equals(m.chiNhanhId)
+                    ? m.chiNhanhTen : name);
+        }
+        String scope = m.toanChuoi() ? "Toàn chuỗi" : names.isEmpty()
+                ? "Chưa xác định" : android.text.TextUtils.join(", ", names);
+        the.addView(AdminUi.muted(c, "Áp dụng: " + scope));
 
         if (laChuChuoi()) {
             AdminUi.gap(c, the, 8);
@@ -243,9 +292,10 @@ public class KhuyenMaiFragment extends ScreenFragment {
             a.addView(batTat);
             Button sua = AdminUi.button(c, "Sửa", AdminUi.NUT_VIEN);
             sua.setOnClickListener(v -> hoiForm(m));
-            sua.setEnabled(!ban);
+            sua.setEnabled(!ban && !m.dangBat);
             a.addView(sua, AdminUi.lechTrai(c, 8));
             the.addView(a);
+            if (m.dangBat) the.addView(AdminUi.muted(c, "Tắt mã để sửa cấu hình."));
         }
         return the;
     }
@@ -253,12 +303,16 @@ public class KhuyenMaiFragment extends ScreenFragment {
     // ------------------------------------------------------------------ Thao tac
 
     private void doiBatTat(final MaGiamGia m) {
+        if (!isCurrentScreen() || !laChuChuoi() || dangLam.contains(m.id)) return;
         dangLam.add(m.id);
         ve();
         run(ApiClient.service().maGiamGiaBatTat(m.id, new AdminModels.BatTatRequest(!m.dangBat)),
             new Net<MaGiamGia>(this) {
                 @Override protected void ok(MaGiamGia r) {
                     dangLam.remove(Long.valueOf(m.id));
+                    int index = dsMa.indexOf(m);
+                    if (index >= 0) dsMa.set(index, r);
+                    ve();
                     toast(r.dangBat ? "Đã bật mã " + m.ma : "Đã tắt mã " + m.ma);
                     taiLaiYenLang();
                 }
@@ -273,10 +327,10 @@ public class KhuyenMaiFragment extends ScreenFragment {
 
     /** Them moi (m == null) hoac sua (m != null). */
     private void hoiForm(@Nullable final MaGiamGia m) {
-        if (!laChuChuoi()) return;
-        BranchRepo.ensure(this, (cn, err) -> {
+        if (!laChuChuoi() || !isCurrentScreen() || (m != null && (m.dangBat || dangLam.contains(m.id)))) return;
+        BranchRepo.refresh(this, (cn, err) -> {
             if (err != null) toast(err.message);
-            else moForm(m, cn);
+            else if (laChuChuoi() && isCurrentScreen()) moForm(m, cn);
         });
     }
 
@@ -298,18 +352,8 @@ public class KhuyenMaiFragment extends ScreenFragment {
         final FormDialog.DateField den = f.addNgay("Đến ngày (hết ngày này)", sua ? Fmt.ngayVN(m.denLuc) : Fmt.lui(-30));
         final EditText luot = f.addSo("Số lượt dùng tối đa", sua ? String.valueOf(m.soLuotToiDa) : "100", "");
 
-        List<String> phamVi = new ArrayList<>();
-        phamVi.add("Toàn chuỗi");
-        int chon = 0;
-        for (int i = 0; i < cn.size(); i++) {
-            phamVi.add(cn.get(i).ten);
-            if (sua && m.chiNhanhId != null && m.chiNhanhId == cn.get(i).id) chon = i + 1;
-        }
-        if (sua && m.chiNhanhId != null && chon == 0) {
-            toast("Không tìm thấy chi nhánh của mã. Vui lòng tải lại.");
-            return;
-        }
-        final Spinner pv = f.addChon("Phạm vi áp dụng", phamVi, chon);
+        final BranchScopePicker pv = f.addBranchScope(cn, !sua || m.toanChuoi(),
+                sua ? m.chiNhanhApDung() : java.util.Collections.emptyList());
         final CheckBox bat = sua ? null : f.addCheck("Đang bật", true);
 
         if (sua) {
@@ -318,8 +362,13 @@ public class KhuyenMaiFragment extends ScreenFragment {
         }
 
         showDraftForm(sua ? "voucher-edit:" + m.id : "voucher-create", f, dlg -> {
+            if (!laChuChuoi()) return;
+            if (!pv.valid()) {
+                dlg.hienLoi("Hãy chọn các chi nhánh còn khả dụng.");
+                return;
+            }
             String maStr = ma.getText().toString().trim();
-            if (!sua && (maStr.isEmpty() || maStr.length() > 20)) {
+            if (!sua && (maStr.isEmpty() || maStr.codePointCount(0, maStr.length()) > 20)) {
                 ma.setError("Nhập mã từ 1 đến 20 ký tự");
                 return;
             }
@@ -374,8 +423,8 @@ public class KhuyenMaiFragment extends ScreenFragment {
             rq.tuLuc = from;
             rq.denLuc = until;
             rq.soLuotToiDa = sl;
-            int p = pv.getSelectedItemPosition();
-            rq.chiNhanhId = p <= 0 || p > cn.size() ? null : cn.get(p - 1).id;
+            rq.phamVi = pv.isAll() ? "TOAN_CHUOI" : "CHI_NHANH";
+            rq.chiNhanhIds = pv.isAll() ? null : pv.branchIds();
             rq.dangBat = bat != null && bat.isChecked();
 
             dlg.setBusy(true);
@@ -387,6 +436,7 @@ public class KhuyenMaiFragment extends ScreenFragment {
                 }
                 @Override protected void loi(ApiErrors.Err e) {
                     dlg.mutationError(e, KhuyenMaiFragment.this::taiLai);
+                    if (e.http == 409 && "MA_DANG_AP_DUNG".equals(e.code)) taiLaiYenLang();
                 }
             };
             if (sua) run(ApiClient.service().maGiamGiaUpdate(m.id, JsonBodies.voucherUpdate(rq)), cb);

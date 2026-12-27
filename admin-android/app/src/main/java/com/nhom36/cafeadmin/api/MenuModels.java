@@ -40,6 +40,7 @@ public final class MenuModels {
         @SerializedName("gia_co_ban") public Long giaCoBan;
         @SerializedName("het_hang") public Boolean hetHang;
         @SerializedName("chi_nhanh_id") public Integer chiNhanhId;
+        @SerializedName("gia_chi_nhanh") public List<MonChiNhanhItem> giaChiNhanh;
     }
 
     public static class MonRequest {
@@ -68,6 +69,11 @@ public final class MenuModels {
         @SerializedName("chi_nhanh_id") public int chiNhanhId;
         @SerializedName("gia_co_ban") public long giaCoBan;
         @SerializedName("het_hang") public boolean hetHang;
+    }
+
+    public static class GiaChiNhanhResponse {
+        @SerializedName("mon_id") public int monId;
+        @SerializedName("gia_chi_nhanh") public List<MonChiNhanhItem> giaChiNhanh;
     }
 
     public static class HetHangRequest {

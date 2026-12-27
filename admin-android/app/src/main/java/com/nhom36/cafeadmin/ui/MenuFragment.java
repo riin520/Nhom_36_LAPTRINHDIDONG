@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,9 +27,12 @@ import com.nhom36.cafeadmin.Log;
 import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.TokenStore;
 import com.nhom36.cafeadmin.api.ApiClient;
+import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.MenuModels;
 import com.nhom36.cafeadmin.api.MenuResponse;
+import com.nhom36.cafeadmin.ui.menu.BranchPriceFields;
 import com.nhom36.cafeadmin.ui.menu.MenuManageViewModel;
+import com.nhom36.cafeadmin.ui.menu.MenuPhotoView;
 import com.nhom36.cafeadmin.ui.menu.MonManageAdapter;
 import com.nhom36.cafeadmin.ui.menu.SimpleManageAdapter;
 import java.util.ArrayList;
@@ -83,6 +87,7 @@ public class MenuFragment extends BaseFragment {
     private AlertDialog activeDialog;
     private final Set<Call<?>> calls = new HashSet<>();
     private Call<?> assignmentRead;
+    private boolean loadingPriceBranches;
 
     public static MenuFragment newInstance(Integer chiNhanhId) {
         MenuFragment f = new MenuFragment();
@@ -132,6 +137,7 @@ public class MenuFragment extends BaseFragment {
         for (Call<?> call : calls) call.cancel();
         calls.clear();
         assignmentRead = null;
+        loadingPriceBranches = false;
         if (activeDialog != null && activeDialog.isShowing()) {
             activeDialog.setOnDismissListener(null);
             activeDialog.dismiss();
@@ -283,7 +289,7 @@ public class MenuFragment extends BaseFragment {
     }
 
     private void onThemClick() {
-        if (vm.activeTab == MenuManageViewModel.TAB_MON) moFormMon(null);
+        if (vm.activeTab == MenuManageViewModel.TAB_MON) taiChiNhanhGia(null);
         else if (vm.activeTab == MenuManageViewModel.TAB_NHOM_MON) moFormNhomMon(null);
         else if (vm.activeTab == MenuManageViewModel.TAB_TOPPING) moFormTopping(null);
     }
@@ -331,7 +337,7 @@ public class MenuFragment extends BaseFragment {
                 target.clear();
                 target.addAll(res.body());
             } else if (firstError[0] == null) {
-                firstError[0] = "Lỗi tải dữ liệu (HTTP " + res.code() + ")";
+                firstError[0] = docLoiHttp(res);
             }
             done.run();
         }
@@ -365,6 +371,7 @@ public class MenuFragment extends BaseFragment {
             case NHOM_MON: hienDialogNhomMon(); break;
             case MON: hienDialogMon(); break;
             case GIA: hienDialogGia(); break;
+            case GIA_HANG_LOAT: hienDialogGiaHangLoat(); break;
             case NHOM_TUY_CHON: hienDialogNhomTuyChon(); break;
             case TUY_CHON: hienDialogTuyChon(); break;
             case TOPPING: hienDialogTopping(); break;
@@ -432,7 +439,11 @@ public class MenuFragment extends BaseFragment {
 
     // ==================== FORM MON ====================
 
-    private void moFormMon(@Nullable MenuModels.MonItem item) {
+    private void moFormMon(MenuModels.MonItem item) {
+        moFormMon(item, java.util.Collections.emptyList());
+    }
+
+    private void moFormMon(@Nullable MenuModels.MonItem item, List<AdminModels.ChiNhanh> branches) {
         if (vm.nhomMonList.isEmpty()) {
             thongBao("Cần tạo nhóm món trước khi thêm món");
             return;
@@ -448,6 +459,7 @@ public class MenuFragment extends BaseFragment {
             vm.dangBan = item.dangBan;
         } else {
             vm.nhomMonId = vm.nhomMonList.get(0).id;
+            vm.priceBranches = branches;
         }
         hienDialogMon();
     }
@@ -458,6 +470,7 @@ public class MenuFragment extends BaseFragment {
         EditText etTen = v.findViewById(R.id.et_ten);
         EditText etMoTa = v.findViewById(R.id.et_mo_ta);
         EditText etAnhUrl = v.findViewById(R.id.et_anh_url);
+        MenuPhotoView preview = v.findViewById(R.id.anh_mon_preview);
         CheckBox cbDangBan = v.findViewById(R.id.cb_dang_ban);
 
         List<String> nhomLabels = new ArrayList<>();
@@ -485,10 +498,19 @@ public class MenuFragment extends BaseFragment {
 
         bindText(etTen, s -> vm.ten = s);
         bindText(etMoTa, s -> vm.moTa = s);
-        bindText(etAnhUrl, s -> vm.anhUrl = s);
+        preview.showUrl(vm.anhUrl, true);
+        bindText(etAnhUrl, s -> {
+            vm.anhUrl = s;
+            preview.showUrl(s, true);
+        });
         cbDangBan.setOnCheckedChangeListener((b, checked) -> vm.dangBan = checked);
 
         boolean isEdit = vm.editingId != null;
+        BranchPriceFields prices = isEdit ? null : new BranchPriceFields(requireContext(), vm);
+        if (prices != null) {
+            LinearLayout container = v.findViewById(R.id.container_gia);
+            container.addView(prices);
+        }
         AlertDialog dlg = new AlertDialog.Builder(requireContext())
                 .setTitle(isEdit ? "Sửa món" : "Thêm món mới")
                 .setView(v)
@@ -523,16 +545,96 @@ public class MenuFragment extends BaseFragment {
                     nhomId, ten, moTa.isEmpty() ? null : moTa, anhGui, cbDangBan.isChecked())).getAsJsonObject();
             body.addProperty("mo_ta", moTa.isEmpty() ? null : moTa);
             body.addProperty("anh_url", anhGui);
+            if (prices != null) {
+                JsonObject configuration = prices.payload();
+                if (configuration == null) return;
+                body.add("cau_hinh_gia", configuration);
+            }
             RequestBody request = JsonBodies.encode(body);
             Call<MenuModels.MonItem> call = isEdit
                     ? ApiClient.service().monUpdate(vm.editingId, request)
                     : ApiClient.service().monCreate(request);
-            guiForm(call, "Đã lưu món gốc. Thiết lập giá ở mục Giá chi nhánh.", dlg);
+            guiForm(call, isEdit ? "Đã lưu thông tin món" : "Đã thêm món và lưu giá chi nhánh", dlg);
+        });
+    }
+
+    private void taiChiNhanhGia(@Nullable MenuModels.MonItem item) {
+        if (!isChuChuoi || loadingPriceBranches || (activeDialog != null && activeDialog.isShowing())) return;
+        loadingPriceBranches = true;
+        send(ApiClient.service().chiNhanhList(), new Callback<List<AdminModels.ChiNhanh>>() {
+            @Override public void onResponse(Call<List<AdminModels.ChiNhanh>> call,
+                                             Response<List<AdminModels.ChiNhanh>> response) {
+                loadingPriceBranches = false;
+                if (!response.isSuccessful()) {
+                    thongBao(docLoiHttp(response));
+                    return;
+                }
+                List<AdminModels.ChiNhanh> branches = response.body();
+                if (branches == null || branches.isEmpty()) {
+                    thongBao("Cần có chi nhánh để cấu hình giá.");
+                    return;
+                }
+                if (vm.activeTab != MenuManageViewModel.TAB_MON
+                        || (activeDialog != null && activeDialog.isShowing())) return;
+                if (item == null) {
+                    moFormMon(null, branches);
+                } else {
+                    vm.resetForm();
+                    vm.activeForm = MenuManageViewModel.FormType.GIA_HANG_LOAT;
+                    vm.editingId = item.id;
+                    vm.ten = item.ten;
+                    vm.priceBranches = branches;
+                    if (vm.chiNhanhId != null && item.giaCoBan != null) {
+                        vm.branchPrices.put(vm.chiNhanhId, Long.toString(item.giaCoBan));
+                    }
+                    hienDialogGiaHangLoat();
+                }
+            }
+
+            @Override public void onFailure(Call<List<AdminModels.ChiNhanh>> call, Throwable error) {
+                loadingPriceBranches = false;
+                thongBao(ApiErrors.tuNgoaiLe(error).message);
+            }
+        });
+    }
+
+    private void hienDialogGiaHangLoat() {
+        BranchPriceFields prices = new BranchPriceFields(requireContext(), vm);
+        int pad = AdminUi.dp(requireContext(), 16);
+        prices.setPadding(pad, pad, pad, pad);
+        ScrollView scroll = new ScrollView(requireContext());
+        scroll.addView(prices);
+        AlertDialog dlg = new AlertDialog.Builder(requireContext())
+                .setTitle("Giá hàng loạt · " + vm.ten)
+                .setView(scroll)
+                .setPositiveButton("Lưu", null)
+                .setNegativeButton(R.string.huy, (d, w) -> vm.resetForm())
+                .create();
+        dlg.setOnCancelListener(d -> vm.resetForm());
+        activeDialog = dlg;
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            JsonObject payload = prices.payload();
+            if (payload == null || vm.editingId == null) return;
+            guiForm(ApiClient.service().monUpdateGiaHangLoat(vm.editingId, JsonBodies.encode(payload)),
+                    "Đã lưu giá cho các chi nhánh được chọn", dlg);
         });
     }
 
     private void moFormGia(MenuModels.MonItem item) {
         if (!isChuChuoi || vm.chiNhanhId == null) return;
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Giá · " + item.ten)
+                .setItems(new String[]{"Giá tại chi nhánh đang xem", "Cấu hình giá hàng loạt"},
+                        (dialog, choice) -> {
+                            if (choice == 0) moFormGiaRieng(item);
+                            else taiChiNhanhGia(item);
+                        })
+                .setNegativeButton(R.string.huy, null)
+                .show();
+    }
+
+    private void moFormGiaRieng(MenuModels.MonItem item) {
         vm.resetForm();
         vm.activeForm = MenuManageViewModel.FormType.GIA;
         vm.editingId = item.id;
@@ -1006,6 +1108,7 @@ public class MenuFragment extends BaseFragment {
             dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
             if (dlg.getButton(AlertDialog.BUTTON_NEUTRAL) != null) dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
             if (res.isSuccessful()) {
+                capNhatGiaDaLuu(res.body());
                 vm.resetForm();
                 dlg.dismiss();
                 thongBao(successMsg);
@@ -1018,6 +1121,35 @@ public class MenuFragment extends BaseFragment {
         @Override
         public void onFailure(@NonNull Call<T> call, @NonNull Throwable t) {
             blockFormForReadback(dlg);
+        }
+    }
+
+    private void capNhatGiaDaLuu(Object response) {
+        if (response instanceof MenuModels.MonItem) {
+            MenuModels.MonItem mon = (MenuModels.MonItem) response;
+            if (mon.giaChiNhanh == null) return;
+            ganGiaHienTai(mon, mon.giaChiNhanh);
+            vm.monList.add(mon);
+        } else if (response instanceof MenuModels.GiaChiNhanhResponse) {
+            MenuModels.GiaChiNhanhResponse result = (MenuModels.GiaChiNhanhResponse) response;
+            if (result.giaChiNhanh == null) return;
+            for (MenuModels.MonItem mon : vm.monList) {
+                if (mon.id == result.monId) {
+                    ganGiaHienTai(mon, result.giaChiNhanh);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void ganGiaHienTai(MenuModels.MonItem mon, List<MenuModels.MonChiNhanhItem> bangGia) {
+        for (MenuModels.MonChiNhanhItem price : bangGia) {
+            if (Integer.valueOf(price.chiNhanhId).equals(vm.chiNhanhId)) {
+                mon.chiNhanhId = price.chiNhanhId;
+                mon.giaCoBan = price.giaCoBan;
+                mon.hetHang = price.hetHang;
+                return;
+            }
         }
     }
 

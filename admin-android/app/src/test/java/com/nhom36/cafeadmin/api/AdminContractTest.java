@@ -7,7 +7,10 @@ import com.nhom36.cafeadmin.ui.common.ApiErrors;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -142,6 +145,134 @@ public class AdminContractTest {
         assertTrue(changed.get("giam_toi_da").isJsonNull());
         assertTrue(changed.get("chi_nhanh_id").isJsonNull());
         assertEquals(input.tuLuc, changed.get("tu_luc").getAsString());
+    }
+
+    @Test public void managerVoucherListUsesServerScopeAndReadsAllStatuses() throws IOException {
+        String response = "[{\"id\":1,\"pham_vi\":\"CHI_NHANH\",\"chi_nhanh_id\":2,"
+                + "\"chi_nhanh_ids\":[2,9],\"dang_bat\":false},"
+                + "{\"id\":2,\"pham_vi\":\"TOAN_CHUOI\",\"chi_nhanh_ids\":[],\"dang_bat\":true}]";
+        List<AdminModels.MaGiamGia> rows = server(200, response).maGiamGiaList().execute().body();
+        assertEquals("GET", request.method());
+        assertEquals("/api/ma-giam-gia", request.url().encodedPath());
+        assertNull(request.url().query());
+        assertEquals(Arrays.asList(2, 9), rows.get(0).chiNhanhApDung());
+        assertFalse(rows.get(0).dangBat);
+        assertTrue(rows.get(1).toanChuoi());
+        assertTrue(rows.get(1).chiNhanhApDung().isEmpty());
+
+        AdminModels.MaGiamGia legacy = gson.fromJson("{\"chi_nhanh_id\":9}", AdminModels.MaGiamGia.class);
+        assertEquals(Collections.singletonList(9), legacy.chiNhanhApDung());
+        assertFalse(legacy.toanChuoi());
+    }
+
+    @Test public void publicMenuProvidesNameForAnExistingVoucherScopeId() throws IOException {
+        MenuResponse menu = server(200, "{\"chi_nhanh\":{\"id\":9,\"ten\":\"Chi nhánh A\"},\"nhom\":[]}")
+                .menu(9).execute().body();
+        assertEquals("/api/menu", request.url().encodedPath());
+        assertEquals("9", request.url().queryParameter("chi_nhanh_id"));
+        assertEquals(9, menu.chiNhanh.id);
+        assertEquals("Chi nhánh A", menu.chiNhanh.ten);
+    }
+
+    @Test public void voucherCreateAndUpdateUseExclusiveNewScopeFields() throws IOException {
+        AdminModels.MaGiamGiaRequest input = new AdminModels.MaGiamGiaRequest();
+        input.ma = "GiamMoi";
+        input.dangBat = true;
+        input.phamVi = "TOAN_CHUOI";
+        server(201, "{}").maGiamGiaCreate(input).execute();
+        assertEquals("GiamMoi", body().get("ma").getAsString());
+        assertEquals("TOAN_CHUOI", body().get("pham_vi").getAsString());
+        assertFalse(body().has("chi_nhanh_ids"));
+        assertFalse(body().has("chi_nhanh_id"));
+
+        input.phamVi = "CHI_NHANH";
+        input.chiNhanhIds = Arrays.asList(2, 9);
+        server(201, "{}").maGiamGiaCreate(input).execute();
+        assertEquals("[2,9]", body().get("chi_nhanh_ids").toString());
+        server(200, "{}").maGiamGiaUpdate(6, JsonBodies.voucherUpdate(input)).execute();
+        JsonObject saved = body();
+        assertEquals("PUT", request.method());
+        assertEquals("CHI_NHANH", saved.get("pham_vi").getAsString());
+        assertEquals("[2,9]", saved.get("chi_nhanh_ids").toString());
+        for (String readOnly : Arrays.asList("ma", "da_dung", "dang_bat", "chi_nhanh_id")) {
+            assertFalse(saved.has(readOnly));
+        }
+        assertTrue(saved.get("giam_toi_da").isJsonNull());
+
+        server(200, "{}").maGiamGiaBatTat(6, new AdminModels.BatTatRequest(false)).execute();
+        assertEquals("PATCH", request.method());
+        assertEquals("/api/ma-giam-gia/6/bat-tat", request.url().encodedPath());
+        assertEquals("{\"dang_bat\":false}", body().toString());
+    }
+
+    @Test public void voucherConflictAndForbiddenRemainDistinct() throws IOException {
+        String[] codes = {"MA_DANG_AP_DUNG", "SO_LUOT_NHO_HON_DA_DUNG", "FORBIDDEN",
+                "CHI_NHANH_KHONG_TON_TAI", "MA_DA_TON_TAI"};
+        int[] statuses = {409, 409, 403, 404, 409};
+        for (int i = 0; i < codes.length; i++) {
+            ApiErrors.Err error = ApiErrors.tuPhanHoi(server(statuses[i],
+                    "{\"error\":{\"code\":\"" + codes[i] + "\"}}").maGiamGiaList().execute());
+            assertEquals(statuses[i], error.http);
+            assertEquals(codes[i], error.code);
+            assertFalse(error.message.isEmpty());
+        }
+    }
+
+    @Test public void catalogCreateUsesOneRequestWithPricesAndPreservesZero() throws IOException {
+        JsonObject payload = gson.toJsonTree(new MenuModels.MonRequest(1, "Trà", null, null, true))
+                .getAsJsonObject();
+        payload.add("cau_hinh_gia", JsonBodies.branchPrices(true, Arrays.asList(2, 9),
+                Map.of(2, 0L, 9, 10_000_000L)));
+        String response = "{\"id\":12,\"gia_chi_nhanh\":[{\"mon_id\":12,\"chi_nhanh_id\":2,"
+                + "\"gia_co_ban\":0,\"het_hang\":false}]}";
+        MenuModels.MonItem created = server(201, response).monCreate(JsonBodies.encode(payload)).execute().body();
+        assertEquals("POST", request.method());
+        assertEquals("/api/mon", request.url().encodedPath());
+        JsonObject config = body().getAsJsonObject("cau_hinh_gia");
+        assertFalse(config.has("chi_nhanh_ids"));
+        assertEquals(0, config.get("gia_mac_dinh").getAsInt());
+        assertEquals("[{\"chi_nhanh_id\":9,\"gia_co_ban\":10000000}]", config.get("gia_ngoai_le").toString());
+        assertEquals(0, created.giaChiNhanh.get(0).giaCoBan);
+    }
+
+    @Test public void bulkPriceRequestIncludesOnlyChosenBranchesAndReadsStockFlag() throws IOException {
+        JsonObject payload = JsonBodies.branchPrices(false, Arrays.asList(2, 9),
+                Map.of(2, 35000L, 9, 39000L, 11, 50000L));
+        MenuModels.GiaChiNhanhResponse updated = server(200, "{\"mon_id\":12,\"gia_chi_nhanh\":["
+                + "{\"mon_id\":12,\"chi_nhanh_id\":9,\"gia_co_ban\":39000,\"het_hang\":true}]}")
+                .monUpdateGiaHangLoat(12, JsonBodies.encode(payload)).execute().body();
+        assertEquals("PUT", request.method());
+        assertEquals("/api/mon/12/gia-chi-nhanh", request.url().encodedPath());
+        assertEquals("{\"pham_vi\":\"CHI_NHANH\",\"chi_nhanh_ids\":[2,9],\"gia_mac_dinh\":35000,"
+                + "\"gia_ngoai_le\":[{\"chi_nhanh_id\":9,\"gia_co_ban\":39000}]}", body().toString());
+        assertEquals(12, updated.monId);
+        assertTrue(updated.giaChiNhanh.get(0).hetHang);
+    }
+
+    @Test public void bulkPriceRejectsMissingAndOutOfRangeValues() {
+        List<Integer> selection = Arrays.asList(2, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> JsonBodies.branchPrices(true, selection, Map.of(2, 35000L)));
+        assertThrows(IllegalArgumentException.class,
+                () -> JsonBodies.branchPrices(false, selection, Map.of(2, -1L, 9, 0L)));
+        assertThrows(IllegalArgumentException.class,
+                () -> JsonBodies.branchPrices(false, selection, Map.of(2, 0L, 9, 10_000_001L)));
+        assertThrows(IllegalArgumentException.class,
+                () -> JsonBodies.branchPrices(false, Collections.emptyList(), Collections.emptyMap()));
+    }
+
+    @Test public void detailUsesToppingUnitsPerDrinkAndLegacyDefaultsToOne() throws IOException {
+        String response = "{\"id\":42,\"thanh_tien\":90000,\"chi_tiet\":[{\"ten_mon\":\"Trà\","
+                + "\"so_luong\":2,\"thanh_tien\":90000,\"topping\":["
+                + "{\"ten\":\"Kem phô mai\",\"gia\":5000,\"so_luong\":3},"
+                + "{\"ten\":\"Thạch\",\"gia\":2000}]}]}";
+        AdminModels.DonHang order = server(200, response).donHang(42).execute().body();
+        AdminModels.DongMon line = order.chiTiet.get(0);
+        assertEquals(2, line.soLuong);
+        assertEquals("Kem phô mai ×3", line.topping.get(0).tenKemSoLuong());
+        assertEquals("Thạch ×1", line.topping.get(1).tenKemSoLuong());
+        assertEquals(5000, line.topping.get(0).gia);
+        assertEquals(90000, order.thanhTien);
     }
 
     @Test public void staffBodyLeavesRoleToBackendAndClearsEmail() throws IOException {

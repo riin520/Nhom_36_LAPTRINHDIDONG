@@ -45,7 +45,12 @@
             android:hint="Ảnh URL (http:// hoặc https://)"
             android:inputType="textUri" />
 
-
+        <com.nhom36.cafeadmin.ui.menu.MenuPhotoView
+            android:id="@+id/anh_mon_preview"
+            android:layout_width="match_parent"
+            android:layout_height="112dp"
+            android:layout_marginTop="8dp"
+            android:contentDescription="@string/anh_mon_xem_truoc" />
 
         <CheckBox
             android:id="@+id/cb_dang_ban"
@@ -53,6 +58,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:checked="true"
-            android:text="Đang bán toàn chuỗi" />
+            android:text="Đang bán" />
+
+        <LinearLayout
+            android:id="@+id/container_gia"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
     </LinearLayout>
 </ScrollView>

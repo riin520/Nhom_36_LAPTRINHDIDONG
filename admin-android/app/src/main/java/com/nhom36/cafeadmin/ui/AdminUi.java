@@ -1,9 +1,11 @@
 package com.nhom36.cafeadmin.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.text.InputType;
@@ -119,18 +121,20 @@ public final class AdminUi {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(13);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        b.setMinHeight(dp(c, 48));
+        b.setMinimumHeight(dp(c, 48));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
-        if (kieu == NUT_VIEN) {
-            b.setTextColor(TEXT);
-            b.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
-        } else {
-            b.setTextColor(Color.WHITE);
-            b.setBackground(nen(c, kieu == NUT_NGUY_HIEM ? ERROR : PRIMARY, 0, 10));
-        }
+        int fill = kieu == NUT_VIEN ? Color.WHITE : kieu == NUT_NGUY_HIEM ? ERROR : PRIMARY;
+        int text = kieu == NUT_VIEN ? TEXT : Color.WHITE;
+        int stroke = kieu == NUT_VIEN ? Color.rgb(205, 210, 218) : 0;
+        int[] disabled = {-android.R.attr.state_enabled};
+        StateListDrawable background = new StateListDrawable();
+        background.addState(disabled, nen(c, BG, LINE, 10));
+        background.addState(new int[0], nen(c, fill, stroke, 10));
+        b.setTextColor(new ColorStateList(new int[][]{disabled, new int[0]}, new int[]{MUTED, text}));
+        b.setBackground(background);
         return b;
     }
 
@@ -172,6 +176,7 @@ public final class AdminUi {
         e.setInputType(inputType);
         e.setSingleLine((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0);
         e.setTextSize(15);
+        e.setMinHeight(dp(c, 48));
         e.setTextColor(TEXT);
         e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
         e.setBackground(nen(c, Color.WHITE, Color.rgb(205, 210, 218), 10));
