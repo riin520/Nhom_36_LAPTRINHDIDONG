@@ -1,5 +1,6 @@
 package com.nhom36.cafeadmin.ui.menu;
 
+import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -60,33 +61,33 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         boolean het = Boolean.TRUE.equals(item.hetHang);
         if (item.dangBan && item.giaCoBan == null) {
             h.tvTrangThai.setText("Chưa cấu hình");
-            h.tvTrangThai.setTextColor(AdminUi.WARN);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.WARN);
         } else if (item.dangBan && het) {
             h.tvTrangThai.setText("Hết hàng");
-            h.tvTrangThai.setTextColor(AdminUi.WARN);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.WARN);
         } else if (item.dangBan) {
             h.tvTrangThai.setText("Đang bán");
-            h.tvTrangThai.setTextColor(AdminUi.OK);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.OK);
         } else {
             h.tvTrangThai.setText("Ngừng bán");
-            h.tvTrangThai.setTextColor(AdminUi.ERROR);
+            AdminUi.styleBadge(h.tvTrangThai, AdminUi.ERROR);
         }
         String nhom = nhomNames.get(item.nhomMonId);
-        String gia = item.giaCoBan == null ? "" : " · " + Fmt.tien(item.giaCoBan);
-        h.tvPhu.setText("Nhóm: " + (nhom == null ? "#" + item.nhomMonId : nhom) + gia);
+        h.tvPhu.setText(nhom == null ? "#" + item.nhomMonId : nhom);
+        h.tvGia.setText(item.giaCoBan == null
+                ? h.itemView.getContext().getString(R.string.mon_chua_co_gia) : Fmt.tien(item.giaCoBan));
         h.anh.showUrl(item.anhUrl, false);
 
         h.btnHetHang.setEnabled(item.giaCoBan != null);
-        h.btnGia.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
+        h.ownerActions.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         h.btnGia.setOnClickListener(v -> listener.onGia(item));
         h.btnGan.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         h.btnSua.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         h.btnHetHang.setText(het ? "Có hàng" : "Báo hết");
-        h.btnHetHang.setAlpha(item.giaCoBan == null ? 0.55f : 1f);
+        AdminUi.styleButton(h.btnHetHang, het ? AdminUi.NUT_TICH_CUC : AdminUi.NUT_CANH_BAO);
         h.btnHetHang.setOnClickListener(v -> listener.onHetHang(item));
         h.btnGan.setOnClickListener(v -> listener.onGan(item));
         h.btnSua.setOnClickListener(v -> listener.onSua(item));
-        h.btnXoa.setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         h.btnXoa.setOnClickListener(v -> listener.onXoa(item));
     }
 
@@ -105,6 +106,8 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
         final TextView tvTen;
         final TextView tvTrangThai;
         final TextView tvPhu;
+        final TextView tvGia;
+        final View ownerActions;
         final MenuPhotoView anh;
         final Button btnHetHang;
         final Button btnGan;
@@ -117,12 +120,19 @@ public class MonManageAdapter extends RecyclerView.Adapter<MonManageAdapter.MonV
             tvTen = itemView.findViewById(R.id.tv_ten);
             tvTrangThai = itemView.findViewById(R.id.tv_trang_thai);
             tvPhu = itemView.findViewById(R.id.tv_phu);
+            tvGia = itemView.findViewById(R.id.tv_gia_mon);
+            ownerActions = itemView.findViewById(R.id.mon_owner_actions);
             anh = itemView.findViewById(R.id.anh_mon);
             btnHetHang = itemView.findViewById(R.id.btn_het_hang);
             btnGan = itemView.findViewById(R.id.btn_gan);
             btnSua = itemView.findViewById(R.id.btn_sua);
             btnXoa = itemView.findViewById(R.id.btn_xoa);
             btnGia = itemView.findViewById(R.id.btn_gia);
+            itemView.setBackground(AdminUi.panel(itemView.getContext(), Color.WHITE));
+            AdminUi.styleButton(btnGan, AdminUi.NUT_VIEN);
+            AdminUi.styleButton(btnSua, AdminUi.NUT_VIEN);
+            AdminUi.styleButton(btnXoa, AdminUi.NUT_CANH_BAO);
+            AdminUi.styleButton(btnGia, AdminUi.NUT_VIEN);
         }
     }
 }

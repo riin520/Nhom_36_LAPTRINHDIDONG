@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.CafeAdmin.Field" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/admin_input_background</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="Widget.CafeAdmin.Dropdown" parent="Widget.AppCompat.Spinner">
+        <item name="android:background">@drawable/admin_dropdown_background</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">38dp</item>
+    </style>
+
+    <style name="Widget.CafeAdmin.DialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <style name="Widget.CafeAdmin.DialogButton.Primary">
+        <item name="android:background">@drawable/admin_dialog_primary</item>
+        <item name="android:textColor">@color/admin_dialog_action_text</item>
+    </style>
+    <style name="Widget.CafeAdmin.DialogButton.Secondary">
+        <item name="android:background">@drawable/admin_dialog_secondary</item>
+        <item name="android:textColor">#232A34</item>
+    </style>
+    <style name="Widget.CafeAdmin.DialogButton.Danger">
+        <item name="android:background">@drawable/admin_dialog_danger</item>
+        <item name="android:textColor">@color/admin_dialog_action_text</item>
+    </style>
+</resources>

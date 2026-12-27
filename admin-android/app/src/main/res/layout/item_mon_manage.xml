@@ -3,103 +3,115 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    android:background="#FFFFFF"
     android:orientation="vertical"
     android:padding="12dp">
 
-    <com.nhom36.cafeadmin.ui.menu.MenuPhotoView
-        android:id="@+id/anh_mon"
-        android:layout_width="match_parent"
-        android:layout_height="116dp"
-        android:layout_marginBottom="8dp"
-        android:importantForAccessibility="no" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tv_ten"
+        <com.nhom36.cafeadmin.ui.menu.MenuPhotoView
+            android:id="@+id/anh_mon"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginEnd="12dp"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="#222222"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:gravity="start"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tv_trang_thai"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_ten"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#232A34"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_phu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#69717D"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tv_gia_mon"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#232A34"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_trang_thai"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/tv_phu"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#666666"
-        android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:gravity="end"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btn_het_hang"
             android:layout_width="0dp"
-            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="Báo hết"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:layout_marginStart="4dp" />
 
         <Button
             android:id="@+id/btn_gan"
             android:layout_width="0dp"
-            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="Gán"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:text="@string/mon_gan" />
 
         <Button
             android:id="@+id/btn_sua"
             android:layout_width="0dp"
-            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="Sửa"
-            android:textAllCaps="false"
-            android:textSize="12sp" />
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:text="@string/mon_sua" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/mon_owner_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_gia"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="2"
+            android:text="@string/mon_gia_chi_nhanh" />
 
         <Button
             android:id="@+id/btn_xoa"
             android:layout_width="0dp"
-            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:backgroundTint="@color/colorError"
-            android:text="Xoá"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="@string/mon_xoa" />
     </LinearLayout>
-
-    <Button
-        android:id="@+id/btn_gia"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Giá chi nhánh" />
 </LinearLayout>

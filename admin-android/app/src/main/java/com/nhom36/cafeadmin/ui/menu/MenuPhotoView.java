@@ -39,7 +39,8 @@ public final class MenuPhotoView extends AppCompatImageView {
 
     public MenuPhotoView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        setBackgroundColor(AdminUi.BG);
+        setBackground(AdminUi.panel(context, AdminUi.BG));
+        setClipToOutline(true);
         placeholder();
     }
 

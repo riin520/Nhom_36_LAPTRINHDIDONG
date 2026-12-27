@@ -1,14 +1,17 @@
 package com.nhom36.cafeadmin.ui.menu;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
 import com.google.gson.JsonObject;
+import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.api.JsonBodies;
 import com.nhom36.cafeadmin.ui.AdminUi;
@@ -21,7 +24,7 @@ import java.util.Map;
 public final class BranchPriceFields extends LinearLayout {
     private final BranchScopePicker scope;
     private final TextView error;
-    private final Map<Integer, EditText> inputs = new LinkedHashMap<>();
+    private final Map<Integer, PriceRow> inputs = new LinkedHashMap<>();
 
     public BranchPriceFields(Context context, MenuManageViewModel draft) {
         super(context);
@@ -31,12 +34,11 @@ public final class BranchPriceFields extends LinearLayout {
         scope.restore(draft.priceScope);
         addView(scope);
         AdminUi.gap(context, this, 8);
-        addView(AdminUi.muted(context, "Nhập giá cho từng chi nhánh được chọn (đ)."));
+        addView(AdminUi.text(context, context.getString(R.string.mon_gia_theo_chi_nhanh), 15, true, AdminUi.TEXT));
+        AdminUi.gap(context, this, 6);
         for (AdminModels.ChiNhanh branch : draft.priceBranches) {
-            TextView label = AdminUi.muted(context, branch.ten);
-            addView(label);
-            EditText input = AdminUi.input(context, "Giá (đ)", InputType.TYPE_CLASS_NUMBER);
-            input.setContentDescription("Giá tại " + branch.ten);
+            PriceRow row = new PriceRow(context, branch.ten);
+            EditText input = row.input;
             input.setText(draft.branchPrices.get(branch.id));
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -45,20 +47,17 @@ public final class BranchPriceFields extends LinearLayout {
                     draft.branchPrices.put(branch.id, s.toString());
                 }
             });
-            inputs.put(branch.id, input);
-            addView(input);
-            AdminUi.gap(context, this, 5);
+            inputs.put(branch.id, row);
+            addView(row.row);
+            AdminUi.gap(context, this, 6);
         }
         error = AdminUi.text(context, "", 13, true, AdminUi.ERROR);
         error.setVisibility(GONE);
         addView(error);
         scope.onChange(() -> {
             draft.priceScope = scope.capture();
-            for (Map.Entry<Integer, EditText> entry : inputs.entrySet()) {
-                boolean enabled = scope.includes(entry.getKey());
-                entry.getValue().setEnabled(enabled);
-                entry.getValue().setAlpha(enabled ? 1f : 0.55f);
-                if (!enabled) entry.getValue().setError(null);
+            for (Map.Entry<Integer, PriceRow> entry : inputs.entrySet()) {
+                entry.getValue().setApplicable(scope.includes(entry.getKey()));
             }
             error.setVisibility(GONE);
         });
@@ -73,7 +72,7 @@ public final class BranchPriceFields extends LinearLayout {
         }
         Map<Integer, Long> prices = new LinkedHashMap<>();
         for (int id : scope.branchIds()) {
-            EditText input = inputs.get(id);
+            EditText input = inputs.get(id).input;
             String value = input.getText().toString();
             Long price = docGia(value);
             if (price == null) {
@@ -84,6 +83,47 @@ public final class BranchPriceFields extends LinearLayout {
             prices.put(id, price);
         }
         return JsonBodies.branchPrices(scope.isAll(), scope.branchIds(), prices);
+    }
+
+    private static final class PriceRow {
+        final LinearLayout row;
+        final TextView branch;
+        final TextView status;
+        final EditText input;
+        final TextView unit;
+
+        PriceRow(Context context, String name) {
+            row = AdminUi.row(context);
+            int pad = AdminUi.dp(context, 8);
+            row.setPadding(pad, pad, pad, pad);
+
+            LinearLayout labels = new LinearLayout(context);
+            labels.setOrientation(VERTICAL);
+            branch = AdminUi.text(context, name, 14, true, AdminUi.TEXT);
+            status = AdminUi.muted(context, context.getString(R.string.pham_vi_khong_ap_dung));
+            labels.addView(branch);
+            labels.addView(status);
+            row.addView(labels, AdminUi.chiaDeu());
+
+            input = AdminUi.input(context, context.getString(R.string.mon_nhap_gia), InputType.TYPE_CLASS_NUMBER);
+            input.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            input.setContentDescription(context.getString(R.string.mon_gia_tai, name));
+            LayoutParams field = AdminUi.chiaDeu();
+            field.setMarginStart(pad);
+            row.addView(input, field);
+            unit = AdminUi.muted(context, context.getString(R.string.don_vi_dong));
+            row.addView(unit, AdminUi.lechTrai(context, 6));
+        }
+
+        void setApplicable(boolean enabled) {
+            row.setBackground(AdminUi.panel(row.getContext(), enabled ? Color.WHITE : AdminUi.BG));
+            branch.setTextColor(enabled ? AdminUi.TEXT : AdminUi.MUTED);
+            status.setVisibility(enabled ? GONE : VISIBLE);
+            input.setEnabled(enabled);
+            input.setTextColor(enabled ? AdminUi.TEXT : AdminUi.MUTED);
+            unit.setAlpha(enabled ? 1f : 0.65f);
+            if (!enabled) input.setError(null);
+        }
     }
 
     @Nullable

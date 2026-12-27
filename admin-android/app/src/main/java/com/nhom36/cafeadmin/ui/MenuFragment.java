@@ -44,6 +44,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import com.nhom36.cafeadmin.api.JsonBodies;
 import com.nhom36.cafeadmin.ui.common.ApiErrors;
+import com.nhom36.cafeadmin.ui.common.ChipBar;
 import com.nhom36.cafeadmin.ui.common.Fmt;
 import com.nhom36.cafeadmin.ui.common.Net;
 import com.google.gson.Gson;
@@ -72,10 +73,7 @@ public class MenuFragment extends BaseFragment {
     private RecyclerView rvNhomTuyChon;
     private RecyclerView rvTuyChon;
 
-    private Button tabMon;
-    private Button tabNhomMon;
-    private Button tabTuyChon;
-    private Button tabTopping;
+    private ChipBar tabs;
     private Button btnThem;
 
     private MonManageAdapter monAdapter;
@@ -121,7 +119,6 @@ public class MenuFragment extends BaseFragment {
         View root = inflater.inflate(R.layout.fragment_menu_manage, container, false);
         bindViews(root);
         setupAdapters();
-        setupTabs();
         root.findViewById(R.id.btn_them_nhom_tc).setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         root.findViewById(R.id.btn_them_tc).setVisibility(isChuChuoi ? View.VISIBLE : View.GONE);
         return root;
@@ -156,11 +153,15 @@ public class MenuFragment extends BaseFragment {
         rvNhomTuyChon = root.findViewById(R.id.rv_nhom_tuy_chon);
         rvTuyChon = root.findViewById(R.id.rv_tuy_chon);
 
-        tabMon = root.findViewById(R.id.tab_mon);
-        tabNhomMon = root.findViewById(R.id.tab_nhom_mon);
-        tabTuyChon = root.findViewById(R.id.tab_tuy_chon);
-        tabTopping = root.findViewById(R.id.tab_topping);
+        LinearLayout tabContainer = root.findViewById(R.id.menu_tabs);
+        tabs = new ChipBar(requireContext(), new String[]{"Món", "Nhóm món", "Tùy chọn", "Topping"},
+                vm.activeTab, this::chonTab);
+        tabContainer.addView(tabs.view());
         btnThem = root.findViewById(R.id.btn_them);
+        AdminUi.styleButton(btnThem, AdminUi.NUT_CHINH);
+        AdminUi.styleButton(root.findViewById(R.id.btn_them_nhom_tc), AdminUi.NUT_VIEN);
+        AdminUi.styleButton(root.findViewById(R.id.btn_them_tc), AdminUi.NUT_VIEN);
+        AdminUi.styleButton(root.findViewById(R.id.btn_retry), AdminUi.NUT_VIEN);
 
         root.findViewById(R.id.btn_retry).setOnClickListener(v -> goiDuLieu());
         root.findViewById(R.id.btn_them_nhom_tc).setOnClickListener(v -> moFormNhomTuyChon(null));
@@ -238,33 +239,13 @@ public class MenuFragment extends BaseFragment {
         rvTuyChon.setAdapter(tuyChonAdapter);
     }
 
-    private void setupTabs() {
-        tabMon.setOnClickListener(v -> chonTab(MenuManageViewModel.TAB_MON));
-        tabNhomMon.setOnClickListener(v -> chonTab(MenuManageViewModel.TAB_NHOM_MON));
-        tabTuyChon.setOnClickListener(v -> chonTab(MenuManageViewModel.TAB_TUY_CHON));
-        tabTopping.setOnClickListener(v -> chonTab(MenuManageViewModel.TAB_TOPPING));
-        capNhatTabUI();
-    }
-
     private void chonTab(int tab) {
         vm.activeTab = tab;
-        capNhatTabUI();
         capNhatDanhSach();
     }
 
     private void capNhatTabUI() {
-        int activeBg = getResources().getColor(R.color.colorPrimary);
-        int inactiveBg = 0xFFE5D8BE;
-        int activeText = 0xFFFFFFFF;
-        int inactiveText = 0xFF3A2D18;
-
-        Button[] tabs = { tabMon, tabNhomMon, tabTuyChon, tabTopping };
-        for (int i = 0; i < tabs.length; i++) {
-            boolean active = (i == vm.activeTab);
-            tabs[i].setBackgroundColor(active ? activeBg : inactiveBg);
-            tabs[i].setTextColor(active ? activeText : inactiveText);
-        }
-
+        tabs.select(vm.activeTab);
         boolean isTuyChonTab = vm.activeTab == MenuManageViewModel.TAB_TUY_CHON;
         btnThem.setVisibility(isChuChuoi && !isTuyChonTab ? View.VISIBLE : View.GONE);
         rvMain.setVisibility(isTuyChonTab ? View.GONE : View.VISIBLE);
@@ -512,9 +493,9 @@ public class MenuFragment extends BaseFragment {
             container.addView(prices);
         }
         AlertDialog dlg = new AlertDialog.Builder(requireContext())
-                .setTitle(isEdit ? "Sửa món" : "Thêm món mới")
+                .setTitle(isEdit ? "Sửa món" : "Tạo món mới")
                 .setView(v)
-                .setPositiveButton("Lưu", null)
+                .setPositiveButton(isEdit ? "Lưu" : "Lưu món", null)
                 .setNegativeButton(R.string.huy, (d, w) -> vm.resetForm())
                 .create();
         dlg.setOnCancelListener(d -> vm.resetForm());
@@ -644,14 +625,18 @@ public class MenuFragment extends BaseFragment {
     }
 
     private void hienDialogGia() {
-        EditText input = new EditText(requireContext());
-        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setHint("Giá từ 0 đến 10.000.000 đồng");
+        EditText input = AdminUi.input(requireContext(), "Giá từ 0 đến 10.000.000 đồng",
+                android.text.InputType.TYPE_CLASS_NUMBER);
+        LinearLayout body = new LinearLayout(requireContext());
+        int pad = AdminUi.dp(requireContext(), 20);
+        body.setPadding(pad, 0, pad, 0);
+        body.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         input.setText(vm.giaCoBan);
         bindText(input, value -> vm.giaCoBan = value);
         AlertDialog dlg = new AlertDialog.Builder(requireContext())
                 .setTitle("Giá chi nhánh · " + vm.ten)
-                .setView(input)
+                .setView(body)
                 .setPositiveButton("Lưu", null)
                 .setNegativeButton(R.string.huy, (d, which) -> vm.resetForm()).create();
         dlg.setOnCancelListener(d -> vm.resetForm());
@@ -1013,7 +998,7 @@ public class MenuFragment extends BaseFragment {
     // ==================== XOA CO XAC NHAN & XU LY 409 ====================
 
     private void xacNhanXoaMon(MenuModels.MonItem item) {
-        new AlertDialog.Builder(requireContext())
+        AdminUi.dialog(requireContext(), true)
                 .setTitle("Xác nhận xoá món")
                 .setMessage("Bạn có chắc muốn xoá \"" + item.ten + "\"?")
                 .setPositiveButton("Xoá", (d, w) -> send(ApiClient.service().monDelete(item.id), new DeleteCallback("Đã xoá món \"" + item.ten + "\"")))
@@ -1022,7 +1007,7 @@ public class MenuFragment extends BaseFragment {
     }
 
     private void xacNhanXoaNhomMon(MenuModels.NhomMonItem item) {
-        new AlertDialog.Builder(requireContext())
+        AdminUi.dialog(requireContext(), true)
                 .setTitle("Xác nhận xoá nhóm món")
                 .setMessage("Bạn có chắc muốn xoá nhóm \"" + item.ten + "\"?")
                 .setPositiveButton("Xoá", (d, w) -> send(ApiClient.service().nhomMonDelete(item.id), new DeleteCallback("Đã xoá nhóm \"" + item.ten + "\"")))

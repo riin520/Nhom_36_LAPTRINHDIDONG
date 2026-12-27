@@ -5,6 +5,8 @@
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
         <item name="android:windowBackground">@color/colorSurface</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.CafeAdmin.Alert</item>
+        <item name="android:datePickerDialogTheme">@style/Theme.CafeAdmin.DatePicker</item>
         <item name="toolbarNavigationButtonStyle">@style/Widget.AppCompat.Toolbar.Button.Navigation</item>
     </style>
 </resources>

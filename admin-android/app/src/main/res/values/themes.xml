@@ -5,6 +5,25 @@
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
         <item name="colorAccent">@color/colorAccent</item>
         <item name="android:windowBackground">@color/colorSurface</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.CafeAdmin.Alert</item>
+        <item name="android:datePickerDialogTheme">@style/Theme.CafeAdmin.DatePicker</item>
         <item name="toolbarNavigationButtonStyle">@style/Widget.AppCompat.Toolbar.Button.Navigation</item>
+    </style>
+
+    <style name="ThemeOverlay.CafeAdmin.Alert" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/admin_dialog_background</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.CafeAdmin.DialogButton.Primary</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.CafeAdmin.DialogButton.Secondary</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.CafeAdmin.DialogButton.Secondary</item>
+    </style>
+    <style name="ThemeOverlay.CafeAdmin.Alert.Danger">
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.CafeAdmin.DialogButton.Danger</item>
+    </style>
+    <style name="Theme.CafeAdmin.DatePicker" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/admin_dialog_background</item>
+        <item name="android:colorAccent">@color/colorAccent</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.CafeAdmin.DialogButton.Primary</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.CafeAdmin.DialogButton.Secondary</item>
     </style>
 </resources>

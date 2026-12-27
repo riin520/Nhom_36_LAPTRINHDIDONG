@@ -1,11 +1,16 @@
 package com.nhom36.cafeadmin.ui.common;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.RotateDrawable;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import androidx.appcompat.content.res.AppCompatResources;
+import com.nhom36.cafeadmin.R;
 import com.nhom36.cafeadmin.api.AdminModels;
 import com.nhom36.cafeadmin.ui.AdminUi;
 import java.util.ArrayList;
@@ -21,6 +26,7 @@ public final class BranchScopePicker extends LinearLayout {
     private final Set<Integer> selected = new LinkedHashSet<>();
     private final Button header;
     private final LinearLayout choices;
+    private final RotateDrawable arrow;
     private final CheckBox allOption;
     private boolean all;
     private Runnable changed;
@@ -33,7 +39,13 @@ public final class BranchScopePicker extends LinearLayout {
         if (!all) selected.addAll(ids);
 
         header = AdminUi.button(context, "", AdminUi.NUT_VIEN);
-        header.setAllCaps(false);
+        header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        arrow = new RotateDrawable();
+        arrow.setDrawable(AppCompatResources.getDrawable(context, R.drawable.ic_chevron_down));
+        arrow.setFromDegrees(0f);
+        arrow.setToDegrees(180f);
+        header.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, arrow, null);
+        header.setCompoundDrawablePadding(AdminUi.dp(context, 8));
         header.setSingleLine(true);
         header.setEllipsize(TextUtils.TruncateAt.END);
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
@@ -41,13 +53,19 @@ public final class BranchScopePicker extends LinearLayout {
         choices = new LinearLayout(context);
         choices.setOrientation(VERTICAL);
         choices.setVisibility(GONE);
-        addView(choices);
+        choices.setBackground(AdminUi.panel(context, Color.WHITE));
+        int inset = AdminUi.dp(context, 8);
+        choices.setPadding(inset, 0, inset, inset);
+        LayoutParams optionsLayout = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        optionsLayout.topMargin = AdminUi.dp(context, 4);
+        addView(choices, optionsLayout);
         allOption = option("Toàn chuỗi");
         allOption.setOnClickListener(v -> {
             this.all = true;
             selected.clear();
             update();
         });
+        choices.addView(AdminUi.duong(context));
         for (AdminModels.ChiNhanh branch : branches) {
             CheckBox box = option(branch.ten);
             options.put(branch.id, box);
@@ -58,6 +76,15 @@ public final class BranchScopePicker extends LinearLayout {
                 update();
             });
         }
+        Button done = AdminUi.button(context, context.getString(R.string.pham_vi_xong), AdminUi.NUT_VIEN);
+        LayoutParams action = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        action.gravity = Gravity.END;
+        choices.addView(done, action);
+        done.setOnClickListener(v -> {
+            choices.setVisibility(GONE);
+            update();
+            header.requestFocus();
+        });
         header.setOnClickListener(v -> {
             choices.setVisibility(choices.getVisibility() == VISIBLE ? GONE : VISIBLE);
             update();
@@ -85,7 +112,8 @@ public final class BranchScopePicker extends LinearLayout {
         }
         String label = all ? "Toàn chuỗi" : labels.isEmpty() ? "Chọn chi nhánh" : TextUtils.join(", ", labels);
         boolean expanded = choices.getVisibility() == View.VISIBLE;
-        header.setText((expanded ? "▴  " : "▾  ") + label);
+        arrow.setLevel(expanded ? 10000 : 0);
+        header.setText(label);
         header.setContentDescription("Phạm vi áp dụng, " + label
                 + (expanded ? ". Thu gọn" : ". Mở danh sách"));
         if (changed != null) changed.run();

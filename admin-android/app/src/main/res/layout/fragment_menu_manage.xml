@@ -25,56 +25,18 @@
         <Button
             android:id="@+id/btn_them"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:backgroundTint="@color/colorPrimary"
+            android:layout_height="wrap_content"
             android:text="+ Thêm"
             android:textAllCaps="false"
             android:textColor="@color/colorOnPrimary" />
     </LinearLayout>
 
-    <HorizontalScrollView
+    <LinearLayout
+        android:id="@+id/menu_tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingBottom="8dp"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/tab_mon"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:text="Món"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/tab_nhom_mon"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:text="Nhóm món"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/tab_tuy_chon"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:text="Tuỳ chọn"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/tab_topping"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="Topping"
-                android:textAllCaps="false" />
-        </LinearLayout>
-    </HorizontalScrollView>
+        android:orientation="vertical"
+        android:paddingBottom="8dp" />
 
     <!-- Trang thai dang tai -->
     <LinearLayout
@@ -158,7 +120,7 @@
                 <Button
                     android:id="@+id/btn_them_nhom_tc"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="wrap_content"
                     android:text="+ Nhóm TC"
                     android:textAllCaps="false"
                     android:textSize="12sp" />
@@ -187,7 +149,7 @@
                 <Button
                     android:id="@+id/btn_them_tc"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="wrap_content"
                     android:text="+ Tuỳ chọn"
                     android:textAllCaps="false"
                     android:textSize="12sp" />

@@ -1,5 +1,6 @@
 package com.nhom36.cafeadmin.ui.menu;
 
+import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,6 +9,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.nhom36.cafeadmin.R;
+import com.nhom36.cafeadmin.ui.AdminUi;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,6 +82,9 @@ public class SimpleManageAdapter<T> extends RecyclerView.Adapter<SimpleManageAda
             tvPhu = itemView.findViewById(R.id.tv_phu);
             btnSua = itemView.findViewById(R.id.btn_sua);
             btnXoa = itemView.findViewById(R.id.btn_xoa);
+            itemView.setBackground(AdminUi.panel(itemView.getContext(), Color.WHITE));
+            AdminUi.styleButton(btnSua, AdminUi.NUT_VIEN);
+            AdminUi.styleButton(btnXoa, AdminUi.NUT_CANH_BAO);
         }
     }
 }
