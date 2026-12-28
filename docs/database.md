@@ -1,668 +1,432 @@
-# Thiết kế CSDL — Hệ thống quản lý chuỗi cà phê / trà sữa
-
-Nhóm `36` · PostgreSQL 15 trên Supabase · **20 bảng trong ứng viên Final Backend Completion**
-
-- Schema chạy được: `backend/db/schema.sql`
-- Mọi cột tiền: `BIGINT`, đơn vị **đồng** (không dùng float).
-- Mọi mốc thời gian: `TIMESTAMPTZ`, lưu UTC.
-- Trạng thái dùng `CHECK` (không dùng ENUM) để thêm giá trị không cần `ALTER TYPE`.
-
----
-
-## 1. ERD (Mermaid)
-
-```mermaid
-erDiagram
-    CHI_NHANH ||--o{ NGUOI_DUNG : "nhân viên thuộc"
-    CHI_NHANH ||--o{ BAN : "sở hữu"
-    CHI_NHANH ||--o{ CA_LAM : "mở ca"
-    CHI_NHANH ||--o{ DON_HANG : "phát sinh"
-    CHI_NHANH ||--o{ MON_CHI_NHANH : "bán món"
-    CHI_NHANH ||--o{ MA_GIAM_GIA : "mã riêng chi nhánh"
-
-    NHOM_MON ||--o{ MON : "chứa"
-
-    MON ||--o{ MON_CHI_NHANH : "định giá theo chi nhánh"
-    MON ||--o{ MON_TUY_CHON : "được chọn"
-    MON ||--o{ MON_TOPPING : "được thêm"
-    MON ||--o{ CHI_TIET_DON : "xuất hiện trong"
-    MON ||--o{ DANH_GIA : "được đánh giá"
-
-    NHOM_TUY_CHON ||--o{ TUY_CHON : "gồm"
-    NHOM_TUY_CHON ||--o{ MON_TUY_CHON : "áp cho món"
-
-    TOPPING ||--o{ MON_TOPPING : "áp cho món"
-
-    NGUOI_DUNG ||--o{ CA_LAM : "trực ca"
-    NGUOI_DUNG ||--o{ DON_HANG : "khách đặt"
-    NGUOI_DUNG ||--o{ DANH_GIA : "viết"
-    NGUOI_DUNG ||--o{ LICH_SU_DIEM : "biến động điểm"
-    NGUOI_DUNG ||--o{ DON_HANG_LOG : "thao tác"
-
-    BAN ||--o{ DON_HANG : "tại bàn"
-    CA_LAM ||--o{ DON_HANG : "thuộc ca"
-    MA_GIAM_GIA ||--o{ DON_HANG : "áp dụng"
-
-    DON_HANG ||--o{ CHI_TIET_DON : "gồm"
-    DON_HANG ||--o{ DANH_GIA : "sinh ra"
-    DON_HANG ||--o{ LICH_SU_DIEM : "cộng điểm"
-    DON_HANG ||--o{ DON_HANG_LOG : "ghi vết"
-
-    CHI_TIET_DON ||--o{ CHI_TIET_DON_TUY_CHON : "snapshot lựa chọn"
-    TUY_CHON ||--o{ CHI_TIET_DON_TUY_CHON : "được chọn"
-    TOPPING ||--o{ CHI_TIET_DON_TUY_CHON : "được thêm"
-
-    CHI_NHANH {
-        bigint id PK
-        varchar ten UK
-        varchar dia_chi
-        varchar quan
-        varchar sdt
-        time gio_mo
-        time gio_dong
-        boolean dang_hoat_dong
-        timestamptz tao_luc
-    }
-
-    NGUOI_DUNG {
-        bigint id PK
-        varchar ho_ten
-        varchar sdt UK
-        varchar email UK
-        varchar mat_khau_hash
-        varchar vai_tro "CHU_CHUOI / QUAN_LY / KHACH"
-        bigint chi_nhanh_id FK
-        integer diem_tich_luy
-        boolean bi_khoa
-        timestamptz tao_luc
-    }
-
-    NHOM_MON {
-        bigint id PK
-        varchar ten UK
-        smallint thu_tu
-        boolean dang_hien
-    }
-
-    MON {
-        bigint id PK
-        bigint nhom_mon_id FK
-        varchar ten
-        text mo_ta
-        text anh_url
-        boolean dang_ban
-        timestamptz tao_luc
-    }
-
-    MON_CHI_NHANH {
-        bigint mon_id PK_FK
-        bigint chi_nhanh_id PK_FK
-        bigint gia_co_ban
-        boolean het_hang
-    }
-
-    NHOM_TUY_CHON {
-        bigint id PK
-        varchar ten UK
-        boolean bat_buoc
-        boolean chon_nhieu
-        smallint thu_tu
-    }
-
-    TUY_CHON {
-        bigint id PK
-        bigint nhom_tuy_chon_id FK
-        varchar ten
-        bigint phu_thu
-        boolean mac_dinh
-        boolean dang_dung
-    }
-
-    MON_TUY_CHON {
-        bigint mon_id PK_FK
-        bigint nhom_tuy_chon_id PK_FK
-    }
-
-    TOPPING {
-        bigint id PK
-        varchar ten UK
-        bigint gia
-        boolean dang_dung
-    }
-
-    MON_TOPPING {
-        bigint mon_id PK_FK
-        bigint topping_id PK_FK
-    }
-
-    BAN {
-        bigint id PK
-        bigint chi_nhanh_id FK
-        varchar ten_ban
-        varchar ma_qr UK
-        boolean dang_dung
-        timestamptz tao_luc
-    }
-
-    CA_LAM {
-        bigint id PK
-        bigint chi_nhanh_id FK
-        bigint nguoi_dung_id FK
-        bigint tien_dau_ca
-        timestamptz mo_luc
-        timestamptz dong_luc
-        bigint doanh_thu_ca
-        bigint tien_mat_ky_vong
-        bigint tien_mat_thuc_te
-        bigint tien_ck_thuc_te
-        bigint tien_chenh_lech
-        varchar trang_thai "DANG_MO / DA_DONG"
-        text ghi_chu
-    }
-
-    MA_GIAM_GIA {
-        bigint id PK
-        varchar ma UK
-        varchar loai_giam "PHAN_TRAM / SO_TIEN"
-        bigint gia_tri
-        bigint don_toi_thieu
-        bigint giam_toi_da
-        timestamptz tu_luc
-        timestamptz den_luc
-        integer so_luot_toi_da
-        integer da_dung
-        bigint chi_nhanh_id FK
-        boolean dang_bat
-        timestamptz tao_luc
-    }
-
-    DON_HANG {
-        bigint id PK
-        varchar ma_don UK
-        uuid ma_client UK
-        bigint chi_nhanh_id FK
-        bigint ban_id FK
-        bigint khach_id FK
-        bigint ca_lam_id FK
-        bigint ma_giam_gia_id FK
-        varchar trang_thai "CHO_PHA / DANG_PHA / HOAN_TAT / HUY"
-        bigint tong_tien_hang
-        bigint tien_giam
-        bigint thanh_tien
-        varchar phuong_thuc_tt
-        varchar ghi_chu
-        varchar ly_do_huy
-        timestamptz tao_luc
-        timestamptz hoan_tat_luc
-        timestamptz huy_luc
-    }
-
-    CHI_TIET_DON {
-        bigint id PK
-        bigint don_hang_id FK
-        bigint mon_id FK
-        varchar ten_mon "snapshot"
-        bigint don_gia "snapshot"
-        bigint phu_thu
-        smallint so_luong
-        bigint thanh_tien
-        varchar ghi_chu
-    }
-
-    CHI_TIET_DON_TUY_CHON {
-        bigint id PK
-        bigint chi_tiet_don_id FK
-        bigint tuy_chon_id FK
-        bigint topping_id FK
-        varchar ten_snapshot
-        bigint phu_thu_snapshot
-    }
-
-    DANH_GIA {
-        bigint id PK
-        bigint don_hang_id FK
-        bigint khach_id FK
-        bigint mon_id FK
-        smallint so_sao
-        varchar nhan_xet
-        timestamptz tao_luc
-    }
-
-    LICH_SU_DIEM {
-        bigint id PK
-        bigint khach_id FK
-        bigint don_hang_id FK
-        integer thay_doi
-        varchar ly_do
-        timestamptz tao_luc
-    }
-
-    DON_HANG_LOG {
-        bigint id PK
-        bigint don_hang_id FK
-        varchar tu_trang_thai
-        varchar den_trang_thai
-        bigint nguoi_dung_id FK
-        varchar ghi_chu
-        timestamptz tao_luc
-    }
-```
-
----
-
-## 2. Mô tả từng bảng
-
-### 2.1. `chi_nhanh` — 1 dòng / cửa hàng
-
-| Cột               | Kiểu         | Ràng buộc                           |
-| ----------------- | ------------ | ----------------------------------- |
-| id                | BIGSERIAL    | PK                                  |
-| ten               | VARCHAR(100) | NOT NULL, UNIQUE                    |
-| dia_chi           | VARCHAR(255) | NOT NULL                            |
-| quan              | VARCHAR(50)  | NOT NULL (Quận 1, Thủ Đức…)         |
-| sdt               | VARCHAR(15)  | CHECK `^0[0-9]{9,10}$`              |
-| gio_mo / gio_dong | TIME         | NOT NULL, CHECK `gio_dong > gio_mo` |
-| dang_hoat_dong    | BOOLEAN      | NOT NULL, default TRUE              |
-| tao_luc           | TIMESTAMPTZ  | NOT NULL                            |
-
-`dang_hoat_dong = FALSE` → chi nhánh tạm đóng, app khách báo "chi nhánh tạm nghỉ", không cho đặt đơn.
-
-### 2.2. `nguoi_dung` — 3 vai trò
-
-| Cột           | Kiểu         | Ràng buộc                                          |
-| ------------- | ------------ | -------------------------------------------------- |
-| id            | BIGSERIAL    | PK                                                 |
-| ho_ten        | VARCHAR(100) | NOT NULL                                           |
-| sdt           | VARCHAR(15)  | NOT NULL, UNIQUE (tên đăng nhập)                   |
-| email         | VARCHAR(120) | UNIQUE, nullable                                   |
-| mat_khau_hash | VARCHAR(72)  | NOT NULL — **bcrypt, không lưu mật khẩu thô**      |
-| vai_tro       | VARCHAR(20)  | NOT NULL, CHECK IN (`CHU_CHUOI`,`QUAN_LY`,`KHACH`) |
-| chi_nhanh_id  | BIGINT       | FK → chi_nhanh, nullable                           |
-| diem_tich_luy | INTEGER      | NOT NULL default 0, CHECK ≥ 0                      |
-| bi_khoa       | BOOLEAN      | NOT NULL default FALSE (khoá tài khoản)            |
-| tao_luc       | TIMESTAMPTZ  | NOT NULL                                           |
-
-Ràng buộc chéo quan trọng:
-
-- `CHECK (vai_tro <> 'QUAN_LY' OR chi_nhanh_id IS NOT NULL)` — quản lý ca **bắt buộc** gắn chi nhánh.
-- `CHECK (vai_tro NOT IN ('CHU_CHUOI','KHACH') OR chi_nhanh_id IS NULL)` — chủ chuỗi và khách không gắn chi nhánh.
-
-Đây là ràng buộc ở tầng CSDL, không chỉ ở code: dù backend có bug cũng không tạo được QUAN_LY "không thuộc chi nhánh nào".
-
-### 2.3. `nhom_mon` — nhóm thực đơn
-
-`id` PK · `ten` UNIQUE · `thu_tu` SMALLINT (thứ tự hiển thị) · `dang_hien` BOOLEAN (ẩn cả nhóm khỏi app khách).
-
-### 2.4. `mon` — món gốc toàn chuỗi
-
-| Cột         | Kiểu         | Ràng buộc                                                   |
-| ----------- | ------------ | ----------------------------------------------------------- |
-| id          | BIGSERIAL    | PK                                                          |
-| nhom_mon_id | BIGINT       | NOT NULL, FK → nhom_mon ON DELETE RESTRICT                  |
-| ten         | VARCHAR(120) | NOT NULL, UNIQUE trong nhóm                                 |
-| mo_ta       | TEXT         |                                                             |
-| anh_url     | TEXT         | CHECK bắt đầu bằng `http(s)://` — **chỉ URL, không base64** |
-| dang_ban    | BOOLEAN      | NOT NULL default TRUE (ngừng bán toàn chuỗi)                |
-
-Giá **không** nằm ở đây. Món không có giá toàn chuỗi vì mỗi chi nhánh bán giá khác nhau.
-
-### 2.5. `mon_chi_nhanh` — giá & hết hàng theo chi nhánh
-
-| Cột          | Kiểu    | Ràng buộc                            |
-| ------------ | ------- | ------------------------------------ |
-| mon_id       | BIGINT  | PK, FK → mon ON DELETE CASCADE       |
-| chi_nhanh_id | BIGINT  | PK, FK → chi_nhanh ON DELETE CASCADE |
-| gia_co_ban   | BIGINT  | NOT NULL, CHECK `0..10.000.000`      |
-| het_hang     | BOOLEAN | NOT NULL default FALSE               |
-
-Khoá chính ghép `(mon_id, chi_nhanh_id)`. **Không có dòng = chi nhánh không bán món đó** (tự động ẩn khỏi thực đơn). Đây là bảng quyết định giá thật của đơn hàng.
-
-### 2.6. `nhom_tuy_chon` / 2.7. `tuy_chon`
-
-`nhom_tuy_chon`: `id` PK, `ten` UNIQUE (Size / Mức đường / Mức đá), `bat_buoc` BOOLEAN, `chon_nhieu` BOOLEAN, `thu_tu`.
-
-- `chon_nhieu = FALSE` + `bat_buoc = TRUE` → khách **phải chọn đúng 1** (mỗi món chỉ 1 size). Server kiểm tra bằng bảng `mon_tuy_chon`.
-- `chon_nhieu = TRUE` → cho chọn nhiều (ví dụ "Mức đá" nếu muốn cho phép).
-
-`tuy_chon`: `id` PK · `nhom_tuy_chon_id` FK ON DELETE CASCADE · `ten` · `phu_thu` BIGINT CHECK 0..1.000.000 (size L +6.000đ, đường/đá = 0) · `mac_dinh` BOOLEAN · `dang_dung` BOOLEAN. UNIQUE `(nhom_tuy_chon_id, ten)`.
-
-### 2.8. `mon_tuy_chon` — món ↔ nhóm tuỳ chọn
-
-PK `(mon_id, nhom_tuy_chon_id)`, cả hai FK ON DELETE CASCADE. Ví dụ bánh mì không gán nhóm "Mức đá" → app khách không hiện lựa chọn đó.
-
-### 2.9. `topping` / 2.10. `mon_topping`
-
-`topping`: `id` PK · `ten` UNIQUE · `gia` BIGINT CHECK 0..1.000.000 · `dang_dung`.
-`mon_topping`: PK `(mon_id, topping_id)`, FK CASCADE. Server chỉ chấp nhận topping có trong bảng này cho món tương ứng — chặn client gửi topping lạ.
-
-### 2.11. `ban` — bàn & mã QR
-
-| Cột          | Kiểu        | Ràng buộc                                                          |
-| ------------ | ----------- | ------------------------------------------------------------------ |
-| id           | BIGSERIAL   | PK                                                                 |
-| chi_nhanh_id | BIGINT      | NOT NULL, FK → chi_nhanh RESTRICT                                  |
-| ten_ban      | VARCHAR(30) | NOT NULL, UNIQUE trong chi nhánh                                   |
-| ma_qr        | VARCHAR(64) | NOT NULL, **UNIQUE**, default `encode(gen_random_bytes(16),'hex')` |
-| dang_dung    | BOOLEAN     | NOT NULL default TRUE                                              |
-
-`ma_qr` = 16 byte ngẫu nhiên do `pgcrypto` sinh → 32 ký tự hex, **không đoán được, không tuần tự**. Mất QR thì update `ma_qr` = default, QR cũ chết ngay.
-
-### 2.12. `ca_lam` — mở ca / chốt ca
-
-| Cột              | Kiểu        | Ràng buộc                      |
-| ---------------- | ----------- | ------------------------------ |
-| id               | BIGSERIAL   | PK                             |
-| chi_nhanh_id     | BIGINT      | NOT NULL, FK RESTRICT          |
-| nguoi_dung_id    | BIGINT      | NOT NULL, FK RESTRICT          |
-| tien_dau_ca      | BIGINT      | NOT NULL default 0, CHECK ≥ 0  |
-| mo_luc           | TIMESTAMPTZ | NOT NULL default now()         |
-| dong_luc         | TIMESTAMPTZ | nullable, CHECK ≥ mo_luc       |
-| doanh_thu_ca     | BIGINT      | snapshot lúc chốt              |
-| tien_mat_ky_vong | BIGINT      | snapshot lúc chốt              |
-| tien_mat_thuc_te | BIGINT      | CHECK ≥ 0                      |
-| tien_ck_thuc_te  | BIGINT      | CHECK ≥ 0                      |
-| tien_chenh_lech  | BIGINT      | **cho phép âm** (thiếu tiền)   |
-| trang_thai       | VARCHAR(10) | CHECK IN (`DANG_MO`,`DA_DONG`) |
-| ghi_chu          | TEXT        |                                |
-
-Ràng buộc mạnh:
-
-- `CHECK (trang_thai = 'DANG_MO' OR dong_luc IS NOT NULL)` — ca đã đóng phải có giờ đóng.
-- `UNIQUE INDEX ... (chi_nhanh_id) WHERE trang_thai = 'DANG_MO'` — **mỗi chi nhánh chỉ 1 ca mở**, chặn ở tầng DB, không phụ thuộc code.
-- `UNIQUE INDEX ... (nguoi_dung_id) WHERE trang_thai = 'DANG_MO'` — một nhân viên không mở 2 ca.
-
-### 2.13. `ma_giam_gia`
-
-| Cột              | Kiểu        | Ràng buộc                                                |
-| ---------------- | ----------- | -------------------------------------------------------- |
-| id               | BIGSERIAL   | PK                                                       |
-| ma               | VARCHAR(20) | NOT NULL, UNIQUE                                         |
-| loai_giam        | VARCHAR(10) | CHECK IN (`PHAN_TRAM`,`SO_TIEN`)                         |
-| gia_tri          | BIGINT      | CHECK > 0; nếu PHAN_TRAM thì ≤ 100                       |
-| don_toi_thieu    | BIGINT      | NOT NULL default 0, CHECK ≥ 0                            |
-| giam_toi_da      | BIGINT      | nullable, chỉ dùng cho PHAN_TRAM                         |
-| tu_luc / den_luc | TIMESTAMPTZ | NOT NULL, CHECK `den_luc > tu_luc`                       |
-| so_luot_toi_da   | INTEGER     | NOT NULL, CHECK > 0                                      |
-| da_dung          | INTEGER     | NOT NULL default 0, CHECK `0 ≤ da_dung ≤ so_luot_toi_da` |
-| chi_nhanh_id     | BIGINT      | FK, **NULL = toàn chuỗi**                                |
-| dang_bat         | BOOLEAN     | NOT NULL default TRUE                                    |
-
-`CHECK (da_dung <= so_luot_toi_da)` là chốt chặn cuối: kể cả khi code sai, không thể vượt lượt.
-
-### 2.14. `don_hang`
-
-| Cột                              | Kiểu         | Ràng buộc                                         |
-| -------------------------------- | ------------ | ------------------------------------------------- |
-| id                               | BIGSERIAL    | PK                                                |
-| ma_don                           | VARCHAR(20)  | NOT NULL UNIQUE, default `HD` + ngày + số thứ tự  |
-| ma_client                        | UUID         | UNIQUE — chống tạo đơn trùng khi mất mạng         |
-| chi_nhanh_id                     | BIGINT       | NOT NULL, FK RESTRICT                             |
-| ban_id                           | BIGINT       | NOT NULL, FK RESTRICT                             |
-| khach_id                         | BIGINT       | FK → nguoi_dung, **NULL = khách vãng lai**        |
-| ca_lam_id                        | BIGINT       | FK → ca_lam (ca đang mở lúc tạo đơn)              |
-| ma_giam_gia_id                   | BIGINT       | FK, nullable                                      |
-| trang_thai                       | VARCHAR(10)  | NOT NULL default `CHO_PHA`, CHECK IN 4 trạng thái |
-| tong_tien_hang                   | BIGINT       | NOT NULL, CHECK ≥ 0                               |
-| tien_giam                        | BIGINT       | NOT NULL default 0, CHECK ≥ 0                     |
-| thanh_tien                       | BIGINT       | NOT NULL                                          |
-| phuong_thuc_tt                   | VARCHAR(15)  | CHECK IN (`TIEN_MAT`,`CHUYEN_KHOAN`)              |
-| ly_do_huy                        | VARCHAR(255) | bắt buộc khi HUY                                  |
-| tao_luc / hoan_tat_luc / huy_luc | TIMESTAMPTZ  |                                                   |
-
-Bất biến kế toán ở tầng DB:
-
-```sql
-CHECK (thanh_tien = tong_tien_hang - tien_giam AND thanh_tien >= 0)
-CHECK (trang_thai <> 'HOAN_TAT' OR hoan_tat_luc IS NOT NULL)
-CHECK (trang_thai <> 'HUY' OR (huy_luc IS NOT NULL AND ly_do_huy IS NOT NULL))
-```
-
-Không có cột giá nào do client gửi — backend tính rồi ghi.
-
-### 2.15. `chi_tiet_don` — snapshot
-
-| Cột         | Kiểu         | Ràng buộc                                      |
-| ----------- | ------------ | ---------------------------------------------- |
-| id          | BIGSERIAL    | PK                                             |
-| don_hang_id | BIGINT       | NOT NULL, FK ON DELETE CASCADE                 |
-| mon_id      | BIGINT       | NOT NULL, FK RESTRICT                          |
-| ten_mon     | VARCHAR(120) | NOT NULL — **snapshot**                        |
-| don_gia     | BIGINT       | NOT NULL — **snapshot giá gốc lúc đặt**        |
-| phu_thu     | BIGINT       | NOT NULL default 0 — tổng phụ thu **1 đơn vị** |
-| so_luong    | SMALLINT     | CHECK 1..99                                    |
-| thanh_tien  | BIGINT       | CHECK `= (don_gia + phu_thu) * so_luong`       |
-
-Vì có `ten_mon` + `don_gia` riêng, sửa giá menu hôm nay **không** làm đổi hoá đơn hôm qua. Vẫn giữ `mon_id` FK để thống kê top món.
-
-### 2.16. `chi_tiet_don_tuy_chon`
-
-| Cột              | Kiểu        | Ràng buộc                                  |
-| ---------------- | ----------- | ------------------------------------------ |
-| id               | BIGSERIAL   | PK                                         |
-| chi_tiet_don_id  | BIGINT      | NOT NULL, FK ON DELETE CASCADE             |
-| tuy_chon_id      | BIGINT      | FK → tuy_chon ON DELETE SET NULL, nullable |
-| topping_id       | BIGINT      | FK → topping ON DELETE SET NULL, nullable  |
-| ten_snapshot     | VARCHAR(60) | NOT NULL                                   |
-| phu_thu_snapshot | BIGINT      | NOT NULL default 0, CHECK ≥ 0              |
-
-- `CHECK ((tuy_chon_id IS NULL) <> (topping_id IS NULL))` — mỗi dòng thuộc **đúng một** loại (XOR). Một bảng phục vụ cả size/đường/đá và topping, tránh 2 bảng gần giống nhau.
-- UNIQUE có điều kiện: mỗi dòng món chỉ chọn 1 lần mỗi tuỳ chọn / mỗi topping → chặn "2 size" ở tầng DB.
-- `ON DELETE SET NULL` + snapshot: xoá topping khỏi menu vẫn giữ được tên/giá trong đơn cũ.
-
-### 2.17. `danh_gia`
-
-`id` PK · `don_hang_id` FK CASCADE · `khach_id` FK CASCADE · `mon_id` FK CASCADE · `so_sao` SMALLINT CHECK 1..5 · `nhan_xet` VARCHAR(500) · `tao_luc`.
-`UNIQUE (don_hang_id, mon_id)` — một món trong một đơn chỉ đánh giá 1 lần.
-
-### 2.18. `lich_su_diem` — sổ cái điểm
-
-`id` PK · `khach_id` FK CASCADE · `don_hang_id` FK SET NULL · `thay_doi` INTEGER CHECK ≠ 0 · `ly_do` · `tao_luc`.
-`nguoi_dung.diem_tich_luy` là số dư; bảng này là lịch sử để đối soát khi khách thắc mắc.
-
-### 2.19. `don_hang_log` — vết trạng thái
-
-`id` PK · `don_hang_id` FK CASCADE · `tu_trang_thai` VARCHAR(10) · `den_trang_thai` NOT NULL CHECK · `nguoi_dung_id` FK SET NULL · `ghi_chu` · `tao_luc`.
-Dùng để tính thời gian pha trung bình và truy vết "ai huỷ đơn".
-
----
-
-## 3. Index và lý do
-
-| Index                                                                            | Phục vụ truy vấn                                         |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `idx_don_hang_chi_nhanh_tt (chi_nhanh_id, trang_thai, tao_luc DESC)`             | App admin poll đơn `CHO_PHA` mỗi 3s — nóng nhất hệ thống |
-| `idx_don_hang_hoan_tat (chi_nhanh_id, hoan_tat_luc) WHERE trang_thai='HOAN_TAT'` | Báo cáo doanh thu theo ngày/tuần                         |
-| `idx_don_hang_tao_luc`                                                           | Lọc theo khoảng thời gian                                |
-| `idx_don_hang_khach`                                                             | Lịch sử đơn của khách                                    |
-| `idx_don_hang_ca_lam`                                                            | Chốt ca: cộng tiền theo ca                               |
-| `idx_chi_tiet_don_mon`                                                           | Top 10 món bán chạy                                      |
-| `idx_chi_tiet_don_don_hang`                                                      | Lấy chi tiết 1 đơn                                       |
-| `ux_ca_lam_mo_theo_chi_nhanh` (partial unique)                                   | Chặn 2 ca mở cùng chi nhánh                              |
-| `idx_nguoi_dung_chi_nhanh` / `vai_tro`                                           | Danh sách nhân viên theo chi nhánh                       |
-| `idx_mon_chi_nhanh_chi_nhanh`                                                    | Load thực đơn 1 chi nhánh                                |
-| `idx_danh_gia_mon`                                                               | Điểm trung bình món                                      |
-| `idx_lich_su_diem_khach`                                                         | Lịch sử điểm                                             |
-
-Không index cột `trang_thai` đơn lẻ vì độ chọn lọc thấp — luôn đi kèm `chi_nhanh_id`.
-
----
-
-## 4. Nghiệp vụ dùng transaction: **Tạo đơn hàng**
-
-Một request `POST /api/don-hang` phải làm 4 việc "được ăn cả, ngã về không": tạo `don_hang`, tạo `chi_tiet_don`, tạo `chi_tiet_don_tuy_chon`, và trừ 1 lượt mã giảm giá. Thiếu transaction thì có thể ra đơn mà không trừ lượt (dùng mã vô hạn) hoặc trừ lượt mà không có đơn (mất lượt của khách).
-
-```js
-// be/src/services/donHang.js
-const client = await pool.connect();
-try {
-  await client.query("BEGIN");
-
-  // (1) Khoá ca đang mở của chi nhánh.
-  //     FOR UPDATE ngăn việc chốt ca chen giữa lúc đang tạo đơn.
-  const {
-    rows: [ca],
-  } = await client.query(
-    `SELECT id FROM ca_lam
-      WHERE chi_nhanh_id = $1 AND trang_thai = 'DANG_MO'
-      FOR UPDATE`,
-    [chiNhanhId],
-  );
-  if (!ca) throw new AppError(409, "CHUA_MO_CA");
-
-  // (2) Đọc GIÁ THẬT từ DB. Bỏ qua hoàn toàn mọi field giá client gửi lên.
-  const monIds = items.map((i) => i.mon_id);
-  const { rows: dsMon } = await client.query(
-    `SELECT m.id, m.ten, m.dang_ban, mc.gia_co_ban, mc.het_hang
-       FROM mon m
-       JOIN mon_chi_nhanh mc
-         ON mc.mon_id = m.id AND mc.chi_nhanh_id = $1
-      WHERE m.id = ANY($2::bigint[])`,
-    [chiNhanhId, monIds],
-  );
-
-  // (3) Kiểm tra + tính tiền (hàm thuần, không đụng DB)
-  const { tongTienHang, dongMon } = tinhTien(dsMon, items); // ném 400 nếu món hết hàng / không bán
-
-  // (4) Tính giảm giá — cũng từ DB
-  let tienGiam = 0;
-  if (maGiamGiaId) {
-    tienGiam = await tinhGiamGia(client, maGiamGiaId, tongTienHang);
-  }
-
-  // (5) Tạo đơn
-  const {
-    rows: [don],
-  } = await client.query(
-    `INSERT INTO don_hang
-       (ma_client, chi_nhanh_id, ban_id, khach_id, ca_lam_id, ma_giam_gia_id,
-        tong_tien_hang, tien_giam, thanh_tien, phuong_thuc_tt, ghi_chu)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-     RETURNING id, ma_don, thanh_tien`,
-    [
-      maClient,
-      chiNhanhId,
-      banId,
-      khachId,
-      ca.id,
-      maGiamGiaId,
-      tongTienHang,
-      tienGiam,
-      tongTienHang - tienGiam,
-      phuongThucTt,
-      ghiChu,
-    ],
-  );
-
-  // (6) Chi tiết đơn + snapshot tuỳ chọn
-  for (const d of dongMon) {
-    const {
-      rows: [ct],
-    } = await client.query(
-      `INSERT INTO chi_tiet_don
-         (don_hang_id, mon_id, ten_mon, don_gia, phu_thu, so_luong, thanh_tien, ghi_chu)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [
-        don.id,
-        d.mon_id,
-        d.ten_mon,
-        d.don_gia,
-        d.phu_thu,
-        d.so_luong,
-        d.thanh_tien,
-        d.ghi_chu,
-      ],
-    );
-    for (const tc of d.tuy_chon) {
-      await client.query(
-        `INSERT INTO chi_tiet_don_tuy_chon
-           (chi_tiet_don_id, tuy_chon_id, topping_id, ten_snapshot, phu_thu_snapshot)
-         VALUES ($1,$2,$3,$4,$5)`,
-        [ct.id, tc.tuy_chon_id, tc.topping_id, tc.ten, tc.phu_thu],
-      );
-    }
-  }
-
-  // (7) Trừ lượt mã — UPDATE có điều kiện, an toàn khi 2 khách tranh lượt cuối
-  if (maGiamGiaId) {
-    const upd = await client.query(
-      `UPDATE ma_giam_gia
-          SET da_dung = da_dung + 1
-        WHERE id = $1
-          AND dang_bat
-          AND now() BETWEEN tu_luc AND den_luc
-          AND da_dung < so_luot_toi_da
-        RETURNING id`,
-      [maGiamGiaId],
-    );
-    if (upd.rowCount === 0) throw new AppError(400, "MA_HET_LUOT");
-  }
-
-  await client.query("COMMIT");
-  return don;
-} catch (err) {
-  await client.query("ROLLBACK"); // huỷ toàn bộ: không đơn, không trừ lượt
-  throw err;
-} finally {
-  client.release();
-}
-```
-
-**Điểm cần nói khi bảo vệ:**
-
-- `rowCount === 0` ở bước 7 xảy ra khi một request khác vừa dùng lượt cuối → `ROLLBACK` xoá luôn đơn vừa insert ở bước 5. Không có chuyện "đơn tạo rồi mà mã không trừ".
-- `FOR UPDATE` ở bước 1 chặn race condition với "chốt ca": ca không thể bị đóng trong lúc đơn đang được ghi vào ca đó.
-- Giá đọc lại từ DB **bên trong** transaction — kể cả khi admin đang sửa giá ở tab khác.
-
-**Transaction thứ hai (ngắn) — hoàn tất đơn + cộng điểm:**
-
-```sql
-BEGIN;
-UPDATE don_hang
-   SET trang_thai = 'HOAN_TAT', hoan_tat_luc = now()
- WHERE id = $1 AND trang_thai = 'DANG_PHA'
-RETURNING id, thanh_tien, khach_id;        -- 0 dòng => transition sai, ROLLBACK
-
--- chỉ chạy nếu đơn có khách
-UPDATE nguoi_dung SET diem_tich_luy = diem_tich_luy + $diem WHERE id = $khach;
-INSERT INTO lich_su_diem (khach_id, don_hang_id, thay_doi, ly_do)
-VALUES ($khach, $1, $diem, 'Hoàn tất đơn ' || $ma_don);
-
-INSERT INTO don_hang_log (don_hang_id, tu_trang_thai, den_trang_thai, nguoi_dung_id)
-VALUES ($1, 'DANG_PHA', 'HOAN_TAT', $quanLyId);
-COMMIT;
-```
-
----
-
-## Cập nhật checkpoint tuần 11 – 29/11/2026
-
-Thiết kế CSDL được kế thừa từ hồ sơ phân tích tuần 9.
-
-Kết quả đối chiếu và kiểm tra:
-
-- Schema hiện hành: 19 bảng.
-- Số dòng khai báo khóa ngoại REFERENCES: 30.
-- Danh sách bảng khớp với thiết kế tuần 9.
-- CSDL Supabase kết nối backend thành công.
-- Dữ liệu demo: 3 chi nhánh, 32 món, 30 bàn, 66 đơn hàng.
-- Backend trên Render kết nối CSDL thành công.
-
-Tệp schema và seed hiện hành:
-
-- `backend/db/schema.sql`
-- `backend/db/seed.sql`
-
-Chưa thay đổi cấu trúc CSDL tại checkpoint tuần 11.
-
-Việc đối chiếu chi tiết từng ràng buộc và kiểm thử
-transaction sẽ tiếp tục trong các mốc tiếp theo.
-
-
-## Final Backend Completion · Migration sau Rev10
-
-[Migration 23/12](../backend/db/migrations/20261223-voucher-scope-topping.sql) thêm phần mở rộng phạm vi voucher và snapshot số lượng topping trong một transaction. Các mô tả 19 bảng phía trên là mốc lịch sử.
-
-- `ma_giam_gia.chi_nhanh_id` vẫn là chi nhánh mốc. Giá trị `NULL` là toàn chuỗi. Các chi nhánh thêm nằm ở `ma_giam_gia_chi_nhanh`. Khóa ngoại kép gắn từng dòng với mã và mốc hợp lệ. PK chặn trùng và CHECK chặn lặp mốc. FK chi nhánh chặn tham chiếu không tồn tại.
-- `phien_ban_cau_hinh` khởi tạo 0. API tăng phiên bản khi sửa cấu hình hoặc đổi cờ. Tạo đơn chỉ tăng `da_dung` trên cùng phiên bản, giữ một bộ đếm toàn bộ phạm vi.
-- `chi_tiet_don_tuy_chon.so_luong_topping` mặc định 1, CHECK giới hạn 1–5 và yêu cầu tùy chọn thường giữ 1. `phu_thu_snapshot` lưu giá mỗi phần hoặc mỗi tùy chọn.
-- Đơn, giá, snapshot, voucher và bộ đếm cũ giữ nguyên. Không chạy seed trên CSDL đã có. Chạy migration trước khi đưa Backend mới vào phục vụ.
+# Cơ sở dữ liệu hiện hành — PostgreSQL / Supabase
+
+**Cập nhật 28/12/2026 · Baseline 8d56305.** Nguồn chuẩn: [schema.sql](../backend/db/schema.sql), [migration 23/12](../backend/db/migrations/20261223-voucher-scope-topping.sql) và [seed.sql](../backend/db/seed.sql). Tài liệu thiết kế trước đây lưu trong [lịch sử trước đồng bộ](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/blob/8d5630551577511dba51f5b35744157c036792c4/docs/database.md); [hồ sơ tuần 9](week9/final.pdf), [tuần 11](week11/checkpoint-week11.pdf) giữ nguyên mốc 19 bảng/30 FK.
+
+## 1. ERD và nhóm bảng
+
+Schema cuối có **20 bảng, 32 khai báo FK** (FK composite tính là một ràng buộc), chia ba nhóm:
+
+- Thực đơn (8): nhom_mon, mon, mon_chi_nhanh, nhom_tuy_chon, tuy_chon, mon_tuy_chon, topping, mon_topping.
+- Vận hành/khuyến mãi (6): chi_nhanh, nguoi_dung, ban, ca_lam, ma_giam_gia, ma_giam_gia_chi_nhanh.
+- Giao dịch/lịch sử (6): don_hang, chi_tiet_don, chi_tiet_don_tuy_chon, danh_gia, lich_su_diem, don_hang_log.
+
+![ERD 20 bảng](week15/diagrams/erd-tong-quan.svg)
+
+[Thực đơn](week15/diagrams/erd-thuc-don.svg) · [Vận hành](week15/diagrams/erd-van-hanh.svg) · [Giao dịch](week15/diagrams/erd-giao-dich.svg) · [PNG và nguồn](week15/diagrams/README.md).
+
+PR19 thêm bảng liên kết phạm vi voucher, `ma_giam_gia_chi_nhanh`, với FK chi nhánh và FK composite liên kết voucher + chi nhánh mốc; thêm `phien_ban_cau_hinh` ở voucher và `so_luong_topping` ở snapshot tùy chọn. Voucher toàn chuỗi dùng chi_nhanh_id NULL; voucher tập chi nhánh dùng cấu hình liên kết/chi nhánh mốc. Các bản ghi voucher một CN cũ và topping một phần được giữ tương thích; số bảng cũ không bị thay tên.
+
+## 2. Từ điển dữ liệu hiện hành
+
+> Kiểu và khóa lấy từ schema.sql. PK là khóa chính; FK là khóa ngoại; dấu * là NOT NULL hoặc thuộc PK. Các ràng buộc chi tiết xem trực tiếp SQL.
+
+### `chi_nhanh`
+
+Thông tin và giờ hoạt động từng chi nhánh.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ten` | `VARCHAR(100)` | * |
+| `dia_chi` | `VARCHAR(255)` | * |
+| `quan` | `VARCHAR(50)` | * |
+| `sdt` | `VARCHAR(15)` | nullable |
+| `gio_mo` | `TIME` | * |
+| `gio_dong` | `TIME` | * |
+| `dang_hoat_dong` | `BOOLEAN` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_chi_nhanh_gio CHECK (gio_dong > gio_mo)`
+- `CONSTRAINT ck_chi_nhanh_sdt CHECK (sdt IS NULL OR sdt ~ '^0[0-9]{9,10}$')`
+- `CONSTRAINT uq_chi_nhanh_ten UNIQUE (ten)`
+
+### `nguoi_dung`
+
+Tài khoản, quyền, chi nhánh hiện hành và điểm.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ho_ten` | `VARCHAR(100)` | * |
+| `sdt` | `VARCHAR(15)` | * |
+| `email` | `VARCHAR(120)` | nullable |
+| `mat_khau_hash` | `VARCHAR(72)` | * |
+| `vai_tro` | `VARCHAR(20)` | * |
+| `chi_nhanh_id` | `BIGINT` | FK nullable |
+| `diem_tich_luy` | `INTEGER` | * |
+| `bi_khoa` | `BOOLEAN` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_nguoi_dung_vai_tro CHECK (vai_tro IN ('CHU_CHUOI', 'QUAN_LY', 'KHACH'))`
+- `CONSTRAINT ck_nguoi_dung_quan_ly_co_chi_nhanh CHECK (vai_tro <> 'QUAN_LY' OR chi_nhanh_id IS NOT NULL)`
+- `CONSTRAINT ck_nguoi_dung_khong_gan_chi_nhanh CHECK (vai_tro NOT IN ('CHU_CHUOI', 'KHACH') OR chi_nhanh_id IS NULL)`
+- `CONSTRAINT ck_nguoi_dung_sdt CHECK (sdt ~ '^0[0-9]{9,10}$')`
+- `CONSTRAINT ck_nguoi_dung_diem CHECK (diem_tich_luy >= 0)`
+- `CONSTRAINT uq_nguoi_dung_sdt UNIQUE (sdt)`
+- `CONSTRAINT uq_nguoi_dung_email UNIQUE (email)`
+
+### `nhom_mon`
+
+Nhóm thực đơn.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ten` | `VARCHAR(60)` | * |
+| `thu_tu` | `SMALLINT` | * |
+| `dang_hien` | `BOOLEAN` | * |
+
+- `CONSTRAINT uq_nhom_mon_ten UNIQUE (ten)`
+
+### `mon`
+
+Món gốc, không mang giá bán chung.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `nhom_mon_id` | `BIGINT` | FK * |
+| `ten` | `VARCHAR(120)` | * |
+| `mo_ta` | `TEXT` | nullable |
+| `anh_url` | `TEXT` | nullable |
+| `dang_ban` | `BOOLEAN` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_mon_anh_url CHECK (anh_url IS NULL OR anh_url ~* '^https?://')`
+- `CONSTRAINT uq_mon_ten_trong_nhom UNIQUE (nhom_mon_id, ten)`
+
+### `mon_chi_nhanh`
+
+Giá và cờ hết hàng theo từng chi nhánh.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `mon_id` | `BIGINT` | PK/FK * |
+| `chi_nhanh_id` | `BIGINT` | PK/FK * |
+| `gia_co_ban` | `BIGINT` | * |
+| `het_hang` | `BOOLEAN` | * |
+
+- `CONSTRAINT ck_mcn_gia CHECK (gia_co_ban BETWEEN 0 AND 10000000)`
+
+### `nhom_tuy_chon`
+
+Nhóm size, đường, đá; bắt buộc/chọn nhiều.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ten` | `VARCHAR(50)` | * |
+| `bat_buoc` | `BOOLEAN` | * |
+| `chon_nhieu` | `BOOLEAN` | * |
+| `thu_tu` | `SMALLINT` | * |
+
+- `CONSTRAINT uq_nhom_tuy_chon_ten UNIQUE (ten)`
+
+### `tuy_chon`
+
+Giá trị lựa chọn và phụ thu.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `nhom_tuy_chon_id` | `BIGINT` | FK * |
+| `ten` | `VARCHAR(50)` | * |
+| `phu_thu` | `BIGINT` | * |
+| `mac_dinh` | `BOOLEAN` | * |
+| `dang_dung` | `BOOLEAN` | * |
+
+- `CONSTRAINT ck_tuy_chon_phu_thu CHECK (phu_thu BETWEEN 0 AND 1000000)`
+- `CONSTRAINT uq_tuy_chon_ten_trong_nhom UNIQUE (nhom_tuy_chon_id, ten)`
+
+### `mon_tuy_chon`
+
+Liên kết món với nhóm tùy chọn.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `mon_id` | `BIGINT` | PK/FK * |
+| `nhom_tuy_chon_id` | `BIGINT` | PK/FK * |
+
+
+### `topping`
+
+Danh mục topping và giá mỗi phần.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ten` | `VARCHAR(60)` | * |
+| `gia` | `BIGINT` | * |
+| `dang_dung` | `BOOLEAN` | * |
+
+- `CONSTRAINT uq_topping_ten UNIQUE (ten)`
+- `CONSTRAINT ck_topping_gia CHECK (gia BETWEEN 0 AND 1000000)`
+
+### `mon_topping`
+
+Liên kết món với topping.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `mon_id` | `BIGINT` | PK/FK * |
+| `topping_id` | `BIGINT` | PK/FK * |
+
+
+### `ban`
+
+Bàn và mã QR.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `chi_nhanh_id` | `BIGINT` | FK * |
+| `ten_ban` | `VARCHAR(30)` | * |
+| `ma_qr` | `VARCHAR(64)` | * |
+| `dang_dung` | `BOOLEAN` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT uq_ban_ma_qr UNIQUE (ma_qr)`
+- `CONSTRAINT uq_ban_ten_trong_chi_nhanh UNIQUE (chi_nhanh_id, ten_ban)`
+- `CONSTRAINT ck_ban_ma_qr CHECK (char_length(ma_qr) >= 16)`
+
+### `ca_lam`
+
+Ca mở/chốt và đối soát theo chi nhánh/quản lý.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `chi_nhanh_id` | `BIGINT` | FK * |
+| `nguoi_dung_id` | `BIGINT` | FK * |
+| `tien_dau_ca` | `BIGINT` | * |
+| `mo_luc` | `TIMESTAMPTZ` | * |
+| `dong_luc` | `TIMESTAMPTZ` | nullable |
+| `doanh_thu_ca` | `BIGINT` | nullable |
+| `tien_mat_ky_vong` | `BIGINT` | nullable |
+| `tien_mat_thuc_te` | `BIGINT` | nullable |
+| `tien_ck_thuc_te` | `BIGINT` | nullable |
+| `tien_chenh_lech` | `BIGINT` | nullable |
+| `trang_thai` | `VARCHAR(10)` | * |
+| `ghi_chu` | `TEXT` | nullable |
+
+- `CONSTRAINT ck_ca_lam_trang_thai CHECK (trang_thai IN ('DANG_MO', 'DA_DONG'))`
+- `CONSTRAINT ck_ca_lam_tien_dau_ca CHECK (tien_dau_ca >= 0)`
+- `CONSTRAINT ck_ca_lam_thoi_gian CHECK (dong_luc IS NULL OR dong_luc >= mo_luc)`
+- `CONSTRAINT ck_ca_lam_da_dong_co_thoi_diem CHECK (trang_thai = 'DANG_MO' OR dong_luc IS NOT NULL)`
+- `CONSTRAINT ck_ca_lam_tien_thuc_te CHECK ((tien_mat_thuc_te IS NULL OR tien_mat_thuc_te >= 0) AND (tien_ck_thuc_te IS NULL OR tien_ck_thuc_te >= 0))`
+
+### `ma_giam_gia`
+
+Cấu hình voucher, mốc chi nhánh, phiên bản và lượt dùng.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ma` | `VARCHAR(20)` | * |
+| `loai_giam` | `VARCHAR(10)` | * |
+| `gia_tri` | `BIGINT` | * |
+| `don_toi_thieu` | `BIGINT` | * |
+| `giam_toi_da` | `BIGINT` | nullable |
+| `tu_luc` | `TIMESTAMPTZ` | * |
+| `den_luc` | `TIMESTAMPTZ` | * |
+| `so_luot_toi_da` | `INTEGER` | * |
+| `da_dung` | `INTEGER` | * |
+| `chi_nhanh_id` | `BIGINT` | FK nullable |
+| `dang_bat` | `BOOLEAN` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+| `phien_ban_cau_hinh` | `BIGINT` | * |
+
+- `CONSTRAINT ck_ma_giam_gia_loai CHECK (loai_giam IN ('PHAN_TRAM', 'SO_TIEN'))`
+- `CONSTRAINT ck_ma_giam_gia_gia_tri CHECK (gia_tri > 0 AND (loai_giam <> 'PHAN_TRAM' OR gia_tri <= 100))`
+- `CONSTRAINT ck_ma_giam_gia_thoi_gian CHECK (den_luc > tu_luc)`
+- `CONSTRAINT ck_ma_giam_gia_luot CHECK (so_luot_toi_da > 0 AND da_dung >= 0 AND da_dung <= so_luot_toi_da)`
+- `CONSTRAINT ck_ma_giam_gia_don_toi_thieu CHECK (don_toi_thieu >= 0)`
+- `CONSTRAINT ck_ma_giam_gia_giam_toi_da CHECK (giam_toi_da IS NULL OR giam_toi_da > 0)`
+- `CONSTRAINT uq_voucher_cn_moc UNIQUE (id, chi_nhanh_id)`
+- `CONSTRAINT uq_ma_giam_gia_ma UNIQUE (ma)`
+
+### `ma_giam_gia_chi_nhanh`
+
+Chi nhánh bổ sung trong phạm vi voucher nhiều chi nhánh.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `ma_giam_gia_id` | `BIGINT` | PK/FK * |
+| `chi_nhanh_moc_id` | `BIGINT` | FK * |
+| `chi_nhanh_id` | `BIGINT` | PK/FK * |
+
+- `CONSTRAINT ck_voucher_cn_bo_sung CHECK (chi_nhanh_id <> chi_nhanh_moc_id)`
+
+### `don_hang`
+
+Đơn, tổng tiền, trạng thái, UUID ý định và ca.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `ma_don` | `VARCHAR(20)` | * |
+| `ma_client` | `UUID` | nullable |
+| `chi_nhanh_id` | `BIGINT` | FK * |
+| `ban_id` | `BIGINT` | FK * |
+| `khach_id` | `BIGINT` | FK nullable |
+| `ca_lam_id` | `BIGINT` | FK nullable |
+| `ma_giam_gia_id` | `BIGINT` | FK nullable |
+| `trang_thai` | `VARCHAR(10)` | * |
+| `tong_tien_hang` | `BIGINT` | * |
+| `tien_giam` | `BIGINT` | * |
+| `thanh_tien` | `BIGINT` | * |
+| `phuong_thuc_tt` | `VARCHAR(15)` | * |
+| `ghi_chu` | `VARCHAR(255)` | nullable |
+| `ly_do_huy` | `VARCHAR(255)` | nullable |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+| `hoan_tat_luc` | `TIMESTAMPTZ` | nullable |
+| `huy_luc` | `TIMESTAMPTZ` | nullable |
+
+- `CONSTRAINT ck_don_hang_trang_thai CHECK (trang_thai IN ('CHO_PHA', 'DANG_PHA', 'HOAN_TAT', 'HUY'))`
+- `CONSTRAINT ck_don_hang_phuong_thuc_tt CHECK (phuong_thuc_tt IN ('TIEN_MAT', 'CHUYEN_KHOAN'))`
+- `CONSTRAINT ck_don_hang_tien CHECK (tong_tien_hang >= 0 AND tien_giam >= 0 AND thanh_tien = tong_tien_hang - tien_giam AND thanh_tien >= 0)`
+- `CONSTRAINT ck_don_hang_hoan_tat CHECK (trang_thai <> 'HOAN_TAT' OR hoan_tat_luc IS NOT NULL)`
+- `CONSTRAINT ck_don_hang_huy CHECK (trang_thai <> 'HUY' OR (huy_luc IS NOT NULL AND ly_do_huy IS NOT NULL))`
+- `CONSTRAINT uq_don_hang_ma_don UNIQUE (ma_don)`
+- `CONSTRAINT uq_don_hang_ma_client UNIQUE (ma_client)`
+
+### `chi_tiet_don`
+
+Snapshot tên món, giá, phụ thu và số lượng ly.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `don_hang_id` | `BIGINT` | FK * |
+| `mon_id` | `BIGINT` | FK * |
+| `ten_mon` | `VARCHAR(120)` | * |
+| `don_gia` | `BIGINT` | * |
+| `phu_thu` | `BIGINT` | * |
+| `so_luong` | `SMALLINT` | * |
+| `thanh_tien` | `BIGINT` | * |
+| `ghi_chu` | `VARCHAR(255)` | nullable |
+
+- `CONSTRAINT ck_chi_tiet_don_so_luong CHECK (so_luong BETWEEN 1 AND 99)`
+- `CONSTRAINT ck_chi_tiet_don_gia CHECK (don_gia >= 0 AND phu_thu >= 0)`
+- `CONSTRAINT ck_chi_tiet_don_thanh_tien CHECK (thanh_tien = (don_gia + phu_thu) * so_luong)`
+
+### `chi_tiet_don_tuy_chon`
+
+Snapshot tùy chọn/topping và số phần.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `chi_tiet_don_id` | `BIGINT` | FK * |
+| `tuy_chon_id` | `BIGINT` | FK nullable |
+| `topping_id` | `BIGINT` | FK nullable |
+| `ten_snapshot` | `VARCHAR(60)` | * |
+| `phu_thu_snapshot` | `BIGINT` | * |
+| `so_luong_topping` | `SMALLINT` | * |
+
+- `CONSTRAINT ck_ctdtc_xor CHECK ((tuy_chon_id IS NULL) <> (topping_id IS NULL))`
+- `CONSTRAINT ck_ctdtc_phu_thu CHECK (phu_thu_snapshot >= 0)`
+- `CONSTRAINT ck_ctdtc_so_luong_topping CHECK ( so_luong_topping BETWEEN 1 AND 5 AND (topping_id IS NOT NULL OR so_luong_topping = 1) )`
+
+### `danh_gia`
+
+Đánh giá món thuộc đơn của khách.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `don_hang_id` | `BIGINT` | FK * |
+| `khach_id` | `BIGINT` | FK * |
+| `mon_id` | `BIGINT` | FK * |
+| `so_sao` | `SMALLINT` | * |
+| `nhan_xet` | `VARCHAR(500)` | nullable |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_danh_gia_so_sao CHECK (so_sao BETWEEN 1 AND 5)`
+- `CONSTRAINT uq_danh_gia_mot_lan UNIQUE (don_hang_id, mon_id)`
+
+### `lich_su_diem`
+
+Sổ cái biến động điểm.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `khach_id` | `BIGINT` | FK * |
+| `don_hang_id` | `BIGINT` | FK nullable |
+| `thay_doi` | `INTEGER` | * |
+| `ly_do` | `VARCHAR(100)` | * |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_lsd_thay_doi CHECK (thay_doi <> 0)`
+
+### `don_hang_log`
+
+Dấu vết chuyển trạng thái đơn.
+
+| Cột | Kiểu | Khóa / bắt buộc |
+|---|---|---|
+| `id` | `BIGSERIAL` | PK * |
+| `don_hang_id` | `BIGINT` | FK * |
+| `tu_trang_thai` | `VARCHAR(10)` | nullable |
+| `den_trang_thai` | `VARCHAR(10)` | * |
+| `nguoi_dung_id` | `BIGINT` | FK nullable |
+| `ghi_chu` | `VARCHAR(255)` | nullable |
+| `tao_luc` | `TIMESTAMPTZ` | * |
+
+- `CONSTRAINT ck_log_trang_thai CHECK (den_trang_thai IN ('CHO_PHA', 'DANG_PHA', 'HOAN_TAT', 'HUY'))`
+
+## 3. Danh sách 32 khóa ngoại
+
+| Bảng/cột con | Bảng/cột cha | Xóa cha |
+|---|---|---|
+| `nguoi_dung(chi_nhanh_id)` | `chi_nhanh(id)` | RESTRICT/NO ACTION |
+| `mon(nhom_mon_id)` | `nhom_mon(id)` | RESTRICT/NO ACTION |
+| `mon_chi_nhanh(mon_id)` | `mon(id)` | CASCADE |
+| `mon_chi_nhanh(chi_nhanh_id)` | `chi_nhanh(id)` | CASCADE |
+| `tuy_chon(nhom_tuy_chon_id)` | `nhom_tuy_chon(id)` | CASCADE |
+| `mon_tuy_chon(mon_id)` | `mon(id)` | CASCADE |
+| `mon_tuy_chon(nhom_tuy_chon_id)` | `nhom_tuy_chon(id)` | CASCADE |
+| `mon_topping(mon_id)` | `mon(id)` | CASCADE |
+| `mon_topping(topping_id)` | `topping(id)` | CASCADE |
+| `ban(chi_nhanh_id)` | `chi_nhanh(id)` | RESTRICT/NO ACTION |
+| `ca_lam(chi_nhanh_id)` | `chi_nhanh(id)` | RESTRICT/NO ACTION |
+| `ca_lam(nguoi_dung_id)` | `nguoi_dung(id)` | RESTRICT/NO ACTION |
+| `ma_giam_gia(chi_nhanh_id)` | `chi_nhanh(id)` | CASCADE |
+| `ma_giam_gia_chi_nhanh(chi_nhanh_id)` | `chi_nhanh(id)` | RESTRICT/NO ACTION |
+| `ma_giam_gia_chi_nhanh(ma_giam_gia_id, chi_nhanh_moc_id)` | `ma_giam_gia(id, chi_nhanh_id)` | CASCADE |
+| `don_hang(chi_nhanh_id)` | `chi_nhanh(id)` | RESTRICT/NO ACTION |
+| `don_hang(ban_id)` | `ban(id)` | RESTRICT/NO ACTION |
+| `don_hang(khach_id)` | `nguoi_dung(id)` | SET NULL |
+| `don_hang(ca_lam_id)` | `ca_lam(id)` | SET NULL |
+| `don_hang(ma_giam_gia_id)` | `ma_giam_gia(id)` | SET NULL |
+| `chi_tiet_don(don_hang_id)` | `don_hang(id)` | CASCADE |
+| `chi_tiet_don(mon_id)` | `mon(id)` | RESTRICT/NO ACTION |
+| `chi_tiet_don_tuy_chon(chi_tiet_don_id)` | `chi_tiet_don(id)` | CASCADE |
+| `chi_tiet_don_tuy_chon(tuy_chon_id)` | `tuy_chon(id)` | SET NULL |
+| `chi_tiet_don_tuy_chon(topping_id)` | `topping(id)` | SET NULL |
+| `danh_gia(don_hang_id)` | `don_hang(id)` | CASCADE |
+| `danh_gia(khach_id)` | `nguoi_dung(id)` | CASCADE |
+| `danh_gia(mon_id)` | `mon(id)` | CASCADE |
+| `lich_su_diem(khach_id)` | `nguoi_dung(id)` | CASCADE |
+| `lich_su_diem(don_hang_id)` | `don_hang(id)` | SET NULL |
+| `don_hang_log(don_hang_id)` | `don_hang(id)` | CASCADE |
+| `don_hang_log(nguoi_dung_id)` | `nguoi_dung(id)` | SET NULL |
+
+## 4. Quy tắc toàn vẹn và nghiệp vụ
+
+- Giá theo khóa (mon_id, chi_nhanh_id), không đặt giá gốc chung tại mon. Phụ thu tùy chọn/topping dùng chung; tiền nguyên đồng BIGINT.
+- Chi tiết đơn giữ tên món, đơn giá, phụ thu, số lượng và snapshot lựa chọn. Topping: giá từng phần nhân số phần trước khi nhân số lượng món. Dữ liệu trước migration mặc định một phần.
+- UUID ma_client duy nhất, replay phải khớp ý định/principal; khóa QR ngẫu nhiên 32 hex không dùng ID bàn.
+- Lượt voucher, ca, đơn, các chi tiết và log thay đổi trong transaction có guard; khi quote dự kiến khác số tiền server tính lại, trả 409 trước khi ghi.
+- Partial unique index giới hạn ca mở theo CN và người dùng; state machine kiểm điều kiện hợp lệ. Đơn HOAN_TAT cộng điểm thành viên cùng transaction.
+- UNIQUE đánh giá theo đơn/món; DB giữ tham chiếu khách, đơn, món; kiểm quyền và trạng thái tại backend.
+- Các index/unique/check và DELETE CASCADE/RESTRICT/SET NULL theo schema (không suy từ hình). Timestamps lưu TIMESTAMPTZ; báo cáo theo Asia/Ho_Chi_Minh. Mật khẩu lưu hash, không trả hash.
+
+## 5. Migration và dữ liệu
+
+Migration 20261223 dành cho DB đã có 19 bảng. Kiểm thử QA ghi nhận 5/5 schema mới, 4/4 migration, bảo toàn dữ liệu 19 bảng cũ. Không suy diễn đã thực hiện đầy đủ quy trình migration production chỉ từ log Render. Xem [handover BE01–06](week13/HANDOVER-FINAL-BACKEND-COMPLETION.md).
+
+**Cảnh báo:** schema/seed có thao tác DROP/reset; chỉ sử dụng trên DB trống hoặc môi trường demo/QA được phép reset. Không chạy reset trên Supabase đang phục vụ. Sao lưu và kiểm staging trước migration.
+
+Dữ liệu W11 ghi nhận 3 chi nhánh, 32 món, 30 bàn, 66 đơn trong 14 ngày (không phải thống kê live ngày 28/12). Xem [checkpoint](week11/checkpoint-week11.pdf) và [QA cuối](week15/QA-RELEASE.md).

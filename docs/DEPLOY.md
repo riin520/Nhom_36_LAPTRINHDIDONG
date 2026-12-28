@@ -1,306 +1,115 @@
-# Hướng dẫn triển khai – Nhóm 36
+# Triển khai, chạy dự án và đóng gói release
 
-**Phiên bản:** Checkpoint tuần 11.
-**Ngày cập nhật:** 29/11/2026.
-**Phụ trách triển khai:** P4 – Nguyễn Tuấn Thành.
+**Cập nhật 28/12/2026 · Baseline 8d56305.** Hướng dẫn hiện hành sau tích hợp hai app. Hồ sơ triển khai [tuần 11](week11/checkpoint-week11.pdf) và [phiên bản trước đồng bộ](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/blob/8d5630551577511dba51f5b35744157c036792c4/docs/DEPLOY.md) giữ nguyên nhánh deploy/week11 và kết quả cũ.
 
-## 1. Kiến trúc triển khai
+## 1. Kiến trúc
 
-- Database: PostgreSQL trên Supabase.
-- Backend: Node.js / Express trên Render.
-- App Admin: Android Java/XML.
-- App Client: Flutter/Dart.
+![Kiến trúc](week15/diagrams/kien-truc.svg)
 
-Hai ứng dụng sử dụng chung REST API trực tuyến.
+Android Admin Java/XML/Retrofit và Flutter Client/Dart gọi Backend HTTPS. Express/Node20 kết nối PostgreSQL Supabase bằng connection pooler Session mode cổng 5432; không đặt khóa DB trong APK.
 
-## 2. Cơ sở dữ liệu Supabase
+- URL: https://nhom-36-laptrinhdidong-backend-api.onrender.com
+- Health: https://nhom-36-laptrinhdidong-backend-api.onrender.com/health
 
-Các tệp SQL:
+## 2. Backend local (Windows CMD)
 
-- `backend/db/schema.sql`
-- `backend/db/seed.sql`
-
-Thiết kế gồm 19 bảng và 30 khai báo khóa ngoại.
-
-Dữ liệu demo đã xác minh tại tuần 11:
-
-| Dữ liệu   | Số lượng |
-| --------- | -------: |
-| Chi nhánh |        3 |
-| Món       |       32 |
-| Bàn       |       30 |
-| Đơn hàng  |       66 |
-
-Backend sử dụng DATABASE_URL để kết nối PostgreSQL.
-
-Khuyến nghị sử dụng Supabase Session Pooler,
-cổng 5432, phù hợp với môi trường backend hiện tại.
-
-Thông tin kết nối phải lấy từ Supabase Dashboard
-và lưu dưới dạng biến môi trường.
-
-Không đưa mật khẩu database vào tài liệu hoặc GitHub.
-
-Không chạy lại schema hoặc seed trên CSDL đang hoạt động
-nếu chưa kiểm tra nguy cơ mất hoặc trùng dữ liệu.
-
-## 3. Chạy Backend local
-
-Yêu cầu:
-
-- Node.js 20 trở lên.
-- npm.
-- Kết nối Supabase hợp lệ.
-
-Từ thư mục gốc repository:
+Yêu cầu Node.js 20, npm, PostgreSQL/Supabase được phép truy cập. Từ gốc repo:
 
 ```cmd
 cd backend
 npm ci
-```
-
-Nếu chưa có file `.env`:
-
-```cmd
 copy .env.example .env
 ```
 
-Cấu hình DATABASE_URL và JWT_SECRET cùng các biến
-cần thiết theo `.env.example`.
-
-Không ghi đè file `.env` đang sử dụng.
-
-Khởi động:
+Điền DATABASE_URL và JWT_SECRET đủ mạnh, cấu hình JWT_EXPIRES_IN (mặc định dự án 12h), PORT, NODE_ENV và SUPABASE_* nếu cần. Không công khai giá trị thật. Chỉ chạy `npm run db:reset` trên DB test trống/được phép xóa; schema/seed có DROP. DB đã tồn tại dùng [migration](../backend/db/migrations/20261223-voucher-scope-topping.sql) sau sao lưu và kiểm thử.
 
 ```cmd
 npm start
 ```
 
-Backend local:
+Trong CMD khác, gọi `curl http://localhost:3000/health` (đổi cổng theo .env). Kiểm thử bằng `npm test`; suite opt-in QA chỉ chạy trên DB riêng theo guard, không chạy write test với production.
 
-http://localhost:3000
+## 3. Render hiện hành
 
-Kiểm thử:
+| Cấu hình | Giá trị ghi nhận ngày 27/12 |
+| --- | --- |
+| Source | main, 8d5630551577511dba51f5b35744157c036792c4 |
+| Root Directory | backend |
+| Runtime | Node 20.20.2 (NODE_VERSION=20) |
+| Build | npm ci |
+| Start | node src/index.js |
+| Health | /health |
+| Env | DATABASE_URL, JWT_SECRET, các biến cần thiết (bí mật do PM quản lý) |
 
-```cmd
-npm test
-```
+Log PM: build successful, API cổng 10000, kết nối CSDL thành công, service live 19:18:54 ICT ngày 27/12. Tệp [render.yaml](../render.yaml) thuộc cấu hình theo repo; cấu hình thực chạy xác nhận bằng dashboard/log, không suy từ cấu hình lịch sử trong tệp.
 
-Kết quả tuần 11: 70/70 tests PASS.
+Khi triển khai phiên bản mới: xác minh SHA main, cấu hình/migration DB nếu cần, Manual Deploy Latest Commit, đợi log live, gọi health và smoke API. Render Free có thể cold start 50 giây trở lên; nếu HTTP 429, tránh spam nút thử lại, đợi và kiểm lại. Không kết luận deploy mới tự sửa mọi 429.
 
-## 4. Triển khai Backend trên Render
+## 4. App Admin
 
-### 4.1. Thông tin dịch vụ
-
-| Cấu hình          | Giá trị                            |
-| ----------------- | ---------------------------------- |
-| Service           | Nhom_36_LAPTRINHDIDONG_BACKEND_API |
-| Repository        | riin520/Nhom_36_LAPTRINHDIDONG     |
-| Branch            | deploy/week11                      |
-| Root Directory    | backend                            |
-| Runtime           | Node                               |
-| Build Command     | npm ci                             |
-| Start Command     | node src/index.js                  |
-| Health Check Path | /health                            |
-| Auto-Deploy       | Off                                |
-
-Nhánh deploy/week11 được sử dụng cho checkpoint tuần 11.
-
-Chỉ chuyển sang main sau khi Pull Request được
-kiểm tra, merge và cấu hình Render được cập nhật.
-
-Không xóa nhánh deploy/week11 khi Render còn sử dụng.
-
-### 4.2. Biến môi trường
-
-| Biến           | Giá trị hoặc hướng dẫn           |
-| -------------- | -------------------------------- |
-| DATABASE_URL   | Chuỗi kết nối PostgreSQL bảo mật |
-| JWT_SECRET     | Secret ngẫu nhiên, đủ mạnh       |
-| JWT_EXPIRES_IN | 12h                              |
-| NODE_ENV       | production                       |
-| NODE_VERSION   | 20                               |
-
-Các biến SUPABASE cần thiết được cấu hình riêng
-trong Render Dashboard theo môi trường hiện hành.
-
-Không công khai giá trị secret hoặc thông tin kết nối.
-
-Render cung cấp PORT cho backend tự động.
-
-### 4.3. Deploy
-
-1. Kiểm tra nhánh triển khai.
-2. Kiểm tra biến môi trường.
-3. Chọn Manual Deploy trên Render.
-4. Theo dõi build log và runtime log.
-5. Xác nhận backend khởi động và kết nối CSDL.
-6. Kiểm tra endpoint /health.
-
-### 4.4. URL trực tuyến
-
-Base URL:
-
-https://nhom-36-laptrinhdidong-backend-api.onrender.com
-
-Health check:
-
-https://nhom-36-laptrinhdidong-backend-api.onrender.com/health
-
-Response thành công:
-
-```json
-{
-  "status": "ok",
-  "db": true
-}
-```
-
-## 5. Build App Admin Android
-
-Yêu cầu:
-
-- JDK 17.
-- Gradle Wrapper.
-- Android SDK API 35.
-
-Mở hoặc tạo `admin-android/local.properties`.
-
-Cấu hình đường dẫn Android SDK trên máy cá nhân
-và bổ sung:
-
-```properties
-debug.baseUrl=https://nhom-36-laptrinhdidong-backend-api.onrender.com/
-```
-
-Không commit file local.properties.
-
-Build từ thư mục gốc repository:
+JDK 17, Android SDK API 35, minSdk 24, Gradle Wrapper (9.5.0 tại ứng viên release). Cấu hình SDK trong local.properties hoặc môi trường máy. Từ gốc repo:
 
 ```cmd
 cd admin-android
-gradlew.bat assembleDebug
+set "DEBUG_BASE_URL=https://nhom-36-laptrinhdidong-backend-api.onrender.com/"
+gradlew.bat :app:assembleDebug
+set "RENDER_BASE_URL=https://nhom-36-laptrinhdidong-backend-api.onrender.com/"
+gradlew.bat :app:assembleRelease
 ```
 
-APK:
+Debug: app/build/outputs/apk/debug/app-debug.apk. Release build mặc định cho ra app/build/outputs/apk/release/app-release-unsigned.apk. Kiểm thử/lint: `gradlew.bat :app:testDebugUnitTest :app:lintDebug`.
 
-`app/build/outputs/apk/debug/app-debug.apk`
+## 5. App Client
 
-Cài đặt lên thiết bị Android hoặc emulator:
-
-```cmd
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Kết quả tuần 11:
-
-- Build APK thành công.
-- Cài đặt thành công.
-- Đăng nhập tài khoản quản lý thành công.
-- Hiển thị thực đơn từ Backend Render thành công.
-
-## 6. Build App Client Flutter
-
-Yêu cầu Flutter SDK và Android SDK.
-
-Từ thư mục gốc repository:
+Flutter SDK 3.47.5 là phiên bản đã dùng để đóng gói; Android SDK. Từ gốc repo:
 
 ```cmd
 cd client-flutter
 flutter pub get
 flutter build apk --debug --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
+flutter build apk --release --no-pub --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
 ```
 
-APK:
+Đầu ra build/app/outputs/flutter-apk/app-release.apk. `flutter analyze`, `flutter test` dùng để kiểm thử; 34 lint info là baseline PR20. SDK giải lại test_api 0.7.12 thay 0.7.14 và bỏ listen trong worktree đóng gói; khôi phục pubspec.lock gốc sau build, không commit thay đổi tạm.
 
-`build/app/outputs/flutter-apk/app-debug.apk`
+## 6. Ký và kiểm hai APK
 
-Cài đặt:
+Build từ worktree main sạch, ghi SHA. Keystore PKCS12 do PM tạo và giữ bên ngoài repo; không tạo khóa mới nếu cần cập nhật ứng dụng đã ký. Các ví dụ Windows CMD dùng đường dẫn đã thiết lập riêng, không chứa mật khẩu. Dùng Android build-tools 36.0.0.
 
 ```cmd
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+set "BT=%ANDROID_HOME%\build-tools\36.0.0"
+set "KS=%USERPROFILE%\.n36-release\N36-release.p12"
+set "OUT=%USERPROFILE%\N36_RELEASE_PACKAGE"
 ```
 
-Kết quả tuần 11:
+Từ thư mục Admin:
 
-- Build APK thành công.
-- Cài đặt thành công.
-- Hiển thị thực đơn, giá và hình ảnh.
-- Nhập mã QR bàn thủ công thành công.
-- Xác thực Bàn 01 qua Backend Render.
+```cmd
+"%BT%\zipalign.exe" -P 16 -f 4 "app\build\outputs\apk\release\app-release-unsigned.apk" "app\build\outputs\apk\release\app-release-aligned.apk"
+"%BT%\apksigner.bat" sign --ks "%KS%" --ks-key-alias n36-release --out "%OUT%\N36-Admin-release.apk" "app\build\outputs\apk\release\app-release-aligned.apk"
+```
 
-## 7. Kiểm thử API sau khi triển khai
+Từ thư mục Client:
 
-| Method | Endpoint                 | Tuần 11 |
-| ------ | ------------------------ | ------- |
-| GET    | /health                  | PASS    |
-| POST   | /api/auth/dang-nhap      | PASS    |
-| GET    | /api/menu?chi_nhanh_id=1 | PASS    |
-| GET    | /api/ban/:maQr           | PASS    |
+```cmd
+"%BT%\zipalign.exe" -P 16 -f 4 "build\app\outputs\flutter-apk\app-release.apk" "build\app\outputs\flutter-apk\app-release-aligned.apk"
+"%BT%\apksigner.bat" sign --ks "%KS%" --ks-key-alias n36-release --out "%OUT%\N36-Client-release.apk" "build\app\outputs\flutter-apk\app-release-aligned.apk"
+```
 
-Tham chiếu:
+Kiểm chữ ký, checksum:
 
-- [Postman collection](../postman_collection.json)
-- [Hợp đồng API](api-contract.md)
-- [Báo cáo kiểm thử](AUDIT-W11.md)
+```cmd
+"%BT%\apksigner.bat" verify --verbose --print-certs "%OUT%\N36-Admin-release.apk"
+"%BT%\apksigner.bat" verify --verbose --print-certs "%OUT%\N36-Client-release.apk"
+certutil -hashfile "%OUT%\N36-Admin-release.apk" SHA256
+certutil -hashfile "%OUT%\N36-Client-release.apk" SHA256
+```
 
-## 8. Xử lý lỗi thường gặp
+Đối chiếu [hash release đã chốt](week15/QA-RELEASE.md#3-hai-apk-release). APK debug và release có thể khác chứng thư, không thể cài đè nếu khác chữ ký. Chỉ gỡ bản cũ khi người dùng đồng ý mất dữ liệu local, sau đó cài bản release. Kiểm tra login, QR, gọi món/đơn trên hai app; không đưa keystore hoặc .env vào gói nộp.
 
-### Backend không kết nối được Supabase
+## 7. Xử lý lỗi và bàn giao
 
-- Kiểm tra DATABASE_URL.
-- Kiểm tra mật khẩu và trạng thái Supabase.
-- Kiểm tra cấu hình Session Pooler.
-- Kiểm tra runtime log trên Render.
-
-### Android không build được
-
-- Kiểm tra JDK 17.
-- Kiểm tra Android SDK API 35.
-- Kiểm tra local.properties.
-- Sử dụng Gradle Wrapper của dự án.
-- Ưu tiên đường dẫn dự án không chứa ký tự đặc biệt.
-
-### Ứng dụng không kết nối được Backend
-
-- Kiểm tra endpoint /health.
-- Kiểm tra Base URL của ứng dụng.
-- Kiểm tra kết nối Internet.
-- Build lại APK nếu đã thay đổi Base URL.
-
-### Render phản hồi chậm
-
-Render Free có thể cần thời gian khởi động lại
-sau một khoảng thời gian không hoạt động.
-
-## 9. Bảo mật và lưu ý bàn giao
-
-- Không commit file .env.
-- Không commit JWT_SECRET hoặc mật khẩu database.
-- Không công khai access token.
-- Không commit local.properties.
-- Không commit APK hoặc thư mục build.
-- Thay đổi thông tin xác thực nếu nghi ngờ đã bị lộ.
-- Tài khoản và dữ liệu demo chỉ phục vụ kiểm thử.
-- Chưa nghiệm thu đầy đủ bảo mật production.
-
-## 10. Kết luận tuần 11
-
-Backend đã triển khai thành công trên Render
-và kết nối cơ sở dữ liệu Supabase.
-
-Cả hai ứng dụng đã build và kiểm thử thành công
-các chức năng cơ bản trên Android Emulator.
-
-Chưa nghiệm thu toàn bộ nghiệp vụ end-to-end.
-
-Tiếp tục hoàn thiện và kiểm thử trong tuần 12–15.
-
-## 11. Gate Backend trước tích hợp và triển khai
-
-Ứng viên W13-FINAL-07 được kiểm Node.js 20.20.2 với dependency hiện hành. Bản QA local dùng PostgreSQL 55432 và guard riêng. Postman chính chạy 18 request đọc nghiệp vụ với Newman 6.2.3. Collection ghi chỉ được bật trong cửa sổ QA đã xác minh. 07.06–07.08 chờ PM sau đợt tổng kiểm thử và nghiệm thu độc lập Backend. [Inventory](week13/BACKEND-API-INVENTORY.md) · [Evidence](week13/evidence/W13-FINAL-07-backend-qa.md)
-
-
-## Rev10 — điều kiện phát hành T01
-
-Tại 07.07, P4 xác minh đúng Supabase target, backup/đối chiếu DEFAULT, sequence và dữ liệu trước khi áp dụng riêng `backend/db/migrations/20261214-t01-order-code.sql`; không chạy schema/seed reset trên database đang dùng. Xác minh DEFAULT và dữ liệu sau migration; thực hiện deploy/smoke 07.08 khi PM duyệt. Hiện migration production, deploy và smoke đều PENDING.
+- Backend không kết nối DB: kiểm biến môi trường, session pooler, trạng thái Supabase; không reset DB phục vụ.
+- App không kết nối: kiểm URL, Internet, health, HTTPS, log HTTP; chờ cold start/429.
+- Gradle/Flutter: kiểm JDK, SDK, cấu hình và wrapper; phân biệt warning/error.
+- Khi nộp: Git repo, link Render/health, hai APK ký, báo cáo PDF, video, tài khoản demo đã xác nhận, bảng phân công có chữ ký. [Hồ sơ cuối](week15/FINAL.md), [QA](week15/QA-RELEASE.md).

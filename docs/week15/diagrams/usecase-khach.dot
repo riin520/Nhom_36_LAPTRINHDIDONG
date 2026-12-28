@@ -1,0 +1,35 @@
+digraph N36 {
+graph [bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, pad=0.25, nodesep=0.27, ranksep=0.57, splines=polyline];
+node [fontname="DejaVu Sans", fontsize=11, color="#536878", fontcolor="#172b3c", penwidth=1.2];
+edge [fontname="DejaVu Sans", fontsize=9, color="#6e8491", penwidth=1.0, arrowsize=0.65];
+graph [rankdir=LR, label="Use Case 1 · Khách gọi món", ranksep=0.8, nodesep=0.23];
+guest [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nKhách vãng lai",fontsize=12];
+member [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nKhách thành viên",fontsize=12];
+subgraph cluster_system {label="Hệ thống N36"; fontname="DejaVu Sans"; fontsize=15; color="#9cadb8"; style="rounded";
+qr [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Quét / nhập QR bàn",width=2.15,height=0.45];
+menu [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xem, tìm món và đánh giá",width=2.15,height=0.45];
+custom [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Chọn tùy chọn / topping\n1–5 phần",width=2.15,height=0.45];
+cart [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Quản lý giỏ hàng",width=2.15,height=0.45];
+voucher [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Áp voucher",width=2.15,height=0.45];
+quote [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Báo giá phía server",width=2.15,height=0.45];
+order [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Đặt đơn",width=2.15,height=0.45];
+track [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Theo dõi đơn",width=2.15,height=0.45];
+cancel [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Hủy đơn khi chờ pha",width=2.15,height=0.45];
+auth [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Đăng ký / đăng nhập",width=2.15,height=0.45];
+history [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Lịch sử và điểm",width=2.15,height=0.45];
+review [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Đánh giá món đã hoàn tất",width=2.15,height=0.45];
+}
+guest -> qr [dir=none];
+guest -> menu [dir=none];
+guest -> custom [dir=none];
+guest -> cart [dir=none];
+guest -> order [dir=none];
+guest -> track [dir=none];
+guest -> auth [dir=none];
+member -> history [dir=none];
+member -> review [dir=none];
+member -> guest [arrowhead=empty, color="#536878", label="kế thừa"];
+order -> quote [style=dashed,arrowhead=open,label="«include»",constraint=false];
+voucher -> quote [style=dashed,arrowhead=open,label="«extend»",constraint=false];
+cancel -> track [style=dashed,arrowhead=open,label="«extend»",constraint=false];
+}

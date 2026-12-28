@@ -1,0 +1,33 @@
+digraph N36 {
+graph [bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, pad=0.25, nodesep=0.27, ranksep=0.57, splines=polyline];
+node [fontname="DejaVu Sans", fontsize=11, color="#536878", fontcolor="#172b3c", penwidth=1.2];
+edge [fontname="DejaVu Sans", fontsize=9, color="#6e8491", penwidth=1.0, arrowsize=0.65];
+graph [rankdir=LR, label="Use Case 2 · Vận hành thực đơn, đơn và bàn", ranksep=0.8, nodesep=0.23];
+owner [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nChủ chuỗi",fontsize=12];
+manager [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nQuản lý chi nhánh",fontsize=12];
+subgraph cluster_system {label="Hệ thống N36"; fontname="DejaVu Sans"; fontsize=15; color="#9cadb8"; style="rounded";
+read [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xem danh mục quản trị",width=2.15,height=0.45];
+catalog [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Quản trị nhóm / món / tùy chọn\n/ topping và gán liên kết",width=2.15,height=0.45];
+price [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Tạo món kèm giá / cập nhật giá\nriêng hoặc hàng loạt",width=2.15,height=0.45];
+stock [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Báo hết hàng / mở bán lại",width=2.15,height=0.45];
+queue [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xem đơn chờ và nhận thông báo",width=2.15,height=0.45];
+status [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Cập nhật trạng thái đơn",width=2.15,height=0.45];
+cancel [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Hủy đơn hợp lệ",width=2.15,height=0.45];
+boards [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Quản lý bàn / đổi mã QR",width=2.15,height=0.45];
+export [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xuất ảnh QR",width=2.15,height=0.45];
+}
+owner -> read [dir=none];
+owner -> catalog [dir=none];
+owner -> price [dir=none];
+owner -> stock [dir=none];
+owner -> queue [dir=none];
+owner -> status [dir=none];
+owner -> boards [dir=none];
+manager -> read [dir=none];
+manager -> stock [dir=none];
+manager -> queue [dir=none];
+manager -> status [dir=none];
+manager -> boards [dir=none];
+cancel -> status [style=dashed,arrowhead=open,label="«extend»",constraint=false];
+export -> boards [style=dashed,arrowhead=open,label="«extend»",constraint=false];
+}
