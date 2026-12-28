@@ -111,7 +111,7 @@ Số liệu ứng viên cuối gần nhất: Backend 929 PASS/202 SKIP; Client 9
 | P3 | Phạm Quang Huy | 231A290095 | App Client Flutter |
 | P4 | Nguyễn Tuấn Thành | 211A290018 | Thư ký/tài liệu, Backend nghiệp vụ, QA/Deploy, tích hợp cuối; hỗ trợ Admin |
 
-[Bảng phân công và đóng góp](phan-cong.md) (tỷ lệ tạm, chưa ký) · [GitHub Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors).
+[Bảng phân công và đóng góp](phan-cong.md) (tỷ lệ cuối kỳ đã chốt 100%, chưa ký) · [GitHub Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors).
 
 ## 7. Tài liệu
 

@@ -23,7 +23,7 @@
 | 14 | PR16–19: tích hợp chọn lọc, sửa voucher, nâng schema 20 bảng/32 FK và 64 API |
 | 15 | PR20/21, main 8d56305, build/ký hai APK và deploy Render 27/12; rà hồ sơ 28/12 |
 
-Thiết kế cuối: [CSDL](docs/database.md), [Use Case](docs/use-case.md), [API](api.md), [Release](docs/week15/QA-RELEASE.md). P2–P4 phối hợp hoàn thiện Admin; P3 hoàn thiện Client; bảng [phân công](phan-cong.md) ghi vai trò và tỷ lệ tạm. Còn việc hồ sơ nộp: demo tài khoản chờ xác nhận, PDF, video và ảnh thật, ký tỷ lệ đóng góp.
+Thiết kế cuối: [CSDL](docs/database.md), [Use Case](docs/use-case.md), [API](api.md), [Release](docs/week15/QA-RELEASE.md). P2–P4 phối hợp hoàn thiện Admin; P3 hoàn thiện Client; bảng [phân công](phan-cong.md) ghi vai trò và tỷ lệ cuối kỳ đã chốt (100%), chờ chữ ký. Còn việc hồ sơ nộp: demo tài khoản chờ xác nhận, PDF, video và ảnh thật, ký tỷ lệ đóng góp.
 
 ---
 

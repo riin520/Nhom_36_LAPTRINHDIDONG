@@ -2,25 +2,25 @@
 
 **Đề 1 – Hệ thống quản lý chuỗi quán cà phê – trà sữa · Nhóm 36**
 
-Cả nhóm họp chốt lại tỷ lệ đóng góp trước khi ký. Nguyên tắc: không ai sửa file của người khác; cần đổi hợp đồng API thì sửa `docs/api-contract.md` và báo cả nhóm.
+Tỷ lệ đóng góp cuối kỳ đã được PM điều chỉnh ngày 28/12/2026; cả nhóm xác nhận bằng chữ ký trước khi nộp. Nguyên tắc: không ai sửa file của người khác; cần đổi hợp đồng API thì sửa `docs/api-contract.md` và báo cả nhóm.
 
 ## 0. Cập nhật cuối kỳ 28/12/2026
 
-| Mã | Thành viên | MSSV | Vai trò chính và phối hợp | Tỷ lệ tạm |
+| Mã | Thành viên | MSSV | Vai trò chính và phối hợp | Tỷ lệ cuối kỳ |
 | --- | --- | --- | --- | ---: |
-| P1 | Huỳnh Anh Tuấn | 231A290052 | Nhóm trưởng; nền tảng Backend/CSDL, nghiệp vụ core theo phân công | 16% |
-| P2 | Huỳnh Dương Gia Huy | 231A010310 | App Admin Android; bàn giao nền tảng và phần phát triển P2, phối hợp P4 chốt PR21 | 24% |
-| P3 | Phạm Quang Huy | 231A290095 | App Client Flutter; tích hợp và hoàn thiện qua PR20 | 28% |
+| P1 | Huỳnh Anh Tuấn | 231A290052 | Nhóm trưởng; nền tảng Backend/CSDL, nghiệp vụ core theo phân công | 18% |
+| P2 | Huỳnh Dương Gia Huy | 231A010310 | App Admin Android; bàn giao nền tảng và phần phát triển P2, phối hợp P4 chốt PR21 | 28% |
+| P3 | Phạm Quang Huy | 231A290095 | App Client Flutter; tích hợp và hoàn thiện qua PR20 | 24% |
 | P4 | Nguyễn Tuấn Thành | 211A290018 | Thư ký, tài liệu nhóm (hợp đồng, báo cáo/chốt hồ sơ), Backend nghiệp vụ, QA/Deploy, tích hợp cuối và hỗ trợ P2 hoàn thiện Admin | 30% |
-| | **Tổng tạm** | | | **98%** |
+| | **Tổng** | | | **100%** |
 
-Số liệu trên do PM cung cấp để làm nền, **chưa phải tỷ lệ chính thức**; còn thiếu 2 điểm phần trăm, cả nhóm tự rà và chốt đủ 100% trước ký. Không quy đổi tỷ lệ GitHub commit thành tỷ lệ đóng góp, không tự gán commit của người này cho người khác. P2 vẫn được ghi nhận phần công việc đã thực hiện dù P4 hỗ trợ hoàn thiện cuối kỳ. [Các mốc PR và phạm vi](docs/week15/FINAL.md). [Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors) là nguồn cần chụp ảnh thật và xác minh commit có ý nghĩa theo yêu cầu môn học.
+Tỷ lệ trên đã được PM chốt đủ **100%** ngày 28/12/2026; còn chờ cả nhóm ký xác nhận. Không quy đổi tỷ lệ GitHub commit thành tỷ lệ đóng góp, không tự gán commit của người này cho người khác. P2 vẫn được ghi nhận phần công việc đã thực hiện dù P4 hỗ trợ hoàn thiện cuối kỳ. [Các mốc PR và phạm vi](docs/week15/FINAL.md). [Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors) là nguồn cần chụp ảnh thật và xác minh commit có ý nghĩa theo yêu cầu môn học.
 
 ---
 
 ## 1. Vai trò và tỷ lệ đóng góp dự kiến (kế hoạch tuần 11)
 
-Các mục 1–5 giữ lại phân công, tỷ lệ 24/26/24/26 và bảng xác nhận **dự kiến tại tuần 11** để truy vết, không dùng làm tỷ lệ cuối. Khi ký nộp, sử dụng bảng mới sau khi chốt.
+Các mục 1–5 giữ lại phân công, tỷ lệ 24/26/24/26 và bảng xác nhận **dự kiến tại tuần 11** để truy vết, không dùng làm tỷ lệ cuối. Khi ký nộp, sử dụng tỷ lệ cuối kỳ ở mục 0.
 
 | Người | Họ tên              | MSSV       | Vai trò                                 | Phụ trách chính                                                                                                                                                    | % dự kiến |
 | ----- | ------------------- | ---------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |

@@ -49,7 +49,7 @@ Nguồn chính thức: [Đề và yêu cầu nộp INT4211](https://docs.google.
 | D.1 — Git và README | 3 thư mục mã nguồn, hồ sơ checkpoint, tài liệu dùng chung và sơ đồ hiện hành | Chốt tài khoản demo và kiểm link nộp |
 | D.1 — Render, 2 APK release | Deploy log thành công cùng SHA; hai file APK đã ký, checksum và build/release ghi ở [QA](QA-RELEASE.md) | Đính kèm APK đúng hash nơi nộp; kiểm mở app bằng APK đã ký |
 | D.1 — báo cáo PDF 20–35 trang, 9 chương; video 5–8 phút | Báo cáo 0.1 là bản làm việc, sơ đồ có sẵn; không có PDF cuối/video đúng yêu cầu đã nộp trong hồ sơ này | Hoàn thiện báo cáo, ảnh thật và video có thuyết minh |
-| D.1/E.3 — tài khoản demo, đóng góp có chữ ký và tiến độ Git | [Phân công](../../phan-cong.md), lịch sử PR, [Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors) | Xác nhận tài khoản demo; chốt tỷ lệ đủ 100%, chữ ký; kiểm 15 commit có ý nghĩa/người và ảnh Contributors thật |
+| D.1/E.3 — tài khoản demo, đóng góp có chữ ký và tiến độ Git | [Phân công](../../phan-cong.md), lịch sử PR, [Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors) | Xác nhận tài khoản demo; tỷ lệ đã chốt đủ 100% (18/28/24/30), còn chờ chữ ký; kiểm 15 commit có ý nghĩa/người và ảnh Contributors thật |
 
 ## 4. Chỉ mục tài liệu dùng chung
 
