@@ -3,11 +3,17 @@
 Tệp này là ngữ cảnh dùng chung cho mọi phiên làm việc với AI. Đặt ở thư mục gốc repo. Mọi prompt đều bắt đầu bằng "Đọc AGENTS.md".
 Nếu công cụ không tự đọc, dán nguyên nội dung vào đầu phiên. Khi có `backend/db/schema.sql`, schema.sql là nguồn sự thật về bảng; tệp này chỉ tóm tắt.
 
+## 0. Baseline hiện hành — 28/12/2026
+
+Sản phẩm đã chốt tại 8d56305 sau PR21. Thứ tự ưu tiên: đề/giới hạn môn học, quyết định nghiệp vụ được duyệt sau checkpoint, source thật tại baseline, tài liệu hiện hành. [Tổng hợp W8–15](docs/week15/FINAL.md) · [API 64 route](api.md) · [CSDL 20 bảng/32 FK](docs/database.md) · [Use Case](docs/use-case.md) · [Deploy](docs/DEPLOY.md) · [QA](docs/week15/QA-RELEASE.md). Không tự mở rộng scope hoặc sửa source khi nhiệm vụ chỉ là tài liệu.
+
+Mục lịch sử bên dưới bảo toàn quy trình CC–KT và checkpoint MASTER; giá trị, thống kê và trạng thái tại thời điểm ghi không phải kết quả nghiệm thu mới. Những điểm PR17/19 bổ sung: voucher nhiều CN, quyền GET voucher A, số phần topping 1–5, quote dự kiến chỉ để đối chiếu, tạo món kèm giá và giá hàng loạt C; đổi/reset mật khẩu, sửa CN, tổng quan. Không thêm vai trò mới. Demo credential chờ PM xác nhận; không công bố mật khẩu.
+
 ## 1. Thứ tự ưu tiên khi các tài liệu mâu thuẫn
-1. File đề (INT4211, phần A–F + Đề 1 + Phụ lục)  →  2. final.docx (chốt phân tích tuần 9)  →  3. phan-cong.md  →  4. PLAN.md.
+Đề INT4211 là giới hạn phạm vi. Thiết kế tuần 9 là baseline phân tích; quyết định mới và source thật quyết định hợp đồng triển khai hiện hành. Dùng mục 0 để truy vết.
 Các điểm đã chốt khi tài liệu lệch nhau:
 - Kết nối Supabase: **Connection pooler, Session mode, cổng 5432** (đề B.3). Không dùng cổng 6543, không dùng Direct connection.
-- CSDL: **19 bảng** (như final.docx), không phải 15 bảng của PLAN.md. Chi tiết đơn lưu bằng bảng `chi_tiet_don_tuy_chon`, có `lich_su_diem`, `don_hang_log`.
+- CSDL: **20 bảng** sau migration 23/12 (19 bảng ở tuần 9–13). Chi tiết đơn lưu bằng bảng `chi_tiet_don_tuy_chon`, có `lich_su_diem`, `don_hang_log`.
 - Mã QR của bàn là `ban.ma_qr` (32 ký tự hex ngẫu nhiên). `ban.id` là số nguyên, **không** đưa vào QR.
 - Điểm tích luỹ: `floor(thanh_tien / 10000)` điểm, ghi `lich_su_diem`.
 - Đăng nhập bằng **số điện thoại** (`nguoi_dung.sdt` UNIQUE NOT NULL); email có thể trống.
@@ -22,12 +28,12 @@ Các điểm đã chốt khi tài liệu lệch nhau:
 | App Client | Flutter 3.35+ / Dart 3; gói `http`, `shared_preferences`, `mobile_scanner`, `provider`, `uuid`, `intl` |
 | Backend | Node.js 20 + Express 4, `pg` (SQL thuần), `jsonwebtoken`, `bcryptjs`, `cors`, `dotenv`; test bằng `node --test` |
 | CSDL | PostgreSQL 15 trên Supabase (gói Free); ảnh dùng Supabase Storage hoặc URL, **không** base64 |
-| Deploy | Render Web Service gói Free, Root Directory `backend`, Build `npm install`, Start `node src/index.js` |
+| Deploy | Render Web Service gói Free, Root Directory `backend`, Build `npm ci`, Start `node src/index.js` |
 Biến môi trường: `DATABASE_URL`, `JWT_SECRET` (≥32 ký tự), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `PORT`. Có `backend/.env.example`; **`.env` nằm trong `.gitignore` từ commit đầu tiên**.
 `pg.Pool`: `ssl: { rejectUnauthorized: false }`, `max: 5`.
 
 ## 3. Quy tắc bất biến (vi phạm là mất điểm)
-1. Mọi quyết định nghiệp vụ nằm ở backend. App chỉ gửi **lựa chọn** (`mon_id`, `tuy_chon_id[]`, `topping_id[]`, `so_luong`, `ma_giam_gia`) và hiển thị kết quả. App **không bao giờ gửi giá**; server **bỏ qua mọi field giá** (`gia`, `don_gia`, `thanh_tien`, `tong_tien`…) nếu client gửi, không báo lỗi.
+1. Mọi quyết định nghiệp vụ nằm ở backend. App chỉ gửi **lựa chọn** (`mon_id`, `tuy_chon_id[]`, `topping_id[]`, `so_luong`, `ma_giam_gia`) và hiển thị kết quả. Server không tin field giá tự đặt của Client; `bao_gia_du_kien` là ngoại lệ có hợp đồng chỉ dùng đối chiếu, không làm giá thanh toán; sai khác trả 409.
 2. Tiền là số nguyên đồng. Cột `BIGINT`. Không dùng số thực ở bất kỳ lớp nào. Thư viện `pg` trả `BIGINT` dạng chuỗi: bắt buộc `types.setTypeParser(20, Number)` hoặc ép `Number()`.
 3. Mọi truy vấn dùng tham số `$1, $2`. Không nối chuỗi SQL.
 4. Phân quyền kiểm ở middleware theo `vai_tro` và đối chiếu chi nhánh của tài nguyên với phạm vi quản lý. Theo C14, phạm vi `GET /api/mon` và PATCH hết hàng lấy từ bản ghi `req.nguoiDung` mà middleware đọc trong DB. QUAN_LY chi nhánh A truy cập dữ liệu thuộc B nhận `403`. CHU_CHUOI qua mọi chi nhánh. Ẩn nút trên app không thay cho kiểm ở server.
@@ -38,7 +44,7 @@ Biến môi trường: `DATABASE_URL`, `JWT_SECRET` (≥32 ký tự), `SUPABASE_
 9. Tên app, package và TAG log chứa mã nhóm 36 (`N36`).
 10. Không thêm tính năng ngoài đề; không có web admin, không push notification, không cổng thanh toán (chuyển khoản chỉ **ghi nhận thủ công**).
 
-## 4. Mô hình dữ liệu (tóm tắt 19 bảng)
+## 4. Mô hình dữ liệu (tóm tắt lịch sử 19 bảng; xem bản 20 bảng hiện hành ở mục 0)
 Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực đơn: `nhom_mon`, `mon`, `mon_chi_nhanh`, `nhom_tuy_chon`, `tuy_chon`, `mon_tuy_chon`, `topping`, `mon_topping`. Giao dịch: `don_hang`, `chi_tiet_don`, `chi_tiet_don_tuy_chon`, `danh_gia`, `lich_su_diem`, `don_hang_log`.
 - `chi_nhanh(id, ten UNIQUE, dia_chi, quan, sdt CHECK ^0[0-9]{9,10}$, gio_mo, gio_dong CHECK >, dang_hoat_dong, tao_luc)`.
 - `nguoi_dung(id, ho_ten, sdt UNIQUE NOT NULL, email UNIQUE null, mat_khau_hash, vai_tro CHECK IN (CHU_CHUOI,QUAN_LY,KHACH), chi_nhanh_id FK null, diem_tich_luy>=0, bi_khoa, tao_luc)`; CHECK QUAN_LY ⇒ chi_nhanh_id NOT NULL; CHU_CHUOI/KHACH ⇒ chi_nhanh_id NULL.
@@ -62,6 +68,7 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 - Vai trò viết tắt: **A** = QUAN_LY + CHU_CHUOI (QUAN_LY bị ép vào chi nhánh của mình); **C** = chỉ CHU_CHUOI; **K** = KHACH; **P** = công khai; **O** = đăng nhập tuỳ chọn.
 
 ## 6. Hợp đồng API
+Inventory đầy đủ hiện hành ở [api.md](api.md); bảng rút gọn lịch sử dưới đây không liệt kê hết 64 route.
 | Phương thức + đường dẫn | Ai | Nội dung |
 | --- | --- | --- |
 | `GET /health` | P | `{status:"ok", db:true}` |
@@ -95,7 +102,7 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 | `GET /api/ca-lam?chi_nhanh_id=&trang_thai=&tu=&den=` | A | Chủ chuỗi xem toàn chuỗi hoặc lọc chi nhánh, quản lý đọc các ca tại chi nhánh hiện tại. Trả tối đa 200 ca, lọc ngày Việt Nam theo thời điểm mở |
 | `GET /api/bao-cao/doanh-thu?tu=&den=&chi_nhanh_id=&theo=ngay\|tuan\|chi_nhanh` | A (`theo=chi_nhanh` chỉ C) | số liệu biểu đồ |
 | `GET /api/bao-cao/top-mon`, `GET /api/bao-cao/gio-cao-diem` | A | cùng tham số `tu, den, chi_nhanh_id` |
-| `GET/POST/PUT /api/ma-giam-gia`, `PATCH /api/ma-giam-gia/:id/bat-tat` | C | quản lý khuyến mãi |
+| `GET/POST/PUT /api/ma-giam-gia`, `PATCH /api/ma-giam-gia/:id/bat-tat` | GET A, ghi C | quản lý khuyến mãi, phạm vi nhiều CN theo §20 |
 | `GET /api/nguoi-dung`, `POST /api/nguoi-dung`, `PATCH /api/nguoi-dung/:id/khoa`, `PATCH /api/nguoi-dung/:id` | C | nhân viên: thêm/khoá/phân quyền; danh sách có `so_ca_da_lam` |
 
 **Lịch sử quyền thực đơn.** Thiết kế ban đầu cho A ghi danh mục và cấu hình giá tại chi nhánh của quản lý. PM duyệt C14 ngày 12/12/2026, chuyển quyền ghi dữ liệu dùng chung và thiết lập giá sang chủ chuỗi, giới hạn năm GET quản trị ở A và tách thao tác hết hàng. `GET /api/menu` tiếp tục công khai. [Contract C14](docs/api-contract.md#12-api-quản-trị-thực-đơn-theo-c14)
@@ -118,7 +125,7 @@ Vận hành: `chi_nhanh`, `nguoi_dung`, `ban`, `ca_lam`, `ma_giam_gia`. Thực �
 ### 7.1 Tính tiền (một hàm thuần dùng cho `tam-tinh`, `kiem-tra`, `don-hang`)
 Với mỗi dòng, món phải `dang_ban`, có dòng `mon_chi_nhanh` của chi nhánh suy từ `ban_id` và không `het_hang`. `so_luong` là số JSON nguyên 1–99, các ID là số JSON nguyên dương an toàn. `mon` và `items` chỉ dùng một alias. Ghi chú thiếu/null/rỗng sau trim thành null, tối đa 255 ký tự sau trim và không có NUL.
 Tuỳ chọn phải `dang_dung` và thuộc nhóm gán cho món. `bat_buoc=true` yêu cầu ít nhất một, `chon_nhieu=false` giới hạn tối đa một. Topping phải `dang_dung` và thuộc `mon_topping` của món. Hai loại lựa chọn không nhận ID trùng trong cùng mảng của một dòng.
-`phu_thu = Σ phu_thu tuỳ chọn + Σ gia topping`; `thanh_tien_dong = (gia_co_ban + phu_thu) × so_luong`; `tong_tien_hang = Σ dòng`.
+`phu_thu = Σ phu_thu tuỳ chọn + Σ (gia topping × số phần)`; `thanh_tien_dong = (gia_co_ban + phu_thu) × so_luong`; `tong_tien_hang = Σ dòng`.
 ### 7.2 Giảm giá
 Kiểm: mã tồn tại, `dang_bat`, trong hạn, đúng chi nhánh (hoặc mã toàn chuỗi), `da_dung < so_luot_toi_da`, `tong_tien_hang ≥ don_toi_thieu`.
 `PHAN_TRAM`: `min(floor(tong × gia_tri / 100), giam_toi_da nếu có)`; `SO_TIEN`: `gia_tri`.
@@ -159,7 +166,7 @@ Chỉ tính đơn `HOAN_TAT`. Kiểm `tu ≤ den`, khoảng ≤ 366 ngày (400).
 
 ## 9. Dữ liệu mẫu và tài khoản thử nghiệm
 3 chi nhánh (địa chỉ thật ở TP.HCM), 5 nhóm món, ≥ 30 món (một số món không bán ở một chi nhánh, giá khác nhau giữa chi nhánh, vài món `het_hang`), 3 nhóm tuỳ chọn (Size, Mức đường, Mức đá), ≥ 5 topping, 10 bàn mỗi chi nhánh, 3 mã giảm giá (1 theo %, 1 theo số tiền, 1 đã hết hạn), 60–70 đơn rải 14 ngày (phần lớn `HOAN_TAT`, vài `HUY`) gắn vào các ca đã đóng, mỗi chi nhánh 1 ca đang mở hôm nay.
-Tài khoản demo do seed cung cấp. Mật khẩu theo dữ liệu seed của môi trường kiểm thử. Các vai trò gồm chủ chuỗi `0900000001`; quản lý ca `0900000011`, `0900000012`, `0900000013` (chi nhánh 1, 2, 3); khách `0900000101`, `0900000102`.
+Tài khoản demo do seed cung cấp. Mật khẩu theo dữ liệu seed của môi trường kiểm thử. Danh sách đăng nhập demo thực tế chờ PM xác nhận, không công khai mật khẩu.
 
 ## 10. Cấu trúc và quy ước
 ```
@@ -217,6 +224,8 @@ Dùng source proof khi đã đủ căn cứ. Khi source chưa đủ, kiểm th�
 [Định nghĩa chính thức trong contract §16](docs/api-contract.md#16-quản-trị-thay-đổi-theo-cckt) · [Evidence 04.04](docs/week13/evidence/W13-FINAL-04-order-status.md#0404--patch-trạng-thái-log-điểm-và-chính-thức-hóa-cckt)
 
 ## 13. MASTER và checkpoint giai đoạn 5
+
+**Lịch sử:** các mục 13 trở đi ghi theo từng mốc W13, không diễn giải thành trạng thái cuối ngày 28/12.
 
 **Checkpoint chính thức 33/71 (46,48%)**. PM đã nghiệm thu 04.05 và 04.06, đóng giai đoạn 4 **6/6** và mở giai đoạn 5 Round 1/2. Giai đoạn 5 vẫn **0/8 chính thức**, giai đoạn 3 **5/7**, P4 theo phân công gốc **20/24 (83,33%)**. MASTER Rev2 đã được PM duyệt, hash `9d45c12af11392ab72e118a32502a9f1a8ff696333c7316c8204b8623aea48c1`. Rev3 lưu quyết định PM và trạng thái Round 1. Giữ nguyên 71 ID và 24 việc P4 gốc. AGENTS giữ quy tắc, contract giữ nghiệp vụ chi tiết, PLAN giữ lịch sử và checkpoint. Hai Round, mục tiêu 80% và dung sai tối đa 8% vẫn áp dụng theo chính sách PM.
 

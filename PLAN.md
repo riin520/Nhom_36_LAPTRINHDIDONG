@@ -6,7 +6,28 @@
 
 **Thời gian:** Tuần 8 – Tuần 15.
 
-**Phiên bản:** Bổ sung và cập nhật tại checkpoint tuần 11.
+**Phiên bản hiện hành:** Tổng hợp 28/12/2026, baseline sản phẩm 8d56305.
+
+## 0. Kết quả triển khai theo mốc
+
+[Tổng hợp tuần 8–15 theo ngày và nguồn](docs/week15/FINAL.md#1-dòng-thời-gian-và-kết-quả) là chỉ mục hiện hành. Kế hoạch ban đầu và các giai đoạn bên dưới được giữ nguyên theo checkpoint, kể cả các trạng thái BLOCKED/PARTIAL và tỷ lệ MASTER tại thời điểm ghi. Không chấm lại 71 nhiệm vụ bằng suy diễn từ merge cuối.
+
+| Tuần | Kết quả và nguồn |
+| --- | --- |
+| 8 | Khởi tạo repo, phân công 23–25/10 |
+| 9 | Chốt phân tích 08/11, [PDF](docs/week9/final.pdf) |
+| 10 | Hợp đồng tích hợp và chuẩn bị giữa kỳ trước 29/11 |
+| 11 | [Checkpoint 29/11](docs/week11/checkpoint-week11.pdf), PR8 tích hợp 02/12 |
+| 12 | [Báo cáo/voucher/QA](docs/week12/HANDOVER.md), PR9 |
+| 13 | [MASTER Rev10](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV10.md), 54/71 tại 14/12, gate local có bảo lưu |
+| 14 | PR16–19: tích hợp chọn lọc, sửa voucher, nâng schema 20 bảng/32 FK và 64 API |
+| 15 | PR20/21, main 8d56305, build/ký hai APK và deploy Render 27/12; rà hồ sơ 28/12 |
+
+Thiết kế cuối: [CSDL](docs/database.md), [Use Case](docs/use-case.md), [API](api.md), [Release](docs/week15/QA-RELEASE.md). P2–P4 phối hợp hoàn thiện Admin; P3 hoàn thiện Client; bảng [phân công](phan-cong.md) ghi vai trò và tỷ lệ cuối kỳ đã chốt (100%), chờ chữ ký. Còn việc hồ sơ nộp: demo tài khoản chờ xác nhận, PDF, video và ảnh thật, ký tỷ lệ đóng góp.
+
+---
+
+**Phần lưu tiến trình:** nội dung kế hoạch tuần 11 và cập nhật các giai đoạn đến 14/12 sau đây là lịch sử, không sử dụng số liệu 19 bảng, 59 route hay checkpoint MASTER làm số liệu cuối.
 
 ## 1. Mục tiêu và phạm vi
 

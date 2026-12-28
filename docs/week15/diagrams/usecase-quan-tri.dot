@@ -1,0 +1,34 @@
+digraph N36 {
+graph [bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, pad=0.25, nodesep=0.27, ranksep=0.57, splines=polyline];
+node [fontname="DejaVu Sans", fontsize=11, color="#536878", fontcolor="#172b3c", penwidth=1.2];
+edge [fontname="DejaVu Sans", fontsize=9, color="#6e8491", penwidth=1.0, arrowsize=0.65];
+graph [rankdir=LR, label="Use Case 3 · Ca, báo cáo và quản trị chuỗi", ranksep=0.8, nodesep=0.23];
+owner [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nChủ chuỗi",fontsize=12];
+manager [shape=box,style="rounded,filled",fillcolor="#f6eddb",label="«actor»\nQuản lý chi nhánh",fontsize=12];
+subgraph cluster_system {label="Hệ thống N36"; fontname="DejaVu Sans"; fontsize=15; color="#9cadb8"; style="rounded";
+profile [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Đăng nhập / đổi mật khẩu",width=2.15,height=0.45];
+current [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xem ca / lịch sử ca",width=2.15,height=0.45];
+open [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Mở ca",width=2.15,height=0.45];
+close [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Chốt ca của mình",width=2.15,height=0.45];
+recon [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Đối soát tiền mặt / chuyển khoản",width=2.15,height=0.45];
+report [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Tổng quan, doanh thu, top món,\ngiờ cao điểm",width=2.15,height=0.45];
+read [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Xem voucher theo phạm vi",width=2.15,height=0.45];
+write [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Tạo / sửa / bật tắt voucher",width=2.15,height=0.45];
+employee [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Quản lý tài khoản quản lý\n(thêm, sửa, khóa, đặt lại mật khẩu)",width=2.15,height=0.45];
+branch [shape=ellipse,style=filled,fillcolor="#f0f6f9",label="Cập nhật chi nhánh",width=2.15,height=0.45];
+}
+owner -> profile [dir=none];
+owner -> current [dir=none];
+owner -> report [dir=none];
+owner -> read [dir=none];
+owner -> write [dir=none];
+owner -> employee [dir=none];
+owner -> branch [dir=none];
+manager -> profile [dir=none];
+manager -> current [dir=none];
+manager -> open [dir=none];
+manager -> close [dir=none];
+manager -> report [dir=none];
+manager -> read [dir=none];
+close -> recon [style=dashed,arrowhead=open,label="«include»",constraint=false];
+}

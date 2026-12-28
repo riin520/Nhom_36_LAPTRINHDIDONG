@@ -4,7 +4,9 @@
 
 **Đề tài:** Hệ thống quản lý chuỗi quán cà phê – trà sữa.
 
-**Phiên bản:** v1.1 – Checkpoint tuần 11.
+**Phiên bản hiện hành:** 2.0 – Tổng hợp tuần 15, 28/12/2026 (baseline 8d56305).
+
+Các mục 1–19 giữ nội dung checkpoint v1.1 và các lượt W12–W13 để truy vết, không phải toàn bộ trạng thái hiện hành. Khi có khác biệt, ưu tiên source tại baseline, [inventory 64 route](../api.md), §20 (PR19) và §21 (PR17); ví dụ quyền đọc voucher của quản lý, phạm vi nhiều CN, số phần topping và quote dự kiến. Xem [lịch sử và phạm vi](week15/FINAL.md).
 
 Tài liệu là hợp đồng tích hợp giữa Backend (P1, P4),
 App Admin Android (P2) và App Client Flutter (P3).
@@ -1575,3 +1577,19 @@ Ghi chú LPAD ở §03.06 là kết quả lịch sử trước T01. T01 đã s�
 - Quote trả `bao_gia_du_kien` có `tong_tien_hang`, `tien_giam` và `thanh_tien`. Create nhận object tùy chọn cùng tên để đối chiếu với giá CSDL tính lại. Chênh lệch trả `409 BAO_GIA_DA_THAY_DOI` trước bước ghi đơn. Client lấy báo giá mới và yêu cầu xác nhận lại. Client cũ bỏ qua trường này. Replay đúng ý định vẫn trả đơn đã lưu.
 - `POST /api/mon` nhận tùy chọn `cau_hinh_gia`. `PUT /api/mon/:id/gia-chi-nhanh` nhận cấu hình giá hàng loạt với `pham_vi`, `gia_mac_dinh`, `chi_nhanh_ids` nếu chọn tập riêng và `gia_ngoai_le` nếu có. POST trả thêm `gia_chi_nhanh` khi gửi cấu hình. PUT trả `{mon_id, gia_chi_nhanh}`. Giá nguyên từ 0 đến 10.000.000đ. Hai route chỉ dành cho chủ chuỗi. PUT bảo toàn cờ `het_hang` và cấu hình các chi nhánh khác. Chế độ toàn chuỗi lấy những chi nhánh đang tồn tại khi truy vấn.
 - BE-05 sửa câu chữ trong `message` bằng tiếng Việt UTF-8. Client tiếp tục phân nhánh dựa trên HTTP status và `code`.
+
+## 21. Bổ sung PR17 — hợp đồng cuối
+
+| Route | Quyền | Request | Response thành công |
+| --- | --- | --- | --- |
+| POST /api/auth/doi-mat-khau | T | mat_khau_cu, mat_khau_moi | 200 {da_doi:true} |
+| POST /api/nguoi-dung/:id/dat-lai-mat-khau | C | id quản lý, mat_khau? | 200 {id,da_dat_lai:true,mat_khau_tam?} |
+| PUT /api/chi-nhanh/:id | C | ten, dia_chi, quan, gio_mo, gio_dong; sdt?, dang_hoat_dong? | 200 DTO chi nhánh |
+| GET /api/bao-cao/tong-quan | A | chi_nhanh_id? | 200 DTO tổng quan |
+
+- Đổi mật khẩu kiểm mật khẩu cũ, mật khẩu mới tối thiểu 6 ký tự và tối đa 72 byte UTF-8; lỗi 400/401/403/409 theo điều kiện. Không trả mật khẩu/hash.
+- Reset chỉ cho chủ chuỗi đối với quản lý; nếu không truyền mật khẩu, server sinh mật khẩu tạm và trả một lần trong response có Cache-Control: no-store. Không ghi thông tin này vào log/README. Mã lỗi 400/403/404/409 theo điều kiện.
+- Sửa chi nhánh yêu cầu các trường tên/địa chỉ/quận/giờ; sdt có thể null. Không tạm ngừng CN đang có ca mở (409). Không bổ sung endpoint tạo/xóa chi nhánh trong bản này.
+- Tổng quan: chi_nhanh_id, hom_nay {so_don, doanh_thu, gia_tri_tb, tien_mat, chuyen_khoan, so_don_huy}, hom_qua {so_don, doanh_thu}, thang_nay, dang_xu_ly {cho_pha,dang_pha}, so_ca_dang_mo, so_mon_het_hang, so_ma_dang_ap_dung, so_ban_dang_dung, so_ban. Quản lý chỉ CN hiện hành; chủ chuỗi toàn chuỗi hoặc chọn CN. Số mã áp dụng theo phạm vi BE01.
+- Voucher GET là A (quản lý chỉ đọc theo phạm vi); POST/PUT/PATCH chỉ C. Hợp đồng §9 được mở rộng bởi §20.
+- 64 route cuối đối chiếu tại [api.md](../api.md). Các ca QA đã chạy và còn hạn chế xem [QA cuối](week15/QA-RELEASE.md).

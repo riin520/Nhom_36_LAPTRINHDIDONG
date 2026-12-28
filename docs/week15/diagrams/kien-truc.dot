@@ -1,0 +1,16 @@
+digraph N36 {
+graph [bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, pad=0.25, nodesep=0.27, ranksep=0.57, splines=polyline];
+node [fontname="DejaVu Sans", fontsize=11, color="#536878", fontcolor="#172b3c", penwidth=1.2];
+edge [fontname="DejaVu Sans", fontsize=9, color="#6e8491", penwidth=1.0, arrowsize=0.65];
+
+graph [rankdir=LR, label="Kiến trúc triển khai · Nhóm 36"];
+node [shape=box, style="rounded,filled",fillcolor="#f4f7f9",margin="0.20,0.14",fontsize=13];
+admin [label="Android Admin\nJava / XML • Retrofit\nChủ chuỗi / Quản lý" fillcolor="#f6eddb"];
+client [label="Flutter Client\nDart • HTTP\nKhách vãng lai / Thành viên" fillcolor="#f6eddb"];
+{rank=same; admin; client;}
+api [label="Backend REST API trên Render\nNode.js 20 + Express 4\nJWT • RBAC • pricing • transaction" fillcolor="#dcebe3"];
+db [shape=cylinder,label="Supabase\nPostgreSQL 15\n20 bảng • dữ liệu dùng chung" fillcolor="#e4edf6"];
+admin -> api [dir=both, label="HTTPS / JSON"];
+client -> api [dir=both, label="HTTPS / JSON"];
+api -> db [dir=both, label="pg / SQL tham số\nSession pooler"];
+}

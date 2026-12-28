@@ -1,62 +1,40 @@
-# INT4211 – Nhóm 36
+# Nhóm 36 · INT4211 — Quản lý chuỗi quán cà phê – trà sữa
 
-## Đề tài 1: Hệ thống quản lý chuỗi quán cà phê – trà sữa
+Đồ án cuối kỳ môn Lập trình trên các thiết bị di động, HK261. Đề tài 1: quản lý chuỗi 3–10 chi nhánh; khách gọi món tại bàn qua QR, chủ chuỗi và quản lý điều hành trên Android. Hai ứng dụng dùng chung REST API và PostgreSQL.
 
-Đồ án cuối kỳ môn Lập trình trên các thiết bị di động – HK261.
+**Giảng viên:** Lê Ngọc Hiếu.  
+**Bản sản phẩm chốt 27/12/2026:** [8d56305 (PR #21)](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/commit/8d5630551577511dba51f5b35744157c036792c4). Tài liệu tổng hợp 28/12/2026.
 
-Hệ thống phục vụ chuỗi quán cà phê – trà sữa từ 3–10 chi nhánh, gồm ứng dụng quản trị Android và ứng dụng gọi món Flutter, sử dụng chung Backend REST API và cơ sở dữ liệu PostgreSQL.
+- [Backend trực tuyến](https://nhom-36-laptrinhdidong-backend-api.onrender.com) · [Health check](https://nhom-36-laptrinhdidong-backend-api.onrender.com/health)
+- [Hồ sơ cuối kỳ và tiến trình tuần 8–15](docs/week15/FINAL.md) · [API 64 route](api.md) · [QA và APK release](docs/week15/QA-RELEASE.md)
 
-## 1. Thành viên và phân công
+## 1. Chức năng
 
-| Mã  | Họ tên              | MSSV       | Vai trò chính                           |
-| --- | ------------------- | ---------- | --------------------------------------- |
-| P1  | Huỳnh Anh Tuấn      | 231A290052 | Backend core + CSDL                     |
-| P2  | Huỳnh Dương Gia Huy | 231A010310 | App Admin Android                       |
-| P3  | Phạm Quang Huy      | 231A290095 | App Client Flutter                      |
-| P4  | Nguyễn Tuấn Thành   | 211A290018 | Backend nghiệp vụ + báo cáo + QA/Deploy |
+| Admin Android | Client Flutter |
+| --- | --- |
+| Chủ chuỗi/quản lý phân quyền theo chi nhánh; tổng quan, thực đơn, giá theo CN, tùy chọn/topping, hết hàng | QR bàn/chi nhánh; thực đơn, ảnh, tìm món, tùy chọn và số lượng topping |
+| Đơn và trạng thái, bàn/QR, mở–chốt ca, báo cáo | Giỏ, voucher, tiền mặt/chuyển khoản, theo dõi/hủy đơn hợp lệ |
+| Chủ chuỗi quản trị voucher, nhân viên quản lý, chi nhánh; quản lý chỉ xem voucher đúng phạm vi | Đăng ký/đăng nhập thành viên, lịch sử, điểm và đánh giá |
 
-Chi tiết: [Bảng phân công nhóm](phan-cong.md).
+Điểm nhấn: Backend tính giá thật, bảo vệ báo giá thay đổi và giao dịch tạo đơn; snapshot lưu giá/topping tại thời điểm đặt. Polling kết nối hai app theo luồng đơn. Chuyển khoản ghi nhận thủ công, không tích hợp cổng thanh toán.
 
-## 2. Công nghệ sử dụng
+## 2. Kiến trúc và cấu trúc repo
 
-- Backend: Node.js, Express, JWT, bcrypt, PostgreSQL.
-- Database: Supabase.
-- Deploy Backend: Render.
-- App Admin: Android Java/XML, Retrofit.
-- App Client: Flutter/Dart.
-- Quản lý mã nguồn: Git và GitHub.
-- Kiểm thử API: Postman và backend tests.
+![Kiến trúc Nhóm 36](docs/week15/diagrams/kien-truc.svg)
 
-## 3. Cấu trúc repository
+- `backend/`: Node.js 20, Express, PostgreSQL/Supabase, JWT, bcrypt, SQL và tests.
+- `admin-android/`: Java/XML, Retrofit, Gradle, biểu đồ; JDK 17, SDK 35.
+- `client-flutter/`: Flutter/Dart, Android; Flutter 3.47.5 đã dùng khi build release.
+- `docs/`: phân tích, CSDL, hợp đồng API, triển khai và các checkpoint.
+- `postman_collection.json`, `postman/`: collection kiểm thử API.
 
-- `backend/`: REST API, schema, seed và backend tests.
-- `admin-android/`: Ứng dụng quản trị.
-- `client-flutter/`: Ứng dụng khách hàng.
-- `docs/`: Tài liệu phân tích, thiết kế và triển khai.
-- `docs/week9/`: Hồ sơ checkpoint tuần 9.
-- `postman_collection.json`: Postman collection.
-- `PLAN.md`: Kế hoạch triển khai.
-- `phan-cong.md`: Phân công thành viên.
+Thiết kế cuối **20 bảng, 32 FK**: [ERD và từ điển](docs/database.md). [Use Case và quyền](docs/use-case.md). [Bộ sơ đồ PNG/SVG/DOT](docs/week15/diagrams/README.md).
 
-## 4. Backend triển khai trực tuyến
+## 3. Chạy dự án
 
-Base URL:
+Chạy từng khối từ gốc repo trong Windows CMD. [Triển khai chi tiết, migration và ký APK](docs/DEPLOY.md).
 
-https://nhom-36-laptrinhdidong-backend-api.onrender.com
-
-Health check:
-
-https://nhom-36-laptrinhdidong-backend-api.onrender.com/health
-
-Backend sử dụng cơ sở dữ liệu Supabase.
-
-Lưu ý: Render Free có thể cần thời gian khởi động lại sau khi không hoạt động.
-
-## 5. Hướng dẫn chạy dự án
-
-### 5.1. Backend local
-
-Yêu cầu Node.js 20 và kết nối Supabase hợp lệ.
+### Backend local
 
 ```cmd
 cd backend
@@ -64,135 +42,77 @@ npm ci
 copy .env.example .env
 ```
 
-Cấu hình DATABASE_URL và JWT_SECRET trong file `.env`.
+Điền DATABASE_URL, JWT_SECRET và biến môi trường cần thiết. Dùng DB thử nghiệm được cấp quyền, không commit .env. Schema/seed có DROP nên chỉ reset DB test được phép xóa; DB đang sử dụng cần migration phù hợp.
 
 ```cmd
 npm start
 ```
 
-Kiểm thử backend:
+Kiểm tra `http://localhost:3000/health` (theo PORT), test `npm test`. Hai app có thể gọi Render thay vì local.
 
-```cmd
-npm test
-```
+### Admin Android
 
-Không commit file `.env` hoặc thông tin xác thực thật.
-
-### 5.2. App Admin Android
-
-Yêu cầu:
-
-- JDK 17.
-- Android SDK API 35.
-- Android Studio hoặc Gradle Wrapper.
-- Máy ảo Android hoặc thiết bị Android.
-
-Cấu hình Android SDK trong `admin-android/local.properties`.
-
-Bổ sung dòng sau để bản Debug kết nối Render:
-
-```properties
-debug.baseUrl=https://nhom-36-laptrinhdidong-backend-api.onrender.com/
-```
-
-Build APK trên Windows:
+Cấu hình SDK trong local.properties hoặc Android Studio.
 
 ```cmd
 cd admin-android
-gradlew.bat assembleDebug
+set "DEBUG_BASE_URL=https://nhom-36-laptrinhdidong-backend-api.onrender.com/"
+gradlew.bat :app:assembleDebug
 ```
 
-APK đầu ra:
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`. Test: `gradlew.bat :app:testDebugUnitTest :app:lintDebug`.
 
-`app/build/outputs/apk/debug/app-debug.apk`
-
-### 5.3. App Client Flutter
-
-Yêu cầu Flutter SDK và Android SDK.
+### Client Flutter
 
 ```cmd
 cd client-flutter
 flutter pub get
-flutter build apk --debug --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
+flutter run --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com
 ```
 
-APK đầu ra:
+Build debug: `flutter build apk --debug --dart-define=API_BASE=https://nhom-36-laptrinhdidong-backend-api.onrender.com`. Test: `flutter test`, `flutter analyze`.
 
-`build/app/outputs/flutter-apk/app-debug.apk`
+### APK release / cài thử
 
-## 6. Tiến độ checkpoint
+Hai APK release đã build và ký từ commit sản phẩm nói trên: **N36-Admin-release.apk**, **N36-Client-release.apk**. [SHA-256 và bằng chứng](docs/week15/QA-RELEASE.md#3-hai-apk-release). File APK được đóng gói riêng để nộp; README chưa có link tải công khai. Không gửi keystore hoặc mật khẩu. Nếu đã cài debug khác chữ ký, cần gỡ bản cũ trước khi cài release (mất dữ liệu local).
 
-### Tuần 9 – Chốt phân tích
+Render Free có thể khởi động chậm sau thời gian không sử dụng; nếu gặp 429, chờ rồi thử lại, không gửi liên tục.
 
-- Phân tích yêu cầu và phạm vi hệ thống.
-- Thiết kế Use Case.
-- Thiết kế CSDL và ERD.
-- Lập kế hoạch và phân công dự kiến.
+## 4. Tài khoản demo
 
-[Hồ sơ checkpoint tuần 9](docs/week9/final.pdf)
+Chờ nhóm xác nhận tài khoản được phép cung cấp trước nộp. Không công khai mật khẩu production hoặc cá nhân.
 
-### Tuần 11 – Bổ sung và triển khai giữa kỳ
+| Vai trò | Số điện thoại demo | Mật khẩu demo |
+| --- | --- | --- |
+| Chủ chuỗi | Chờ xác nhận | Chờ xác nhận |
+| Quản lý chi nhánh | Chờ xác nhận | Chờ xác nhận |
+| Khách thành viên | Chờ xác nhận | Chờ xác nhận |
+| Khách vãng lai | Không cần đăng nhập; dùng QR bàn hợp lệ | — |
 
-Kết quả kiểm thử ngày 29/11/2026:
+## 5. Tiến trình và kiểm thử
 
-| Hạng mục                   | Kết quả                                      |
-| -------------------------- | -------------------------------------------- |
-| CSDL                       | 19 bảng, 30 khai báo khóa ngoại trong schema |
-| Dữ liệu demo               | 3 chi nhánh, 32 món, 30 bàn, 66 đơn hàng     |
-| Backend tests              | 70/70 PASS                                   |
-| Backend Render             | Đã triển khai                                |
-| Health API                 | PASS                                         |
-| Login API                  | PASS                                         |
-| Menu API                   | PASS                                         |
-| QR bàn API                 | PASS                                         |
-| Admin Android              | Build và cài đặt thành công                  |
-| Admin – Đăng nhập          | PASS                                         |
-| Admin – Hiển thị thực đơn  | PASS                                         |
-| Client Flutter             | Build và cài đặt thành công                  |
-| Client – Hiển thị thực đơn | PASS                                         |
-| Client – Nhập mã QR bàn    | PASS                                         |
+| Mốc | Hồ sơ / kết quả |
+| --- | --- |
+| Tuần 8–9 | Khởi tạo, phân công và [chốt phân tích 08/11](docs/week9/final.pdf) |
+| Tuần 10–11 | Chuẩn bị tích hợp; [checkpoint 29/11](docs/week11/checkpoint-week11.pdf), 19 bảng, 70/70 backend |
+| Tuần 12 | [Báo cáo/khuyến mãi và Postman QA](docs/week12/HANDOVER.md) |
+| Tuần 13 | [Final Sprint Rev10](docs/week13/N36_MASTER_FINAL_SPRINT_71_REV10.md), gate backend local có bảo lưu |
+| Tuần 14 | PR17–19: tích hợp chọn lọc, 20 bảng/64 route, sửa luồng voucher/topping/quote/giá CN |
+| Tuần 15 | PR20/21; main, hai APK ký, Render live 27/12; [hồ sơ cuối](docs/week15/FINAL.md) |
 
-Hai ứng dụng đã được kiểm thử trên máy ảo Android,
-kết nối Backend Render và dữ liệu Supabase.
+Số liệu ứng viên cuối gần nhất: Backend 929 PASS/202 SKIP; Client 9/9 test, analyze 0 warning/error (34 info); Admin 32/32 unit test, lint 0 lỗi/173 cảnh báo. Các kết quả ở những ứng viên/lượt khác nhau; không phải một lần chạy full suite trên main. [Chi tiết môi trường, kiểm thử thiết bị và phần cần xác minh](docs/week15/QA-RELEASE.md).
 
-Kết quả trên chỉ xác nhận phạm vi checkpoint tuần 11,
-không phải nghiệm thu toàn bộ hệ thống.
+## 6. Thành viên
 
-Bản tích hợp được xây dựng dựa trên source code từ PR #7
-của P1, sau đó được P4 tích hợp, triển khai và kiểm thử.
+| Mã | Họ tên | MSSV | Vai trò |
+| --- | --- | --- | --- |
+| P1 | Huỳnh Anh Tuấn | 231A290052 | Nhóm trưởng, Backend core/CSDL |
+| P2 | Huỳnh Dương Gia Huy | 231A010310 | App Admin Android |
+| P3 | Phạm Quang Huy | 231A290095 | App Client Flutter |
+| P4 | Nguyễn Tuấn Thành | 211A290018 | Thư ký/tài liệu, Backend nghiệp vụ, QA/Deploy, tích hợp cuối; hỗ trợ Admin |
 
-### Tuần 13 – Bản chạy được
+[Bảng phân công và đóng góp](phan-cong.md) (tỷ lệ cuối kỳ đã chốt 100%, chưa ký) · [GitHub Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors).
 
-Tiếp tục hoàn thiện nghiệp vụ và kiểm thử liên thông:
+## 7. Tài liệu
 
-- Quản lý thực đơn, đơn hàng, bàn và ca làm.
-- Tuỳ chọn món, giỏ hàng và đặt đơn.
-- Báo cáo, khuyến mãi và nhân viên.
-- Theo dõi đơn hàng, đánh giá và tích điểm.
-- Kiểm tra tính tiền phía server và phân quyền.
-
-### Tuần 15 – Bảo vệ đồ án
-
-Hoàn thiện sản phẩm, kiểm thử, báo cáo, video demo và slide.
-
-## 7. Tài liệu kỹ thuật
-
-- [Kế hoạch triển khai](PLAN.md)
-- [Phân công thành viên](phan-cong.md)
-- [Hợp đồng API](docs/api-contract.md)
-- [Thiết kế CSDL](docs/database.md)
-- [Phân tích Use Case](docs/use-case.md)
-- [Hướng dẫn triển khai](docs/DEPLOY.md)
-
-## 8. Quy ước làm việc
-
-- Mỗi thành viên sử dụng tài khoản GitHub riêng.
-- Tích hợp mã nguồn vào main thông qua Pull Request.
-- Không commit mật khẩu, secret hoặc file cấu hình cá nhân.
-- Không commit APK và thư mục build.
-- Giá trị đơn hàng phải do backend tính toán.
-- Cập nhật tài liệu khi thay đổi hợp đồng API.
-
-## 9. Ứng viên Backend tuần 13 · QA local
-
-Ứng viên Round 1 giai đoạn 07 có **59 API đang mount**. Hồi quy trên Node.js 20.20.2 và 24.11.1 đều đạt **920 PASS, 0 FAIL, 200 SKIP**. Newman chạy 18 request chỉ đọc nghiệp vụ trên PostgreSQL QA cô lập. Host công bố và hướng dẫn deploy ở trên thuộc checkpoint lịch sử. Trạng thái ứng viên hiện tại và cửa sổ phát hành do PM quản lý. [Inventory](docs/week13/BACKEND-API-INVENTORY.md) · [Evidence](docs/week13/evidence/W13-FINAL-07-backend-qa.md)
+[Đề và yêu cầu giảng viên](https://docs.google.com/document/d/1_DzxsE9_UP2vxySnHRBAB6aFAmccer2s/edit) · [Kế hoạch](PLAN.md) · [Hợp đồng API](docs/api-contract.md) · [Hướng dẫn triển khai](docs/DEPLOY.md) · [Chỉ mục cuối kỳ](docs/week15/FINAL.md). Hồ sơ lịch sử W9/W11/W12/W13 giữ nguyên để đối chiếu quá trình phát triển. Báo cáo PDF cuối, video, ảnh Contributors và bảng xác nhận đang ở bước hoàn thiện hồ sơ nộp.
