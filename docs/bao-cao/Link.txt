@@ -1,0 +1,11 @@
+NHÓM 36 – HỒ SƠ ĐỒ ÁN CUỐI KỲ
+Học phần: INT4211 – Lập trình trên các thiết bị di động
+Giảng viên: Lê Ngọc Hiếu
+Đề tài 1: Hệ thống quản lý chuỗi quán cà phê – trà sữa
+
+GitHub: https://github.com/riin520/Nhom_36_LAPTRINHDIDONG
+Backend: https://nhom-36-laptrinhdidong-backend-api.onrender.com
+Health: https://nhom-36-laptrinhdidong-backend-api.onrender.com/health
+Hai APK và video: https://drive.google.com/drive/folders/1DCl6J6mLMiiPRYQ3Gb3x8ZrKE8cXc1yS?usp=sharing
+Video demo: https://drive.google.com/file/d/1HTDFTysvCd8dIzJxyJwVooSW7mJ-REti/view?usp=drivesdk
+Tài khoản demo và hướng dẫn QR: https://github.com/riin520/Nhom_36_LAPTRINHDIDONG#4-tài-khoản-demo

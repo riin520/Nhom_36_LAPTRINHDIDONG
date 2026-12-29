@@ -5,6 +5,8 @@
 **Giảng viên:** Lê Ngọc Hiếu.  
 **Bản sản phẩm chốt 27/12/2026:** [8d56305 (PR #21)](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/commit/8d5630551577511dba51f5b35744157c036792c4). Tài liệu tổng hợp 28/12/2026.
 
+**Báo cáo đồ án cuối kì Nhóm 36:** [Thư mục báo cáo](docs/bao-cao).
+
 - [Backend trực tuyến](https://nhom-36-laptrinhdidong-backend-api.onrender.com) · [Health check](https://nhom-36-laptrinhdidong-backend-api.onrender.com/health)
 - [Hồ sơ cuối kỳ và tiến trình tuần 8–15](docs/week15/FINAL.md) · [API 64 route](api.md) · [QA và APK release](docs/week15/QA-RELEASE.md)
 
@@ -74,20 +76,31 @@ Build debug: `flutter build apk --debug --dart-define=API_BASE=https://nhom-36-l
 
 ### APK release / cài thử
 
-Hai APK release đã build và ký từ commit sản phẩm nói trên: **N36-Admin-release.apk**, **N36-Client-release.apk**. [SHA-256 và bằng chứng](docs/week15/QA-RELEASE.md#3-hai-apk-release). File APK được đóng gói riêng để nộp; README chưa có link tải công khai. Không gửi keystore hoặc mật khẩu. Nếu đã cài debug khác chữ ký, cần gỡ bản cũ trước khi cài release (mất dữ liệu local).
+Hai APK release đã build và ký từ commit sản phẩm nói trên: **N36-Admin-release.apk**, **N36-Client-release.apk**. [SHA-256 và bằng chứng](docs/week15/QA-RELEASE.md#3-hai-apk-release). [Tải hai APK và xem video thuyết minh](https://drive.google.com/drive/folders/1DCl6J6mLMiiPRYQ3Gb3x8ZrKE8cXc1yS?usp=sharing). Không gửi keystore hoặc mật khẩu. Nếu đã cài debug khác chữ ký, cần gỡ bản cũ trước khi cài release (mất dữ liệu local).
 
 Render Free có thể khởi động chậm sau thời gian không sử dụng; nếu gặp 429, chờ rồi thử lại, không gửi liên tục.
 
 ## 4. Tài khoản demo
 
-Chờ nhóm xác nhận tài khoản được phép cung cấp trước nộp. Không công khai mật khẩu production hoặc cá nhân.
+Tài khoản mẫu dành cho giảng viên kiểm tra đồ án. Không sử dụng thông tin đăng nhập của tài khoản cá nhân hoặc hệ thống thực tế.
 
 | Vai trò | Số điện thoại demo | Mật khẩu demo |
 | --- | --- | --- |
-| Chủ chuỗi | Chờ xác nhận | Chờ xác nhận |
-| Quản lý chi nhánh | Chờ xác nhận | Chờ xác nhận |
-| Khách thành viên | Chờ xác nhận | Chờ xác nhận |
+| Chủ chuỗi | `0900000001` | `123456` |
+| Quản lý N36 Quận 1 | `0900000011` | `123456` |
+| Khách thành viên | `0900000101` | `123456` |
 | Khách vãng lai | Không cần đăng nhập; dùng QR bàn hợp lệ | — |
+
+
+**QR bàn để thử Client:**
+
+| Chi nhánh | Bàn / QR |
+| --- | --- |
+| N36 Quận 1 | Bàn 01 · [Xem QR](docs/bao-cao/qr-quan-1-ban-01.svg) |
+| N36 Quận 3 | Chọn Bàn 01 tại Bàn & QR trên Admin, bấm Xem QR |
+| N36 Thủ Đức | Chọn Bàn 01 tại Bàn & QR trên Admin, bấm Xem QR |
+
+Đăng nhập chủ chuỗi trên Admin, chọn chi nhánh và mở **Bàn & QR** để lấy mã bàn đang bật; dùng Client quét QR.
 
 ## 5. Tiến trình và kiểm thử
 
@@ -111,8 +124,8 @@ Số liệu ứng viên cuối gần nhất: Backend 929 PASS/202 SKIP; Client 9
 | P3 | Phạm Quang Huy | 231A290095 | App Client Flutter |
 | P4 | Nguyễn Tuấn Thành | 211A290018 | Thư ký/tài liệu, Backend nghiệp vụ, QA/Deploy, tích hợp cuối; hỗ trợ Admin |
 
-[Bảng phân công và đóng góp](phan-cong.md) (tỷ lệ cuối kỳ đã chốt 100%, chưa ký) · [GitHub Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors).
+[Bảng phân công và đóng góp](phan-cong.md) (tỷ lệ cuối kỳ đã chốt 100%; bảng ký xác nhận nộp kèm) · [GitHub Contributors](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/graphs/contributors).
 
 ## 7. Tài liệu
 
-[Đề và yêu cầu giảng viên](https://docs.google.com/document/d/1_DzxsE9_UP2vxySnHRBAB6aFAmccer2s/edit) · [Kế hoạch](PLAN.md) · [Hợp đồng API](docs/api-contract.md) · [Hướng dẫn triển khai](docs/DEPLOY.md) · [Chỉ mục cuối kỳ](docs/week15/FINAL.md). Hồ sơ lịch sử W9/W11/W12/W13 giữ nguyên để đối chiếu quá trình phát triển. Báo cáo PDF cuối, video, ảnh Contributors và bảng xác nhận đang ở bước hoàn thiện hồ sơ nộp.
+[Đề và yêu cầu giảng viên](https://docs.google.com/document/d/1_DzxsE9_UP2vxySnHRBAB6aFAmccer2s/edit) · [Kế hoạch](PLAN.md) · [Hợp đồng API](docs/api-contract.md) · [Hướng dẫn triển khai](docs/DEPLOY.md) · [Chỉ mục cuối kỳ](docs/week15/FINAL.md). Hồ sơ lịch sử W9/W11/W12/W13 giữ nguyên để đối chiếu quá trình phát triển. Báo cáo PDF cuối lưu trong thư mục báo cáo; video và APK tại thư mục Drive liên kết phía trên.
