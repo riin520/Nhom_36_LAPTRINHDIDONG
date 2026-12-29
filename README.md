@@ -5,7 +5,7 @@
 **Giảng viên:** Lê Ngọc Hiếu.  
 **Bản sản phẩm chốt 27/12/2026:** [8d56305 (PR #21)](https://github.com/riin520/Nhom_36_LAPTRINHDIDONG/commit/8d5630551577511dba51f5b35744157c036792c4). Tài liệu tổng hợp 28/12/2026.
 
-**Báo cáo đồ án cuối kì Nhóm 36:** [Xem báo cáo PDF](docs/Bao-cao-do-an-cuoi-ki-Nhom-36.pdf).
+**Báo cáo đồ án cuối kì Nhóm 36:** [Xem báo cáo PDF](docs/bao-cao/Bao-cao-do-an-cuoi-ki-Nhom-36.pdf).
 
 - [Backend trực tuyến](https://nhom-36-laptrinhdidong-backend-api.onrender.com) · [Health check](https://nhom-36-laptrinhdidong-backend-api.onrender.com/health)
 - [Hồ sơ cuối kỳ và tiến trình tuần 8–15](docs/week15/FINAL.md) · [API 64 route](api.md) · [QA và APK release](docs/week15/QA-RELEASE.md)
